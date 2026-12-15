@@ -1,0 +1,112 @@
+---
+source: crates/rt-testutil/tests/values_vs_cli.rs
+expression: "check(&db, cli, \"types_my\").await"
+---
+all null | id | "1"
+all null | label | "all null"
+all null | c_tinyint | NULL
+all null | c_utinyint | NULL
+all null | c_smallint | NULL
+all null | c_mediumint | NULL
+all null | c_int | NULL
+all null | c_bigint | NULL
+all null | c_ubigint | NULL
+all null | c_decimal | NULL
+all null | c_float | NULL
+all null | c_double | NULL
+all null | c_bit | NULL
+all null | c_bool | NULL
+all null | c_char | NULL
+all null | c_varchar | NULL
+all null | c_text | NULL
+all null | c_binary | NULL
+all null | c_blob | NULL
+all null | c_enum | NULL
+all null | c_set | NULL
+all null | c_date | NULL
+all null | c_time | NULL
+all null | c_datetime | NULL
+all null | c_timestamp | NULL
+all null | c_year | NULL
+all null | c_json | NULL
+typical | id | "2"
+typical | label | "typical"
+typical | c_tinyint | "1"
+typical | c_utinyint | "200"
+typical | c_smallint | "2"
+typical | c_mediumint | "3"
+typical | c_int | "4"
+typical | c_bigint | "5"
+typical | c_ubigint | "6"
+typical | c_decimal | "12.500000000000000000000000000000"
+typical | c_float | "1.5"
+typical | c_double | "2.25"
+typical | c_bit | "0xAA"
+typical | c_bool | "1"
+typical | c_char | "abc"
+typical | c_varchar | "v"
+typical | c_text | "hello"
+typical | c_binary | "0x00FF"
+typical | c_blob | "0xDEADBEEF"
+typical | c_enum | "ok"
+typical | c_set | "a,c"
+typical | c_date | "2026-12-06"
+typical | c_time | "11:30:00.000000"
+typical | c_datetime | "2026-12-06 11:30:00.000000"
+typical | c_timestamp | "2026-12-06 11:30:00"
+typical | c_year | "2026"
+typical | c_json | "{\"a\": 1}"
+extremes | id | "3"
+extremes | label | "extremes"
+extremes | c_tinyint | "-128"
+extremes | c_utinyint | "255"
+extremes | c_smallint | "-32768"
+extremes | c_mediumint | "-8388608"
+extremes | c_int | "-2147483648"
+extremes | c_bigint | "-9223372036854775808"
+extremes | c_ubigint | "18446744073709551615"
+extremes | c_decimal | "12345678901234567890123456789012345.123456789012345678901234567890"
+extremes | c_float | "-3.40282e38"
+extremes | c_double | "1.7976931348623157e308"
+extremes | c_bit | "0x00"
+extremes | c_bool | "0"
+extremes | c_char | ""
+extremes | c_varchar | ""
+extremes | c_text | "emoji 😀 rtl שלום tab\there"
+extremes | c_binary | ""
+extremes | c_blob | ""
+extremes | c_enum | "happy"
+extremes | c_set | ""
+extremes | c_date | "1000-01-01"
+extremes | c_time | "-838:59:59.000000"
+extremes | c_datetime | "9999-12-31 23:59:59.999999"
+extremes | c_timestamp | "1970-01-01 00:00:01"
+extremes | c_year | "1901"
+extremes | c_json | "{\"big\": 1.2345678901234566e29, \"deep\": {\"a\": {\"b\": [1, [2, [3]]]}}}"
+zero dates | id | "4"
+zero dates | label | "zero dates"
+zero dates | c_tinyint | "0"
+zero dates | c_utinyint | "0"
+zero dates | c_smallint | "0"
+zero dates | c_mediumint | "0"
+zero dates | c_int | "0"
+zero dates | c_bigint | "0"
+zero dates | c_ubigint | "0"
+zero dates | c_decimal | "0.000000000000000000000000000000"
+zero dates | c_float | "0"
+zero dates | c_double | "0"
+zero dates | c_bit | "0x01"
+zero dates | c_bool | NULL
+zero dates | c_char | ""
+zero dates | c_varchar | " padded "
+zero dates | c_text | "line1\nline2"
+zero dates | c_binary | NULL
+zero dates | c_blob | NULL
+zero dates | c_enum | "sad"
+zero dates | c_set | "a,b,c"
+zero dates | c_date | "0000-00-00"
+zero dates | c_time | "838:59:59.000000"
+zero dates | c_datetime | "0000-00-00 00:00:00.000000"
+zero dates | c_timestamp | NULL
+zero dates | c_year | "0000"
+zero dates | c_json | "null"

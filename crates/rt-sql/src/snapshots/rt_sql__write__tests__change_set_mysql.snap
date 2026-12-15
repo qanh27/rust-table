@@ -1,0 +1,19 @@
+---
+source: crates/rt-sql/src/write.rs
+expression: "change_set_text(product, types, true)"
+---
+(one row) DELETE FROM `people` WHERE `id` = ? AND CAST(CONVERT(`name` USING utf8mb4) AS BINARY) = CAST(? AS BINARY) AND CAST(CONVERT(`doc` USING utf8mb4) AS BINARY) = CAST(? AS BINARY) AND CAST(CONVERT(`f` USING utf8mb4) AS BINARY) = CAST(? AS BINARY) AND `data` = ?
+  [Text("3"), Text("Cy"), Text("{\"a\": 1}"), Text("0.1"), Bytes([222, 173])]
+(one row) UPDATE `people` SET `id` = ?, `name` = ?, `doc` = CONVERT(? USING utf8mb4) WHERE `id` = ? AND CAST(CONVERT(`name` USING utf8mb4) AS BINARY) = CAST(? AS BINARY) AND CAST(CONVERT(`doc` USING utf8mb4) AS BINARY) = CAST(? AS BINARY) AND CAST(CONVERT(`f` USING utf8mb4) AS BINARY) = CAST(? AS BINARY) AND `data` = ?
+  [Text("10"), Text("Anne"), Text("[]"), Text("1"), Text("Ann"), Text("{\"a\": 1}"), Text("0.1"), Bytes([222, 173])]
+(one row) UPDATE `people` SET `f` = ? WHERE `id` = ? AND `name` IS NULL AND CAST(CONVERT(`f` USING utf8mb4) AS BINARY) = CAST(? AS BINARY) AND `data` = ?
+  [Text("0.5"), Text("2"), Text("0.1"), Bytes([222, 173])]
+INSERT INTO `people` (`name`) VALUES (?)
+  [Text("Di")]
+  then: SELECT `id`, `name`, `doc`, `f`, `shape`, `data` FROM `people` WHERE `id` = LAST_INSERT_ID() []
+INSERT INTO `people` () VALUES ()
+  []
+  then: SELECT `id`, `name`, `doc`, `f`, `shape`, `data` FROM `people` WHERE `id` = LAST_INSERT_ID() []
+INSERT INTO `people` (`id`) VALUES (?)
+  [Text("7")]
+  then: SELECT `id`, `name`, `doc`, `f`, `shape`, `data` FROM `people` WHERE `id` = ? [Text("7")]

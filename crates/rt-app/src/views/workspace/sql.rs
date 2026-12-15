@@ -1,0 +1,586 @@
+//! SQL tabs: editors, running statements, renaming.
+
+use super::*;
+
+impl WorkspaceWindow {
+    /// ⌘E: "SQL Query N", the lowest N the connection's tabs don't use.
+    pub(super) fn new_sql_tab(
+        &mut self,
+        _: &NewSqlTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_sql_tab(None, "", window, cx);
+    }
+
+    /// A new SQL tab holding `text`, its editor focused: named `name`, or
+    /// "SQL Query N" with the lowest N no tab and no saved query has.
+    pub(super) fn open_sql_tab(
+        &mut self,
+        name: Option<&str>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(c) = self.ws.current() else { return };
+        let saved: Vec<String> = self
+            .saved_queries(c.cfg.id, cx)
+            .into_iter()
+            .map(|q| q.name)
+            .collect();
+        if !c.is_connected() {
+            return;
+        }
+        let name = match name {
+            Some(n) => n.to_string(),
+            None => (1..)
+                .map(|n| format!("SQL Query {n}"))
+                .find(|name| !c.tabs.iter().any(|t| &t.name == name) && !saved.contains(name))
+                .unwrap_or_default(),
+        };
+        self.ws
+            .open_new_tab(ObjectTab::new(ObjectKind::Sql, None, name));
+        self.ensure_editor(window, cx);
+        if let Some(e) = self.current_editor() {
+            e.update(cx, |e, cx| {
+                if !text.is_empty() {
+                    e.set_value(text.to_string(), window, cx);
+                }
+                e.focus(window, cx);
+            });
+        }
+        self.save_sql(cx);
+        cx.notify();
+    }
+
+    pub(super) fn run_statement(
+        &mut self,
+        _: &RunStatement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.run_editor(false, false, window, cx);
+    }
+
+    pub(super) fn run_all(&mut self, _: &RunAll, window: &mut Window, cx: &mut Context<Self>) {
+        self.run_editor(true, false, window, cx);
+    }
+
+    pub(super) fn explain_statement(
+        &mut self,
+        _: &ExplainStatement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.run_editor(false, true, window, cx);
+    }
+
+    /// ⌘⌥F (`DESIGN.md`, SQL editor → Format and EXPLAIN): the tab's text,
+    /// or the selection's statements, through `rt_sql::format`; undoable.
+    pub(super) fn format_sql(
+        &mut self,
+        _: &FormatSql,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(editor) = self.current_editor() else {
+            return;
+        };
+        let Some(c) = self.ws.current() else { return };
+        let Some(d) = c.dialect() else {
+            return;
+        };
+        let (text, selected) = {
+            let e = editor.read(cx);
+            (e.value().to_string(), e.selected_range())
+        };
+        let formatted = match text.get(selected.clone()).filter(|s| !s.is_empty()) {
+            Some(part) => format!(
+                "{}{}{}",
+                &text[..selected.start],
+                rt_sql::format::format(&d, part),
+                &text[selected.end..]
+            ),
+            None => rt_sql::format::format(&d, &text),
+        };
+        if formatted != text {
+            editor.update(cx, |e, cx| e.replace_all(formatted, window, cx));
+        }
+    }
+
+    /// The statements ⌘↩ (`all`: ⌘⇧↩) runs, split by the connection's
+    /// dialect, then runs them in turn (`DESIGN.md`, SQL editor → Running).
+    pub(super) fn run_editor(
+        &mut self,
+        all: bool,
+        explain: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(editor) = self.current_editor() else {
+            return;
+        };
+        // A run closes the completion list, as Esc does: it stayed over the
+        // editor, and the next ↵ took its name (2026-12-08).
+        editor.update(cx, |e, cx| e.dismiss_completion_overlay(cx));
+        // Results with pending lines ask first (M3-12).
+        if !self.go_on(
+            self.shown_key(),
+            move |w, window, cx| w.run_editor(all, explain, window, cx),
+            None,
+            window,
+            cx,
+        ) {
+            return;
+        }
+        let Some(c) = self.ws.current() else { return };
+        let State::Connected { server, .. } = &c.state else {
+            return;
+        };
+        // A run paused at the row cap is dropped for the new one.
+        let dropped = match *c.activity() {
+            Activity::Running {
+                job,
+                phase: Phase::Paused { .. },
+                ..
+            } => Some(job),
+            Activity::Running { .. } => return,
+            _ => None,
+        };
+        let d = rt_sql::dialect::Dialect::for_server(server);
+        let (text, selected) = {
+            let e = editor.read(cx);
+            (e.value().to_string(), e.selected_range())
+        };
+        let spans: Vec<std::ops::Range<usize>> = if all {
+            rt_sql::split::split(&d, &text)
+                .into_iter()
+                .map(|s| s.sql)
+                .collect()
+        } else if !selected.is_empty() {
+            let at = selected.start;
+            rt_sql::split::split(&d, &text[selected])
+                .into_iter()
+                .map(|s| s.sql.start + at..s.sql.end + at)
+                .collect()
+        } else {
+            rt_sql::split::statement_at(&d, &text, selected.start)
+                .map(|s| s.sql)
+                .into_iter()
+                .collect()
+        };
+        // ⌘⌥E: each behind the dialect's EXPLAIN.
+        let statements = spans
+            .into_iter()
+            .map(|r| {
+                let sql = &text[r.clone()];
+                let sql = if explain {
+                    rt_sql::classify::explain_statement(&d, sql)
+                } else {
+                    sql.to_string()
+                };
+                (r, sql)
+            })
+            .collect::<std::collections::VecDeque<_>>();
+        // Nothing to run: nothing changes (`DESIGN.md`, Editor and result states).
+        if statements.is_empty() {
+            return;
+        }
+        if let (Some(job), Some(b)) = (dropped, cx.try_global::<Backend>()) {
+            b.service.cancel(job);
+        }
+        self.set_failure(&editor, None, cx);
+        self.next_run += 1;
+        let run = self.next_run;
+        if let Some(t) = self.editors.values_mut().find(|t| t.editor == editor) {
+            t.output = Some(RunOutput {
+                plan: explain,
+                ..RunOutput::default()
+            });
+            t.run = run;
+        }
+        self.run_next(editor, run, d, statements, window, cx);
+    }
+
+    /// Runs the first of `rest` with its text highlighted, then the others
+    /// unless it failed or was cancelled, or the tab is no longer shown.
+    pub(super) fn run_next(
+        &mut self,
+        editor: Entity<EditorState>,
+        run: u64,
+        d: rt_sql::dialect::Dialect,
+        mut rest: std::collections::VecDeque<(std::ops::Range<usize>, String)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.current_editor().as_ref() != Some(&editor) {
+            return;
+        }
+        let Some((range, sql)) = rest.pop_front() else {
+            return;
+        };
+        self.mark_running(&editor, Some(range.clone()), cx);
+        let kind = rt_sql::classify::classify(&d, &sql);
+        let read = kind.is_read();
+        let to = editor.clone();
+        let text = sql.clone();
+        let stream: Stream = Box::new(move |this, e, window, cx| {
+            // Paused at the row cap: its result can be edited meanwhile (M3-12).
+            if read && matches!(e, EventKind::Paused { .. }) {
+                this.paused_result(&to, run, &text, cx);
+            }
+            this.streamed(&to, run, e, window, cx)
+        });
+        self.query_with(
+            rt_sql::Sql::new(sql.clone(), Vec::new()),
+            Some((crate::settings::current(cx).row_cap, stream)),
+            window,
+            cx,
+            move |this, result, took, window, cx| {
+                this.save_history(cx);
+                // A run dropped for a newer one: nothing of it shows.
+                if this.output_of(&editor, run).is_none() {
+                    return;
+                }
+                this.mark_running(&editor, None, cx);
+                this.record(&editor, run, kind, &sql, &result, took, cx);
+                match result {
+                    Ok(_) => this.run_next(editor, run, d, rest, window, cx),
+                    Err(DbError::Cancelled) => {}
+                    Err(e) => {
+                        let position = e.position();
+                        let text = editor.read(cx).value().to_string();
+                        let at = position
+                            .and_then(|p| rt_sql::tokens::error_token(&d, &sql, p))
+                            // The statement ends `sql`; ⌘⌥E put EXPLAIN before it.
+                            .and_then(|t| {
+                                let shift = sql.len().saturating_sub(range.len());
+                                (t.start >= shift).then(|| {
+                                    t.start - shift + range.start..t.end - shift + range.start
+                                })
+                            })
+                            .and_then(|t| {
+                                let before = text.get(..t.start)?;
+                                let line = before.matches('\n').count() + 1;
+                                let column =
+                                    before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
+                                Some((t, line, column))
+                            });
+                        let (class, message, code) = connect_result::statement_failed(&e);
+                        let failure = StatementFailure {
+                            class: class.into(),
+                            message: message.into(),
+                            code: code.map(Into::into),
+                            at,
+                        };
+                        this.set_failure(&editor, Some(failure), cx);
+                    }
+                }
+            },
+        );
+        // Its log entry becomes a history row when it finishes.
+        if let Some(c) = self.ws.current()
+            && let Activity::Running { job, .. } = *c.activity()
+        {
+            self.history_jobs
+                .insert(job, (c.cfg.id, c.cfg.name.clone(), kind));
+        }
+    }
+
+    /// Writes the history rows of editor statements that have finished, from
+    /// the service's log (its entries for those jobs; internal ones left
+    /// out), then forgets those jobs.
+    pub(super) fn save_history(&mut self, cx: &mut Context<Self>) {
+        let Some(b) = cx.try_global::<Backend>() else {
+            return;
+        };
+        let entries = b.service.log_since(self.history_seq);
+        let Some(last) = entries.last() else { return };
+        self.history_seq = last.seq;
+        let history = cx.try_global::<History>();
+        for e in entries.iter().filter(|e| !e.internal) {
+            let Some((connection, connection_name, kind)) = self.history_jobs.remove(&e.job) else {
+                continue;
+            };
+            let Some(h) = history else { continue };
+            let entry = crate::history::Entry {
+                connection,
+                connection_name,
+                sql: e.sql.clone(),
+                started: e.started,
+                duration: e.duration,
+                rows: history_rows(kind, e.rows, e.affected),
+                outcome: match &e.error {
+                    None => crate::history::Outcome::Ran,
+                    Some(DbError::Cancelled) => crate::history::Outcome::Cancelled,
+                    Some(_) => crate::history::Outcome::Failed,
+                },
+            };
+            if let Err(err) = h.add(&entry) {
+                tracing::warn!("saving to the query history failed: {err:#}");
+            }
+        }
+    }
+
+    /// Shows (or with `None`, clears) the running statement's background.
+    pub(super) fn mark_running(
+        &mut self,
+        editor: &Entity<EditorState>,
+        range: Option<std::ops::Range<usize>>,
+        cx: &mut Context<Self>,
+    ) {
+        let sel = Theme::get(cx).palette().sel;
+        let Some(t) = self.editors.values_mut().find(|t| &t.editor == editor) else {
+            return;
+        };
+        match &range {
+            Some(r) => t.running.set(
+                vec![
+                    RangeDecoration::new(r.clone())
+                        .with_style(RangeDecorationStyle::Fill)
+                        .with_color(color(sel).into()),
+                ],
+                cx,
+            ),
+            None => t.running.clear(cx),
+        }
+        t.running_range = range;
+    }
+
+    /// The output of `editor`'s run `run`, if it is still its current one.
+    /// The open tab whose guard key is `key`, and its connection: where an
+    /// answer that comes later belongs, whatever tab is in front by then.
+    pub(super) fn tab_of(&self, key: &str) -> Option<(&workspace::OpenConnection, &ObjectTab)> {
+        self.ws
+            .connections
+            .iter()
+            .find_map(|c| Some((c, c.tabs.iter().find(|t| tab_key(c, t) == key)?)))
+    }
+
+    /// The SQL tab `editor` belongs to.
+    pub(super) fn editor_tab(
+        &self,
+        editor: &Entity<EditorState>,
+    ) -> Option<(&workspace::OpenConnection, &ObjectTab)> {
+        let key = self
+            .editors
+            .iter()
+            .find_map(|(k, t)| (&t.editor == editor).then_some(k))?;
+        self.tab_of(key)
+    }
+
+    /// The session of the SQL tab `editor` belongs to.
+    pub(super) fn editor_session(
+        &self,
+        editor: &Entity<EditorState>,
+    ) -> Option<rt_service::SessionId> {
+        self.editor_tab(editor)?.1.session
+    }
+
+    /// The current tab's editor, if it is a SQL tab.
+    pub(super) fn current_editor(&self) -> Option<Entity<EditorState>> {
+        let c = self.ws.current()?;
+        let t = c.current_tab()?;
+        (t.kind == ObjectKind::Sql)
+            .then(|| self.editors.get(&sql_key(c.cfg.id, &t.name)))
+            .flatten()
+            .map(|e| e.editor.clone())
+    }
+
+    /// The current SQL tab's editor, made on first show with its saved text.
+    /// A tab just shown (a click on it, Ctrl-Tab): a SQL tab's editor takes
+    /// the caret, as a new one's does; any other tab leaves the keys to the
+    /// window, where the grid's actions are (2026-12-09).
+    pub(super) fn focus_shown_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.ensure_editor(window, cx);
+        match self.current_editor() {
+            Some(e) => e.update(cx, |e, cx| e.focus(window, cx)),
+            None => self.focus.focus(window, cx),
+        }
+    }
+
+    pub(super) fn ensure_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(c) = self.ws.current() else { return };
+        let Some(t) = c.current_tab() else {
+            return;
+        };
+        let key = sql_key(c.cfg.id, &t.name);
+        if t.kind != ObjectKind::Sql || self.editors.contains_key(&key) {
+            return;
+        }
+        let text = self.sql_text.remove(&key).unwrap_or_default();
+        let provider = Rc::new(crate::completion::SqlCompletions {
+            view: cx.weak_entity(),
+            connection: c.cfg.id,
+        });
+        let editor = sql_editor::state(&text, Some(provider), window, cx);
+        let _events = cx.subscribe(&editor, |this, _, ev: &InputEvent, cx| {
+            if let InputEvent::Change = ev {
+                this._sql_save = Some(cx.spawn(async |this, cx| {
+                    cx.background_executor().timer(SQL_SAVE_DELAY).await;
+                    let _ = this.update(cx, |this, cx| this.save_sql(cx));
+                }));
+            }
+        });
+        let (running, error_mark) = editor.update(cx, |e, cx| {
+            (
+                e.create_range_decorations_collection(Vec::new(), cx),
+                e.create_decorations_collection(Vec::new(), cx),
+            )
+        });
+        self.editors.insert(
+            key,
+            SqlTab {
+                editor,
+                running,
+                running_range: None,
+                failure: None,
+                error_mark,
+                output: None,
+                run: 0,
+                _events,
+            },
+        );
+    }
+
+    /// A double-click on the current SQL tab's name: edit it.
+    pub fn start_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(c) = self.ws.current() else { return };
+        let Some(i) = c.active_tab else { return };
+        if c.tabs[i].kind != ObjectKind::Sql {
+            return;
+        }
+        let name = c.tabs[i].name.clone();
+        let connection = c.cfg.id;
+        let field = cx.new(|cx| InputState::new(window, cx).default_value(name));
+        field.update(cx, |f, cx| {
+            f.focus(window, cx);
+            f.select_all(window, cx);
+        });
+        let _events =
+            cx.subscribe_in(
+                &field,
+                window,
+                |this, field, ev: &InputEvent, window, cx| {
+                    if matches!(ev, InputEvent::PressEnter { .. } | InputEvent::Blur)
+                        && this.renaming.is_some()
+                    {
+                        let name = field.read(cx).value().to_string();
+                        let Some(r) = this.renaming.take() else {
+                            return;
+                        };
+                        // Still on the tab it started on.
+                        if this.ws.current().is_some_and(|c| {
+                            c.cfg.id == r.connection && c.active_tab == Some(r.tab)
+                        }) {
+                            this.rename_tab(&name, cx);
+                        }
+                        this.focus.focus(window, cx);
+                        cx.notify();
+                    }
+                },
+            );
+        self.renaming = Some(Renaming {
+            connection,
+            tab: i,
+            field,
+            _events,
+        });
+        cx.notify();
+    }
+
+    /// Renames the current SQL tab; an empty name or one the connection's
+    /// tabs already use isn't taken. False when it wasn't.
+    pub fn rename_tab(&mut self, name: &str, cx: &mut Context<Self>) -> bool {
+        let name = name.trim();
+        let Some(c) = self.ws.current_mut() else {
+            return false;
+        };
+        let Some(i) = c.active_tab else { return false };
+        if c.tabs[i].kind != ObjectKind::Sql
+            || name.is_empty()
+            || c.tabs
+                .iter()
+                .enumerate()
+                .any(|(j, t)| j != i && t.name == name)
+        {
+            return false;
+        }
+        // A saved query's tab: the query is renamed too, unless another
+        // saved query has the name.
+        if let Some(h) = cx.try_global::<History>() {
+            match h.rename_query(c.cfg.id, &c.tabs[i].name, name) {
+                Ok(true) => {}
+                Ok(false) => return false,
+                Err(err) => {
+                    tracing::warn!("renaming the saved query failed: {err:#}");
+                    return false;
+                }
+            }
+        }
+        let (old, new) = (sql_key(c.cfg.id, &c.tabs[i].name), sql_key(c.cfg.id, name));
+        c.tabs[i].name = name.to_string();
+        if let Some(e) = self.editors.remove(&old) {
+            self.editors.insert(new.clone(), e);
+        }
+        if let Some(t) = self.sql_text.remove(&old) {
+            self.sql_text.insert(new, t);
+        }
+        self.save_sql(cx);
+        cx.notify();
+        true
+    }
+
+    /// The text of the current connection's SQL tab `name` (tests).
+    pub fn sql_text(&self, name: &str, cx: &App) -> Option<String> {
+        let c = self.ws.current()?;
+        let key = sql_key(c.cfg.id, name);
+        c.tabs.iter().find(|t| t.is(ObjectKind::Sql, None, name))?;
+        Some(match self.editors.get(&key) {
+            Some(e) => e.editor.read(cx).value().to_string(),
+            None => self.sql_text.get(&key).cloned().unwrap_or_default(),
+        })
+    }
+
+    /// The current SQL tab's editor (tests).
+    pub fn editor(&self) -> Option<Entity<EditorState>> {
+        self.current_editor()
+    }
+}
+
+/// A history row's rows, as its Messages line reads them: a read's (or
+/// any statement's) returned rows, else its affected count, else none
+/// ("Done": DDL, 2026-12-09).
+fn history_rows(
+    kind: rt_sql::classify::StatementKind,
+    returned: u64,
+    affected: Option<u64>,
+) -> Option<u64> {
+    if kind.is_read() || returned > 0 {
+        Some(returned)
+    } else {
+        workspace::counted(kind, affected)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::history_rows;
+    use rt_sql::classify::StatementKind::{Ddl, Read, Transaction, Unknown, Write};
+
+    #[test]
+    fn history_rows_say_done_only_for_what_counted_nothing() {
+        assert_eq!(history_rows(Read, 0, None), Some(0));
+        assert_eq!(history_rows(Read, 3, None), Some(3));
+        assert_eq!(history_rows(Write, 2, Some(2)), Some(2));
+        assert_eq!(history_rows(Write, 0, Some(5)), Some(5));
+        assert_eq!(history_rows(Write, 0, Some(0)), Some(0));
+        assert_eq!(history_rows(Unknown, 0, Some(0)), Some(0));
+        assert_eq!(history_rows(Write, 0, None), None);
+        // The drivers report DDL and BEGIN as 0 affected: nothing counted.
+        assert_eq!(history_rows(Ddl, 0, Some(0)), None);
+        assert_eq!(history_rows(Transaction, 0, Some(0)), None);
+        // CREATE TABLE … AS SELECT on Postgres counts its rows.
+        assert_eq!(history_rows(Ddl, 0, Some(5)), Some(5));
+    }
+}

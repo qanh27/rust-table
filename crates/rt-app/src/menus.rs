@@ -1,0 +1,285 @@
+//! The menu bar (M5-03; `DESIGN.md`, Menu bar): every user action in
+//! `actions.rs` has an item, except those listed in [`NOT_IN_MENUS`].
+//! macOS shows each item's shortcut from the keymap and greys out what the
+//! focused view can't take.
+
+use gpui_kit::component::input;
+use gpui_kit::*;
+
+use crate::actions::*;
+use crate::export::CopyFormat;
+
+fn item(name: &'static str, action: impl Action) -> MenuItem {
+    MenuItem::action(name, action)
+}
+
+fn text(name: &'static str, action: impl Action, os: OsAction) -> MenuItem {
+    MenuItem::os_action(name, action, os)
+}
+
+fn menu(name: &'static str, items: Vec<MenuItem>) -> Menu {
+    Menu {
+        name: name.into(),
+        items,
+        disabled: false,
+    }
+}
+
+pub fn menus() -> Vec<Menu> {
+    let sep = MenuItem::separator;
+    vec![
+        menu(
+            "rust-table",
+            vec![
+                item("About rust-table", ShowAbout),
+                sep(),
+                item("Settings…", OpenSettings),
+                sep(),
+                MenuItem::os_submenu("Services", SystemMenuType::Services),
+                sep(),
+                item("Hide rust-table", Hide),
+                item("Hide Others", HideOthers),
+                item("Show All", ShowAll),
+                sep(),
+                item("Quit rust-table", Quit),
+            ],
+        ),
+        menu(
+            "File",
+            vec![
+                item("New Connection", NewConnection),
+                item("Connections", ShowConnections),
+                item("Connect", Connect),
+                item("Retry Connection", RetryConnect),
+                sep(),
+                item("New SQL Tab", NewSqlTab),
+                item("Open Anything", OpenAnything),
+                item("Switch Database", SwitchDatabase),
+                sep(),
+                item("Save Query", SaveQuery),
+                item("Rename SQL Tab", RenameSqlTab),
+                item("Delete Saved Query", DeleteSavedQuery),
+                sep(),
+                item("Import CSV…", ImportCsv),
+                item(label::EXPORT, Export),
+                sep(),
+                item("Close Tab", CloseTab),
+            ],
+        ),
+        menu(
+            "Edit",
+            vec![
+                text("Undo", input::Undo, OsAction::Undo),
+                text("Redo", input::Redo, OsAction::Redo),
+                sep(),
+                text("Cut", input::Cut, OsAction::Cut),
+                text("Copy", input::Copy, OsAction::Copy),
+                text("Paste", input::Paste, OsAction::Paste),
+                text("Select All", input::SelectAll, OsAction::SelectAll),
+                sep(),
+                item("Copy Cells", CopyCells),
+                MenuItem::submenu(menu(
+                    label::COPY_AS,
+                    vec![
+                        item(label::CSV, CopyAs(CopyFormat::Csv)),
+                        item(label::JSON, CopyAs(CopyFormat::Json)),
+                        item(label::MARKDOWN, CopyAs(CopyFormat::Markdown)),
+                        item(label::SQL_INSERT, CopyAs(CopyFormat::Insert)),
+                    ],
+                )),
+                item("Copy Value", CopyCellValue),
+                item("Select All Cells", SelectAllCells),
+                item("Select Row", SelectGridRow),
+                item("Select Column", SelectGridColumn),
+                sep(),
+                item("Find", ShowFilters),
+            ],
+        ),
+        menu(
+            "Query",
+            vec![
+                item("Run Statement", RunStatement),
+                item("Run All", RunAll),
+                item("Cancel", CancelQuery),
+                sep(),
+                item("Format SQL", FormatSql),
+                item("Explain", ExplainStatement),
+                sep(),
+                item("Load More Rows", LoadMoreRows),
+                item("Load All Rows", LoadAllRows),
+                sep(),
+                item("History", ShowHistory),
+            ],
+        ),
+        menu(
+            "Data",
+            vec![
+                item("Issue Revision…", IssueRevision),
+                item("Discard Changes…", DiscardRevision),
+                sep(),
+                item("Edit Cell", EditCell),
+                item("View Cell", ViewCell),
+                item("Load Full Value", LoadFullValue),
+                sep(),
+                item(label::INSERT_ROW, InsertRow),
+                item(label::DUPLICATE_ROW, DuplicateRow),
+                item(label::DELETE_ROW, DeleteRow),
+                item(label::SET_NULL, SetNull),
+                item(label::SET_DEFAULT, SetDefault),
+                item(label::SET_EMPTY_STRING, SetEmptyString),
+                sep(),
+                item("Add Filter", AddFilter),
+                item("Apply Filters", ApplyFilters),
+                item("Clear Filters", ClearFilters),
+                item("Raw SQL Filter", ToggleRawFilter),
+                item("Close Filter Bar", CloseFilters),
+                sep(),
+                item("Next Page", NextPage),
+                item("Previous Page", PreviousPage),
+                item("Reload Page", ReloadPage),
+                item("Count Rows", CountRows),
+                sep(),
+                item(label::SHOW_ALL_COLUMNS, ShowAllColumns),
+                item(label::RESET_COLUMNS, ResetColumns),
+            ],
+        ),
+        menu(
+            "Object",
+            vec![
+                item(label::OPEN, OpenObject),
+                item(label::OPEN_IN_NEW_TAB, OpenObjectInNewTab),
+                item(label::OPEN_STRUCTURE, OpenStructure),
+                sep(),
+                item(label::COPY_NAME, CopyObjectName),
+                item("Copy DDL", CopyDdl),
+                sep(),
+                item(label::EXPORT, ExportObject),
+                item("Truncate…", TruncateTable),
+                item("Drop…", DropObject),
+            ],
+        ),
+        menu(
+            "Connection",
+            vec![
+                item("Edit", EditConnection),
+                item("Duplicate", DuplicateConnection),
+                item("Copy as URL", CopyConnectionUrl),
+                item("Test", TestConnection),
+                item("Save", SaveConnection),
+                sep(),
+                item("New Group…", NewGroup),
+                sep(),
+                item("Delete…", DeleteConnection),
+                sep(),
+                item("Search", FocusSearch),
+            ],
+        ),
+        menu(
+            "View",
+            vec![
+                item("Data", ShowData),
+                item("Structure", ShowStructure),
+                item("Row Detail", ToggleRowDetail),
+                item("Query Log", ToggleQueryLog),
+                item("Show App Statements", ToggleAppStatements),
+                sep(),
+                item("Refresh", Refresh),
+                sep(),
+                item("Next Tab", NextTab),
+                item("Previous Tab", PreviousTab),
+            ],
+        ),
+        menu(
+            "Window",
+            vec![item("Minimize", Minimize), item("Zoom", Zoom)],
+        ),
+        // M5-12: a debug build's way to try the crash alert.
+        #[cfg(debug_assertions)]
+        menu("Debug", vec![item("Force Panic", ForcePanic)]),
+    ]
+}
+
+/// Actions with no menu item, and why: each acts on where it was clicked
+/// or is a control of its own sheet, panel or list.
+pub const NOT_IN_MENUS: &[(&str, &str)] = &[
+    ("app::FocusNext", "⇥"),
+    ("app::FocusPrevious", "⇧⇥"),
+    ("connections::ClearSearch", "Esc in the list's search"),
+    ("connections::SelectNext", "↓ in a list"),
+    ("connections::SelectPrevious", "↑ in a list"),
+    ("connections::RevealBrokenFile", "the banner's button"),
+    (
+        "connections::MoveToGroup",
+        "the item menu, for the item clicked",
+    ),
+    ("workspace::CopyRevisionSql", "the review sheet's button"),
+    (
+        "workspace::ToggleOnlyIfUnchanged",
+        "the review sheet's checkbox",
+    ),
+    (
+        "workspace::AcceptCompletion",
+        "⇥ or ↵ in the completion list",
+    ),
+    ("workspace::CancelExport", "the title block's EXPORT cell"),
+    ("workspace::DismissExport", "the title block's EXPORT cell"),
+    ("workspace::RevealExport", "the title block's EXPORT cell"),
+    ("workspace::CancelImport", "the title block's IMPORT cell"),
+    ("workspace::DismissImport", "the title block's IMPORT cell"),
+    ("workspace::CopyLogStatement", "the query log's row"),
+    ("workspace::ShowResult", "a result tab, clicked"),
+    ("workspace::RemoveFilter", "a filter line's remove"),
+    ("workspace::ExportChoice", "the export sheet's controls"),
+    ("workspace::ImportChoice", "the import sheet's controls"),
+    ("about::RevealLog", "the About window's Show in Finder"),
+    ("about::OpenLicences", "the About window's Open"),
+    ("about::CloseAbout", "Esc or ⌘W in the About window"),
+    ("settings::RestoreDefaults", "the Settings window's button"),
+    ("settings::RevealSettingsFile", "the banner's button"),
+    (
+        "settings::CloseSettings",
+        "Esc or ⌘W in the Settings window",
+    ),
+    ("settings::SettingChoice", "the Settings window's controls"),
+    ("grid::OpenCalendar", "⌥↓ in a date cell's editor"),
+    ("grid::HideColumn", "a column header's menu"),
+    ("grid::SortColumn", "a column header, clicked"),
+    ("grid::FilterByCell", "a cell's menu, for the cell clicked"),
+    ("grid::ViewRowValue", "a row detail field"),
+    ("grid::EditRowValue", "a row detail field"),
+    ("grid::ShowRevisionLine", "a revision line, clicked"),
+    ("grid::MoveSelection", "arrow keys in the grid"),
+    ("sheet::Confirm", "a sheet's primary button"),
+    ("sheet::Cancel", "a sheet's Cancel"),
+    ("sheet::RollBack", "the open-transaction sheet's button"),
+];
+
+/// Sets the menu bar and the app's own actions (quit, hide, windows,
+/// Settings, Connections).
+pub fn install(cx: &mut App) {
+    cx.on_action(|_: &Quit, cx| cx.quit());
+    cx.on_action(|_: &Hide, cx| cx.hide());
+    cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+    cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
+    cx.on_action(|_: &Minimize, cx| {
+        if let Some(w) = cx.active_window() {
+            let _ = w.update(cx, |_, window, _| window.minimize_window());
+        }
+    });
+    cx.on_action(|_: &Zoom, cx| {
+        if let Some(w) = cx.active_window() {
+            let _ = w.update(cx, |_, window, _| window.zoom_window());
+        }
+    });
+    cx.on_action(|_: &ShowConnections, cx| crate::views::show_connections(cx));
+    cx.on_action(|_: &OpenSettings, cx| crate::views::show_settings(cx));
+    cx.on_action(|_: &ShowAbout, cx| crate::views::show_about(cx));
+    #[cfg(debug_assertions)]
+    cx.on_action(|_: &ForcePanic, _| {
+        #[allow(clippy::panic)]
+        {
+            panic!("Force Panic (the Debug menu)")
+        }
+    });
+    cx.set_menus(menus());
+}

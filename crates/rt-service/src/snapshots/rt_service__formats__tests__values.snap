@@ -1,0 +1,12 @@
+---
+source: crates/rt-service/src/formats.rs
+expression: "render(true, &rows)"
+---
+id	name	note
+1	Zoë 🦀 東京	
+2		"a	b"
+3	"line 1
+line 2"	"cr
+lf"
+4	"""quoted"" start"	mid "q"
+5	0xDEAD00	long…

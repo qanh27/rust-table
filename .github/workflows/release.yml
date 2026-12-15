@@ -1,0 +1,28 @@
+name: Release
+# M5-11: a tag v* builds the universal app, packs the .dmg and publishes a
+# GitHub Release with it. Builds are ad-hoc signed, not notarized (see
+# docs/implementation/after-v0.1.md, "Signing & notarization").
+on:
+  push: { tags: ["v*"] }
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: rustup show
+      - run: cargo install cargo-about --version 0.9.3 --locked
+      - name: The tag matches the app's version
+        run: |
+          version="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]=="rt-app"))')"
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, app $version" >&2; exit 1; }
+      - run: make dmg
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create "$GITHUB_REF_NAME" target/app/rust-table-*.dmg target/app/rust-table-*.dmg.sha256 \
+            --title "rust-table $GITHUB_REF_NAME" --generate-notes

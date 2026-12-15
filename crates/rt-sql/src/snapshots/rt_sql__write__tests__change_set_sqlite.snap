@@ -1,0 +1,19 @@
+---
+source: crates/rt-sql/src/write.rs
+expression: "change_set_text(product, types, true)"
+---
+(one row) DELETE FROM "people" WHERE "id" = ? AND CAST("name" AS TEXT) = ? COLLATE BINARY AND CAST("doc" AS TEXT) = ? COLLATE BINARY AND CAST("f" AS TEXT) = ? COLLATE BINARY AND "shape" = ? AND "data" = ?
+  [Text("3"), Text("Cy"), Text("{\"a\": 1}"), Text("0.1"), Text("(1,2)"), Bytes([222, 173])]
+(one row) UPDATE "people" SET "id" = ?, "name" = ?, "doc" = ? WHERE "id" = ? AND CAST("name" AS TEXT) = ? COLLATE BINARY AND CAST("doc" AS TEXT) = ? COLLATE BINARY AND CAST("f" AS TEXT) = ? COLLATE BINARY AND "shape" = ? AND "data" = ?
+  [Text("10"), Text("Anne"), Text("[]"), Text("1"), Text("Ann"), Text("{\"a\": 1}"), Text("0.1"), Text("(1,2)"), Bytes([222, 173])]
+(one row) UPDATE "people" SET "f" = ? WHERE "id" = ? AND "name" IS NULL AND CAST("f" AS TEXT) = ? COLLATE BINARY AND "shape" = ? AND "data" = ?
+  [Text("0.5"), Text("2"), Text("0.1"), Text("(1,2)"), Bytes([222, 173])]
+INSERT INTO "people" ("name") VALUES (?) RETURNING "id", "name", "doc", "f", "shape", "data"
+  [Text("Di")]
+  then: Returning
+INSERT INTO "people" DEFAULT VALUES RETURNING "id", "name", "doc", "f", "shape", "data"
+  []
+  then: Returning
+INSERT INTO "people" ("id") VALUES (?) RETURNING "id", "name", "doc", "f", "shape", "data"
+  [Text("7")]
+  then: Returning

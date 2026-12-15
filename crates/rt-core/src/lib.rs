@@ -1,0 +1,27 @@
+//! Domain types shared by every rust-table crate. No I/O, no async.
+
+pub mod change;
+pub mod config;
+pub mod error;
+pub mod key;
+pub mod schema;
+pub mod server;
+pub mod url;
+pub mod value;
+
+pub use change::{ChangeSet, EditRefused, NewRow, RowEdit};
+pub use config::{
+    ConnectionConfig, ConnectionId, Endpoint, EnvTag, SafeMode, Secret, SecretRef, SshAuth,
+    SshConfig, TlsConfig, TlsMode,
+};
+pub use error::{DbError, SshError};
+pub use key::{
+    Origin, ReadOnlyReason, ResultKey, RowKey, result_key, result_origins, result_table,
+};
+pub use schema::{
+    CatalogData, CatalogRequest, Check, Column, ColumnMeta, ColumnOrigin, ColumnType, DbObject,
+    ForeignKey, Identity, Index, ObjectKind, ResolvedOrigin, TableKind, TableRef, TableSchema,
+    Trigger, TypeCategory, UniqueKey,
+};
+pub use server::{Engine, EngineInfo, Product, ServerInfo, Version};
+pub use value::{CUT_KEEP, CUT_OVER, Value};

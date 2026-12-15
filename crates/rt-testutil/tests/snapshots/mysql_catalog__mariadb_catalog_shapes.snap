@@ -1,0 +1,492 @@
+---
+source: crates/rt-testutil/tests/mysql_catalog.rs
+expression: text
+---
+
+== "-"."child" Table (table None, about Some(0) rows)
+row key: Columns(["id"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "<db>",
+        ),
+        schema: None,
+        name: "child",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "int(11)",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: Some(
+                ByDefault,
+            ),
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "parent_id",
+            ty: ColumnType {
+                engine_name: "int(11)",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "parent_code",
+            ty: ColumnType {
+                engine_name: "varchar(20)",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "region",
+            ty: ColumnType {
+                engine_name: "varchar(20)",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "code",
+            ty: ColumnType {
+                engine_name: "varchar(20)",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "email",
+            ty: ColumnType {
+                engine_name: "varchar(255)",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "body",
+            ty: ColumnType {
+                engine_name: "text",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "doc",
+            ty: ColumnType {
+                engine_name: "longtext",
+                category: Json,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "state",
+            ty: ColumnType {
+                engine_name: "enum('new','done')",
+                category: Enum,
+            },
+            nullable: false,
+            default: Some(
+                "'new'",
+            ),
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [
+                "new",
+                "done",
+            ],
+        },
+        Column {
+            name: "created_at",
+            ty: ColumnType {
+                engine_name: "datetime(3)",
+                category: DateTime,
+            },
+            nullable: false,
+            default: Some(
+                "current_timestamp(3)",
+            ),
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "qty",
+            ty: ColumnType {
+                engine_name: "int(11)",
+                category: Numeric,
+            },
+            nullable: false,
+            default: Some(
+                "0",
+            ),
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "id",
+        ],
+    ),
+    primary_key_name: Some(
+        "PRIMARY",
+    ),
+    unique_keys: [],
+    indexes: [
+        Index {
+            name: "child_body",
+            columns: [
+                "body",
+            ],
+            key: Some(
+                [
+                    "body",
+                ],
+            ),
+            unique: false,
+            method: Some(
+                "FULLTEXT",
+            ),
+            predicate: None,
+        },
+        Index {
+            name: "child_email_prefix",
+            columns: [
+                "email(10)",
+                "parent_id DESC",
+            ],
+            key: None,
+            unique: false,
+            method: Some(
+                "BTREE",
+            ),
+            predicate: None,
+        },
+        Index {
+            name: "child_parent",
+            columns: [
+                "parent_id",
+            ],
+            key: Some(
+                [
+                    "parent_id",
+                ],
+            ),
+            unique: false,
+            method: Some(
+                "BTREE",
+            ),
+            predicate: None,
+        },
+        Index {
+            name: "child_parent_code",
+            columns: [
+                "parent_code",
+            ],
+            key: Some(
+                [
+                    "parent_code",
+                ],
+            ),
+            unique: false,
+            method: Some(
+                "BTREE",
+            ),
+            predicate: None,
+        },
+        Index {
+            name: "region",
+            columns: [
+                "region",
+                "code",
+            ],
+            key: Some(
+                [
+                    "region",
+                    "code",
+                ],
+            ),
+            unique: false,
+            method: Some(
+                "BTREE",
+            ),
+            predicate: None,
+        },
+    ],
+    foreign_keys: [
+        ForeignKey {
+            name: Some(
+                "child_ibfk_1",
+            ),
+            columns: [
+                "region",
+                "code",
+            ],
+            references: TableRef {
+                database: Some(
+                    "<db>",
+                ),
+                schema: None,
+                name: "parent",
+            },
+            referenced_columns: [
+                "region",
+                "code",
+            ],
+            on_update: None,
+            on_delete: None,
+        },
+        ForeignKey {
+            name: Some(
+                "child_parent",
+            ),
+            columns: [
+                "parent_id",
+            ],
+            references: TableRef {
+                database: Some(
+                    "<db>",
+                ),
+                schema: None,
+                name: "parent",
+            },
+            referenced_columns: [
+                "id",
+            ],
+            on_update: None,
+            on_delete: Some(
+                "CASCADE",
+            ),
+        },
+        ForeignKey {
+            name: Some(
+                "child_parent_code",
+            ),
+            columns: [
+                "parent_code",
+            ],
+            references: TableRef {
+                database: Some(
+                    "<db>",
+                ),
+                schema: None,
+                name: "parent",
+            },
+            referenced_columns: [
+                "code",
+            ],
+            on_update: Some(
+                "SET NULL",
+            ),
+            on_delete: None,
+        },
+    ],
+    checks: [
+        Check {
+            name: Some(
+                "child_email_shape",
+            ),
+            expression: "`email` like '%@%'",
+        },
+        Check {
+            name: Some(
+                "doc",
+            ),
+            expression: "json_valid(`doc`)",
+        },
+        Check {
+            name: Some(
+                "qty",
+            ),
+            expression: "`qty` >= 0",
+        },
+    ],
+    exclusions: [],
+    comment: None,
+    triggers: [
+        Trigger {
+            name: "child_qty",
+            timing: "BEFORE",
+            events: [
+                "INSERT",
+            ],
+        },
+    ],
+}
+ddl:
+CREATE TABLE `child` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `parent_id` int(11) DEFAULT NULL,
+  `parent_code` varchar(20) DEFAULT NULL,
+  `region` varchar(20) DEFAULT NULL,
+  `code` varchar(20) DEFAULT NULL,
+  `email` varchar(255) DEFAULT NULL,
+  `body` text DEFAULT NULL,
+  `doc` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`doc`)),
+  `state` enum('new','done') NOT NULL DEFAULT 'new',
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `qty` int(11) NOT NULL DEFAULT 0 CHECK (`qty` >= 0),
+  PRIMARY KEY (`id`),
+  KEY `child_parent` (`parent_id`),
+  KEY `child_parent_code` (`parent_code`),
+  KEY `region` (`region`,`code`),
+  KEY `child_email_prefix` (`email`(10),`parent_id` DESC),
+  FULLTEXT KEY `child_body` (`body`),
+  CONSTRAINT `child_ibfk_1` FOREIGN KEY (`region`, `code`) REFERENCES `parent` (`region`, `code`),
+  CONSTRAINT `child_parent` FOREIGN KEY (`parent_id`) REFERENCES `parent` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `child_parent_code` FOREIGN KEY (`parent_code`) REFERENCES `parent` (`code`) ON UPDATE SET NULL,
+  CONSTRAINT `child_email_shape` CHECK (`email` like '%@%')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
+
+== "-"."parent" Table (table None, about Some(2) rows)
+row key: Columns(["id"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "<db>",
+        ),
+        schema: None,
+        name: "parent",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "int(11)",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "code",
+            ty: ColumnType {
+                engine_name: "varchar(20)",
+                category: Text,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: Some(
+                "Business key",
+            ),
+            enum_labels: [],
+        },
+        Column {
+            name: "region",
+            ty: ColumnType {
+                engine_name: "varchar(20)",
+                category: Text,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "id",
+        ],
+    ),
+    primary_key_name: Some(
+        "PRIMARY",
+    ),
+    unique_keys: [
+        UniqueKey {
+            name: Some(
+                "code",
+            ),
+            columns: [
+                "code",
+            ],
+        },
+        UniqueKey {
+            name: Some(
+                "parent_region_code",
+            ),
+            columns: [
+                "region",
+                "code",
+            ],
+        },
+    ],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: Some(
+        "Parents; one per code",
+    ),
+    triggers: [],
+}
+ddl:
+CREATE TABLE `parent` (
+  `id` int(11) NOT NULL,
+  `code` varchar(20) NOT NULL COMMENT 'Business key',
+  `region` varchar(20) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `code` (`code`),
+  UNIQUE KEY `parent_region_code` (`region`,`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci COMMENT='Parents; one per code';
+
+== "-"."add_one" Function (table None, about None rows)
+
+== "-"."reset_qty" Procedure (table None, about None rows)
+
+== "-"."child_qty" Trigger (table Some("child"), about None rows)

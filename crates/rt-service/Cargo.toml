@@ -1,0 +1,31 @@
+[package]
+name = "rt-service"
+description = "Background session service for rust-table: jobs, safety gate, events"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rt-core = { path = "../rt-core" }
+rt-driver = { path = "../rt-driver" }
+rt-sql = { path = "../rt-sql" }
+tokio.workspace = true
+async-channel.workspace = true
+async-trait.workspace = true
+
+[features]
+# Test-only hooks (`test_hooks`); never in a release build.
+test-hooks = []
+
+[dev-dependencies]
+insta.workspace = true
+# M4-02's round trip: numbers kept as written, keys in order.
+serde_json = { workspace = true, features = ["arbitrary_precision", "preserve_order"] }
+# The integration tests use the test hooks.
+rt-service = { path = ".", features = ["test-hooks"] }
+rt-testutil = { path = "../rt-testutil" }

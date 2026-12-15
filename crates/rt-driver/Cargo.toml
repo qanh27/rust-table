@@ -1,0 +1,33 @@
+[package]
+name = "rt-driver"
+description = "Engine sessions for rust-table: connect, execute, cancel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rt-core = { path = "../rt-core" }
+rt-sql = { path = "../rt-sql" }
+# column_decltype and column_metadata: declared type and origin (Spike D2).
+rusqlite = { workspace = true, features = ["column_metadata", "column_decltype"] }
+async-channel.workspace = true
+async-trait.workspace = true
+tokio = { workspace = true, features = ["process", "io-util"] }
+tokio-postgres.workspace = true
+futures-util = "0.3"
+mysql_async.workspace = true
+rustls.workspace = true
+tokio-postgres-rustls.workspace = true
+rustls-pki-types = { version = "1", features = ["std"] }
+# The system's trusted roots for verify-ca/verify-full without a CA file (tls.rs).
+rustls-native-certs = "0.8"
+# SSH tunnels (tunnel.rs, ADR-004).
+russh = "0.66"
+
+[dev-dependencies]
+rcgen = "0.14"

@@ -1,0 +1,542 @@
+//! Every user action, defined once (CLAUDE.md): menus, toolbar buttons,
+//! context menus and shortcuts all bind to these. Key bindings are scoped by
+//! key context, so the same keys can mean different things in the list and
+//! in the grid.
+
+use gpui_kit::component::input::ShowCompletions;
+use gpui_kit::{Action, App, KeyBinding};
+use serde::Deserialize;
+
+/// Key context of the connections window's list (and its search field).
+pub const CONNECTION_LIST: &str = "ConnectionList";
+/// Key context of the editable connection form.
+pub const FORM: &str = "ConnectionForm";
+/// Key context of the main window (connection and object tabs).
+pub const WORKSPACE: &str = "Workspace";
+/// Key context of the object sidebar.
+pub const SIDEBAR: &str = "Sidebar";
+/// Key context of the ⌘K/⌘P picker.
+pub const PICKER: &str = "Picker";
+/// Key context of a data grid.
+pub const GRID: &str = "Grid";
+/// The grid's keys, off while a cell editor (an `Input`) inside it has
+/// focus: Space, ⌘A, arrows and ↵ then belong to the editor (M3-06).
+const GRID_KEYS: &str = "Grid && !Input";
+/// Key context of the cell editor inside a grid's cell (M3-21).
+pub const CELL_EDITOR: &str = "CellEditor";
+/// Key context of the filter bar.
+pub const FILTER_BAR: &str = "FilterBar";
+/// Key context of a destructive confirmation sheet (↵ cancels).
+pub const CONFIRM: &str = "Confirm";
+/// Key context of a sheet whose choice is safe (↵ chooses it).
+pub const SHEET: &str = "Sheet";
+/// The Settings window (M5-01).
+pub const SETTINGS: &str = "Settings";
+/// The About window (M5-09).
+pub const ABOUT: &str = "About";
+/// A tab's name being edited (M2-05).
+pub const RENAME: &str = "Rename";
+/// Around the SQL editor (M2-06): its own bindings are under it.
+pub const SQL_EDITOR: &str = "SqlEditor";
+/// Every window's root (`views::Main`).
+pub const ROOT: &str = "Window";
+
+gpui_kit::actions!(
+    connections,
+    [
+        /// Open, or bring forward, the connections window.
+        ShowConnections,
+        NewConnection,
+        Connect,
+        EditConnection,
+        DuplicateConnection,
+        /// The selected connection as a URL, without its password.
+        CopyConnectionUrl,
+        /// Asks first ([`Confirm`] / [`Cancel`]).
+        DeleteConnection,
+        /// Move the selected connection into a new group.
+        NewGroup,
+        FocusSearch,
+        ClearSearch,
+        SelectNext,
+        SelectPrevious,
+        /// Show the unreadable `connections.json.broken` in Finder.
+        RevealBrokenFile,
+        /// Save the connection being edited.
+        SaveConnection,
+        /// Connect with the form as it is, run a ping and close (M1-36).
+        TestConnection,
+    ]
+);
+
+gpui_kit::actions!(
+    workspace,
+    [
+        /// ⌘S: the shown table's pending revision, to the service (M3-10).
+        IssueRevision,
+        /// ⌥⌘Z: drop the shown table's pending lines, after asking (M3-11).
+        DiscardRevision,
+        /// The review sheet's Copy SQL (M3-10).
+        CopyRevisionSql,
+        /// The review sheet's "Only if rows are unchanged since loaded".
+        ToggleOnlyIfUnchanged,
+        /// ⌘W: the object tab, or with none, the connection.
+        CloseTab,
+        /// ⌘E: a new SQL tab, "SQL Query N" (M2-05).
+        NewSqlTab,
+        /// ⌘↩: the statement at the caret, or those selected (M2-06).
+        RunStatement,
+        /// ⌘⇧↩: every statement in the SQL tab.
+        RunAll,
+        /// ⌘⌥F: the SQL tab's text, or the selection's statements, formatted (M2-14).
+        FormatSql,
+        /// ⌘⌥E: the plan of the statement at the caret, or those selected.
+        ExplainStatement,
+        /// A run paused at the row cap: the next rows up to the cap (M2-09).
+        LoadMoreRows,
+        /// A run paused at the row cap: all the rest.
+        LoadAllRows,
+        /// ⇥ or ↵ in the SQL editor: the highlighted completion with the
+        /// list open, else the editor's own ⇥ or ↵ (M2-10).
+        AcceptCompletion,
+        /// ⌃Tab, wrapping.
+        NextTab,
+        /// ⌃⇧Tab, wrapping.
+        PreviousTab,
+        /// ⌘.: cancel the running query.
+        CancelQuery,
+        /// Connect again after a failed connect.
+        RetryConnect,
+        /// ⌘R: read the sidebar's objects again.
+        Refresh,
+        /// The sidebar's selected object, in its tab (or a new one).
+        OpenObject,
+        OpenObjectInNewTab,
+        /// The selected object's tab, showing Structure.
+        OpenStructure,
+        /// The selected object's plain name, to the clipboard.
+        CopyObjectName,
+        /// The selected table, emptied, after the service asks (M3-17).
+        TruncateTable,
+        /// The selected table or view, dropped, after the service asks.
+        DropObject,
+        /// The export sheet for the sidebar's selected table or view: all
+        /// its rows (M4-04).
+        ExportObject,
+        /// ⌘⇧E: the export sheet for what the tab shows: a table under its
+        /// filters and sort, or a SQL tab's shown result.
+        Export,
+        /// The title block's Cancel on the running export shown.
+        CancelExport,
+        /// The EXPORT cell's close control: ended exports go.
+        DismissExport,
+        /// The finished export's file, in Finder.
+        RevealExport,
+        /// Sidebar Import CSV…: the open panel, then the import sheet for
+        /// the selected table (M4-05).
+        ImportCsv,
+        /// The title block's Cancel on the running import shown.
+        CancelImport,
+        /// The IMPORT cell's close control: ended imports go.
+        DismissImport,
+        /// ⌘K: switch database or schema.
+        SwitchDatabase,
+        /// ⌘P: open a table, view or function by name.
+        OpenAnything,
+        /// The pager's next page.
+        NextPage,
+        PreviousPage,
+        /// The table's exact row count (`COUNT(*)`).
+        CountRows,
+        /// Load the page shown again (after a failed load).
+        ReloadPage,
+        /// ⌘F: open the filter bar's editor.
+        ShowFilters,
+        /// Esc in the filter bar: close the editor, keep what was applied.
+        CloseFilters,
+        /// "+ Filter": a new line in the editor.
+        AddFilter,
+        ApplyFilters,
+        /// Remove every filter and show all rows.
+        ClearFilters,
+        /// ⌘Y: the statements run from SQL editors, searchable (M2-12).
+        ShowHistory,
+        /// ⌘⇧S: the SQL tab's text as a saved query named as the tab (M2-13).
+        SaveQuery,
+        /// The SQL tab's saved query removed; the tab stays.
+        DeleteSavedQuery,
+        /// Edit the SQL tab's name (as a double-click on it does).
+        RenameSqlTab,
+        /// "Raw SQL" / "Filter rows": the editor's WHERE condition or its
+        /// column · operator · value lines (M2-19).
+        ToggleRawFilter,
+        /// ⌘⌥R: the row detail panel, on or off.
+        ToggleRowDetail,
+        /// ⌘⇧L: the query log panel, on or off (M2-15).
+        ToggleQueryLog,
+        /// The query log's own statements (catalog reads, `USE`, …), shown or hidden.
+        ToggleAppStatements,
+        /// The query log's selected statement to the clipboard.
+        CopyLogStatement,
+        /// ⌘[: a table tab's rows.
+        ShowData,
+        /// ⌘]: a table tab's structure.
+        ShowStructure,
+        /// The Structure view's DDL, to the clipboard.
+        CopyDdl,
+        /// The cell viewer's Copy: the value as stored.
+        CopyCellValue,
+        /// The cell viewer's "Load full value" for a cut value (M1-42).
+        LoadFullValue,
+    ]
+);
+
+/// A SQL tab's result tab: a result's grid (its index), or `None` for
+/// Messages (M2-08).
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct ShowResult {
+    pub index: Option<usize>,
+}
+
+gpui_kit::actions!(
+    app,
+    [
+        /// ⌘Q.
+        Quit,
+        /// ⌘H.
+        Hide,
+        /// ⌥⌘H.
+        HideOthers,
+        ShowAll,
+        /// ⌘M: the focused window.
+        Minimize,
+        Zoom,
+        /// ⇥: the next control (M5-04).
+        FocusNext,
+        /// ⇧⇥: the previous control.
+        FocusPrevious,
+    ]
+);
+
+gpui_kit::actions!(
+    settings,
+    [
+        /// ⌘,: the Settings window, opened or brought forward (M5-01).
+        OpenSettings,
+        /// Every setting back to its default.
+        RestoreDefaults,
+        /// Show settings.toml.broken in Finder.
+        RevealSettingsFile,
+        /// Esc or ⌘W in the Settings window.
+        CloseSettings,
+    ]
+);
+
+gpui_kit::actions!(
+    about,
+    [
+        /// rust-table › About rust-table (M5-09).
+        ShowAbout,
+        /// The About window's Show in Finder: the log file.
+        RevealLog,
+        /// The About window's Open: the bundle's licence notices.
+        OpenLicences,
+        /// Esc or ⌘W in the About window.
+        CloseAbout,
+    ]
+);
+
+// M5-12: a debug build's Debug menu.
+#[cfg(debug_assertions)]
+gpui_kit::actions!(
+    debug,
+    [
+        /// Debug › Force Panic: tries the crash alert.
+        ForcePanic,
+    ]
+);
+
+/// A segment or checkbox of the Settings window (M5-01).
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = settings, no_json)]
+pub struct SettingChoice(pub crate::settings::Choice);
+
+/// A segment or checkbox of the export sheet (M4-04).
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct ExportChoice(pub crate::export::Choice);
+
+/// A grid cell's Copy As ›: the selection in this format (M4-07).
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = grid, no_json)]
+pub struct CopyAs(pub crate::export::CopyFormat);
+
+/// A segment or checkbox of the import sheet (M4-05).
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct ImportChoice(pub crate::import::Choice);
+
+/// The editor's × on one line.
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct RemoveFilter {
+    pub line: usize,
+}
+
+gpui_kit::actions!(
+    grid,
+    [
+        /// ⇧Space: the active cell's row.
+        SelectGridRow,
+        /// ⌃Space: the active cell's column.
+        SelectGridColumn,
+        /// ⌘A in a grid.
+        SelectAllCells,
+        /// ⌘C in a grid: the selection as TSV.
+        CopyCells,
+        /// Space: the active cell in the cell viewer.
+        ViewCell,
+        /// ↵: edit the active cell, or pick from its open editor menu (M3-06).
+        EditCell,
+        /// ⌥↓ in a date cell's editor: its calendar (M3-21).
+        OpenCalendar,
+        /// ⌘I: a new row (M3-08).
+        InsertRow,
+        /// ⌘D: a new row per selected row, holding its values.
+        DuplicateRow,
+        /// ⌫: mark the selected rows for deletion, or unmark them.
+        DeleteRow,
+        /// ⌘⌫: NULL in the selected cells that take it.
+        SetNull,
+        /// DEFAULT in the selected cells that take it.
+        SetDefault,
+        /// An empty string in the selected text cells.
+        SetEmptyString,
+        /// Header menu: every hidden column back.
+        ShowAllColumns,
+        /// Header menu: measured widths, the table's order, nothing hidden.
+        ResetColumns,
+    ]
+);
+
+/// Header menu: hide a column (its index in the table's own columns).
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = grid, no_json)]
+pub struct HideColumn {
+    pub column: usize,
+}
+
+/// A header click: sort by the column (its index in the table's own
+/// columns); `add` (⇧) makes it the next key (`DESIGN.md`, Grid → Sort).
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = grid, no_json)]
+pub struct SortColumn {
+    pub column: usize,
+    pub add: bool,
+}
+
+/// A cell's context menu: filter the rows to those whose `column` (its
+/// index in the table's own columns) has the value in `row`.
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = grid, no_json)]
+pub struct FilterByCell {
+    pub row: usize,
+    pub column: usize,
+}
+
+/// A click on a row detail value: the active row's `column` (its index in
+/// the grid's data) in the cell viewer.
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = grid, no_json)]
+pub struct ViewRowValue {
+    pub column: usize,
+}
+
+/// A click on a row detail value box (M3-07): edits the active row's
+/// `column` in the panel, or opens the viewer when it can't be edited.
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = grid, no_json)]
+pub struct EditRowValue {
+    pub column: usize,
+}
+
+/// A click on a revision table line (M3-09): selects its cell or row
+/// when it is on the page shown. `line` counts from 1.
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = grid, no_json)]
+pub struct ShowRevisionLine {
+    pub line: usize,
+}
+
+/// A grid key with ⇧ or ⌘ (`DESIGN.md`, Grid → Keys). The plain arrows,
+/// Page Up/Down and Home/End are the table's own actions, which the grid
+/// takes over.
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = grid, no_json)]
+pub struct MoveSelection {
+    pub to: crate::grid::Move,
+    pub extend: bool,
+}
+
+gpui_kit::actions!(
+    sheet,
+    [
+        /// The sheet's choice (trust, connect, delete).
+        Confirm,
+        /// Close a sheet, or leave the form without saving.
+        Cancel,
+        /// The open-transaction sheet: roll back, then close.
+        RollBack,
+    ]
+);
+
+/// Move the selected connection into a group (`None`: no group).
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = connections, no_json)]
+pub struct MoveToGroup {
+    pub group: Option<String>,
+}
+
+fn grid_moves() -> Vec<KeyBinding> {
+    use crate::grid::Move::*;
+    let keys = [
+        ("shift-up", Up, true),
+        ("shift-down", Down, true),
+        ("shift-left", Left, true),
+        ("shift-right", Right, true),
+        ("shift-pageup", PageUp, true),
+        ("shift-pagedown", PageDown, true),
+        ("shift-home", Top, true),
+        ("shift-end", Bottom, true),
+        ("cmd-up", Top, false),
+        ("cmd-down", Bottom, false),
+        ("cmd-shift-up", Top, true),
+        ("cmd-shift-down", Bottom, true),
+        ("cmd-left", RowStart, false),
+        ("cmd-right", RowEnd, false),
+        ("cmd-shift-left", RowStart, true),
+        ("cmd-shift-right", RowEnd, true),
+    ];
+    keys.into_iter()
+        .map(|(k, to, extend)| KeyBinding::new(k, MoveSelection { to, extend }, Some(GRID_KEYS)))
+        .collect()
+}
+
+/// The words of actions that more than one menu shows (the menu bar and a
+/// context menu), so they can't drift apart (2026-12-15: the context menu
+/// said "Set DEFAULT", the menu bar "Set Default"; `DESIGN.md`, Grid).
+pub mod label {
+    pub const HIDE_COLUMN: &str = "Hide Column";
+    pub const SHOW_ALL_COLUMNS: &str = "Show All Columns";
+    pub const RESET_COLUMNS: &str = "Reset Columns";
+    pub const COPY_AS: &str = "Copy As";
+    pub const CSV: &str = "CSV";
+    pub const JSON: &str = "JSON";
+    pub const MARKDOWN: &str = "Markdown";
+    pub const SQL_INSERT: &str = "SQL INSERT";
+    pub const SET_NULL: &str = "Set NULL";
+    pub const SET_DEFAULT: &str = "Set DEFAULT";
+    pub const SET_EMPTY_STRING: &str = "Set Empty String";
+    pub const INSERT_ROW: &str = "Insert Row";
+    pub const DUPLICATE_ROW: &str = "Duplicate Row";
+    pub const DELETE_ROW: &str = "Delete Row";
+    pub const RESTORE_ROW: &str = "Restore Row";
+    pub const OPEN: &str = "Open";
+    pub const OPEN_IN_NEW_TAB: &str = "Open in New Tab";
+    pub const OPEN_STRUCTURE: &str = "Open Structure";
+    pub const COPY_NAME: &str = "Copy Name";
+    pub const EXPORT: &str = "Export…";
+}
+
+pub fn bind_keys(cx: &mut App) {
+    let list = Some(CONNECTION_LIST);
+    let confirm = Some(CONFIRM);
+    cx.bind_keys([
+        KeyBinding::new("cmd-shift-o", ShowConnections, None),
+        KeyBinding::new("cmd-,", OpenSettings, None),
+        KeyBinding::new("cmd-q", Quit, None),
+        KeyBinding::new("cmd-h", Hide, None),
+        KeyBinding::new("alt-cmd-h", HideOthers, None),
+        KeyBinding::new("cmd-m", Minimize, None),
+        // In the root context: a binding with none would outrank every
+        // field's own ⇥ (GPUI ranks it deepest).
+        KeyBinding::new("tab", FocusNext, Some(ROOT)),
+        KeyBinding::new("shift-tab", FocusPrevious, Some(ROOT)),
+        KeyBinding::new("escape", CloseSettings, Some(SETTINGS)),
+        KeyBinding::new("cmd-w", CloseSettings, Some(SETTINGS)),
+        KeyBinding::new("escape", CloseAbout, Some(ABOUT)),
+        KeyBinding::new("cmd-w", CloseAbout, Some(ABOUT)),
+        KeyBinding::new("cmd-n", NewConnection, list),
+        KeyBinding::new("enter", Connect, list),
+        KeyBinding::new("cmd-d", DuplicateConnection, list),
+        KeyBinding::new("cmd-backspace", DeleteConnection, list),
+        KeyBinding::new("cmd-f", FocusSearch, list),
+        KeyBinding::new("escape", ClearSearch, list),
+        KeyBinding::new("down", SelectNext, list),
+        KeyBinding::new("up", SelectPrevious, list),
+        KeyBinding::new("cmd-s", SaveConnection, Some(FORM)),
+        KeyBinding::new("escape", Cancel, Some(FORM)),
+        // ↵ is the safe choice; deleting needs a click or ⌘⌫.
+        KeyBinding::new("enter", Cancel, confirm),
+        KeyBinding::new("escape", Cancel, confirm),
+        KeyBinding::new("cmd-backspace", Confirm, confirm),
+        KeyBinding::new("cmd-enter", Confirm, confirm),
+        KeyBinding::new("cmd-w", CloseTab, Some(WORKSPACE)),
+        KeyBinding::new("cmd-s", IssueRevision, Some(WORKSPACE)),
+        KeyBinding::new("alt-cmd-z", DiscardRevision, Some(WORKSPACE)),
+        KeyBinding::new("cmd-e", NewSqlTab, Some(WORKSPACE)),
+        KeyBinding::new("cmd-enter", RunStatement, Some(WORKSPACE)),
+        KeyBinding::new("cmd-shift-enter", RunAll, Some(WORKSPACE)),
+        // In the editor, ahead of its own ⌘↩ (submit) and ⌘. (code
+        // actions): same depth, bound later.
+        KeyBinding::new("cmd-enter", RunStatement, Some("SqlEditor > Input")),
+        KeyBinding::new("cmd-shift-enter", RunAll, Some("SqlEditor > Input")),
+        KeyBinding::new("cmd-alt-f", FormatSql, Some(WORKSPACE)),
+        KeyBinding::new("cmd-alt-e", ExplainStatement, Some(WORKSPACE)),
+        KeyBinding::new("cmd-.", CancelQuery, Some("SqlEditor > Input")),
+        // Completion (M2-10): ⌃Space and ⌥⎋ open the editor's list; ⇥ and ↵
+        // accept from it, and fall through to the editor's own when the list
+        // is closed (the handler propagates). The editor's ↵ alone would also
+        // add a newline: its list propagates what it handles.
+        KeyBinding::new("ctrl-space", ShowCompletions, Some("SqlEditor > Input")),
+        KeyBinding::new("alt-escape", ShowCompletions, Some("SqlEditor > Input")),
+        KeyBinding::new("tab", AcceptCompletion, Some("SqlEditor > Input")),
+        KeyBinding::new("enter", AcceptCompletion, Some("SqlEditor > Input")),
+        KeyBinding::new("escape", Cancel, Some(RENAME)),
+        KeyBinding::new("ctrl-tab", NextTab, Some(WORKSPACE)),
+        KeyBinding::new("ctrl-shift-tab", PreviousTab, Some(WORKSPACE)),
+        KeyBinding::new("cmd-.", CancelQuery, Some(WORKSPACE)),
+        KeyBinding::new("cmd-r", Refresh, Some(WORKSPACE)),
+        KeyBinding::new("cmd-k", SwitchDatabase, Some(WORKSPACE)),
+        KeyBinding::new("cmd-shift-e", Export, Some(WORKSPACE)),
+        KeyBinding::new("cmd-p", OpenAnything, Some(WORKSPACE)),
+        KeyBinding::new("cmd-y", ShowHistory, Some(WORKSPACE)),
+        KeyBinding::new("cmd-shift-s", SaveQuery, Some(WORKSPACE)),
+        KeyBinding::new("cmd-f", ShowFilters, Some(WORKSPACE)),
+        KeyBinding::new("cmd-alt-r", ToggleRowDetail, Some(WORKSPACE)),
+        KeyBinding::new("cmd-shift-l", ToggleQueryLog, Some(WORKSPACE)),
+        KeyBinding::new("cmd-[", ShowData, Some(WORKSPACE)),
+        KeyBinding::new("cmd-]", ShowStructure, Some(WORKSPACE)),
+        KeyBinding::new("space", ViewCell, Some(GRID_KEYS)),
+        KeyBinding::new("enter", EditCell, Some(GRID_KEYS)),
+        KeyBinding::new("cmd-i", InsertRow, Some(GRID_KEYS)),
+        KeyBinding::new("cmd-d", DuplicateRow, Some(GRID_KEYS)),
+        KeyBinding::new("backspace", DeleteRow, Some(GRID_KEYS)),
+        KeyBinding::new("cmd-backspace", SetNull, Some(GRID_KEYS)),
+        KeyBinding::new("alt-down", OpenCalendar, Some(CELL_EDITOR)),
+        KeyBinding::new("escape", CloseFilters, Some(FILTER_BAR)),
+        KeyBinding::new("escape", Cancel, Some(PICKER)),
+        KeyBinding::new("down", SelectNext, Some(SIDEBAR)),
+        KeyBinding::new("up", SelectPrevious, Some(SIDEBAR)),
+        KeyBinding::new("enter", OpenObject, Some(SIDEBAR)),
+        KeyBinding::new("escape", ClearSearch, Some(SIDEBAR)),
+        KeyBinding::new("enter", Confirm, Some(SHEET)),
+        KeyBinding::new("shift-space", SelectGridRow, Some(GRID_KEYS)),
+        KeyBinding::new("ctrl-space", SelectGridColumn, Some(GRID_KEYS)),
+        KeyBinding::new("cmd-a", SelectAllCells, Some(GRID_KEYS)),
+        KeyBinding::new("cmd-c", CopyCells, Some(GRID_KEYS)),
+        KeyBinding::new("escape", Cancel, Some(SHEET)),
+    ]);
+    cx.bind_keys(grid_moves());
+}

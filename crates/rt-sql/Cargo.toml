@@ -1,0 +1,20 @@
+[package]
+name = "rt-sql"
+description = "All SQL rust-table sends: dialects, quoting, builders, classifier"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rt-core = { path = "../rt-core" }
+# Format SQL (M2-14); only where our tokenizer finds the same tokens after.
+sqlformat = "0.5"
+
+[dev-dependencies]
+insta.workspace = true
+proptest.workspace = true

@@ -1,0 +1,493 @@
+//! Postgres catalog: `pg_catalog` tables, with the server's own printers
+//! (`format_type`, `pg_get_expr`, `pg_get_indexdef`) for type names and
+//! expressions. Schema and table names are bound parameters (`$n::text`).
+//! Every column is a type the driver prints from the binary protocol
+//! (name, text, "char", bool, int2/4/8, oid).
+//!
+//! A session sees one database's catalog: [`objects`] lists the session's
+//! current database, so the service runs it on a session switched there.
+
+use rt_core::{
+    Check, ColumnType, DbError, DbObject, Identity, Index, ObjectKind, ResolvedOrigin, TableKind,
+    TableRef, TableSchema, Trigger, TypeCategory, Value,
+};
+
+use super::type_category;
+use crate::catalog::{
+    Catalog, Keys, Origins, Sql, int, no_such_table, opt_text, parse_keys, text, unexpected,
+};
+use crate::dialect::Dialect;
+
+pub(crate) static CATALOG: Catalog = Catalog {
+    databases,
+    objects,
+    parse_objects,
+    table_schema,
+    parse_table_schema,
+    ddl,
+    parse_ddl,
+    origins: Some(Origins {
+        query: origins,
+        parse: parse_origins,
+    }),
+};
+
+/// Schemas the user doesn't browse: the system catalogs, TOAST and
+/// temporary schemas.
+const USER_SCHEMAS: &str = "n.nspname NOT IN ('pg_catalog', 'information_schema') \
+     AND n.nspname NOT LIKE 'pg\\_toast%' AND n.nspname NOT LIKE 'pg\\_temp\\_%'";
+
+/// The table named by `$1` (schema) and `$2` (name), as `c` in namespace `n`.
+const TABLE: &str = "JOIN pg_class c ON c.oid = {} \
+     JOIN pg_namespace n ON n.oid = c.relnamespace";
+const NAMED: &str = "n.nspname = $1::text AND c.relname = $2::text";
+
+/// The columns of the tables `oids` (M3-01: what a result column's
+/// `PgAttribute` origin names). The OIDs are bound, as one array.
+pub fn origins(oids: &[u32]) -> Sql {
+    let list: Vec<String> = oids.iter().map(u32::to_string).collect();
+    Sql::new(
+        "SELECT c.oid, a.attnum, n.nspname, c.relname, a.attname \
+         FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid \
+         JOIN pg_namespace n ON n.oid = c.relnamespace \
+         WHERE a.attrelid = ANY($1::text::oid[]) AND a.attnum > 0 AND NOT a.attisdropped",
+        vec![Value::text(&format!("{{{}}}", list.join(",")))],
+    )
+}
+
+pub fn parse_origins(rows: &[Vec<Value>]) -> Result<Vec<ResolvedOrigin>, DbError> {
+    rows.iter()
+        .map(|r| {
+            Ok(ResolvedOrigin {
+                table_oid: u32::try_from(int(r, 0, "table oid")?)
+                    .map_err(|_| unexpected("table oid"))?,
+                attnum: i16::try_from(int(r, 1, "attnum")?).map_err(|_| unexpected("attnum"))?,
+                table: TableRef::in_schema(text(r, 2, "schema")?, text(r, 3, "table")?),
+                column: text(r, 4, "column")?.to_string(),
+            })
+        })
+        .collect()
+}
+
+/// Databases a client can connect to, by name.
+pub fn databases() -> Sql {
+    Sql::new(
+        "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate ORDER BY datname",
+        vec![],
+    )
+}
+
+/// Tables (partitioned and foreign ones too), views, materialized views,
+/// functions, procedures and triggers of the current database, without
+/// extensions' routines. `reltuples` is -1 for a table never analyzed
+/// (PG 14+): no estimate then.
+pub fn objects(_: &Dialect, _database: &str) -> Sql {
+    Sql::new(
+        format!(
+            "SELECT * FROM (\
+             SELECT n.nspname, c.relname, \
+               CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'matview' ELSE 'table' END, \
+               NULL::name, \
+               CASE WHEN c.relkind IN ('r', 'm') AND c.reltuples >= 0 THEN c.reltuples::int8 END \
+             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+             WHERE c.relkind IN ('r', 'p', 'f', 'v', 'm') AND {USER_SCHEMAS} \
+             UNION ALL \
+             SELECT n.nspname, p.proname, \
+               CASE p.prokind WHEN 'p' THEN 'procedure' ELSE 'function' END, NULL, NULL \
+             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
+             WHERE p.prokind IN ('f', 'p') AND {USER_SCHEMAS} \
+               AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass \
+                 AND d.objid = p.oid AND d.deptype = 'e') \
+             UNION ALL \
+             SELECT n.nspname, t.tgname, 'trigger', c.relname, NULL \
+             FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid \
+               JOIN pg_namespace n ON n.oid = c.relnamespace \
+             WHERE NOT t.tgisinternal AND {USER_SCHEMAS} \
+             ) AS o(schema, name, kind, tbl, estimate) \
+             ORDER BY schema, array_position(ARRAY['table', 'view', 'matview', 'function', \
+               'procedure', 'trigger'], kind), name"
+        ),
+        vec![],
+    )
+}
+
+pub fn parse_objects(rows: &[Vec<Value>]) -> Result<Vec<DbObject>, DbError> {
+    rows.iter()
+        .map(|r| {
+            let kind = match text(r, 2, "object kind")? {
+                "table" => ObjectKind::Table,
+                "view" => ObjectKind::View,
+                "matview" => ObjectKind::MaterializedView,
+                "function" => ObjectKind::Function,
+                "procedure" => ObjectKind::Procedure,
+                "trigger" => ObjectKind::Trigger,
+                _ => return Err(unexpected("object kind")),
+            };
+            Ok(DbObject {
+                schema: Some(text(r, 0, "object schema")?.to_string()),
+                name: text(r, 1, "object name")?.to_string(),
+                kind,
+                table: opt_text(r, 3, "trigger table")?.map(str::to_string),
+                estimated_rows: match opt_text(r, 4, "estimated rows")? {
+                    Some(n) => Some(n.parse().map_err(|_| unexpected("estimated rows"))?),
+                    None => None,
+                },
+            })
+        })
+        .collect()
+}
+
+/// The queries for one table's structure, in the order
+/// [`parse_table_schema`] takes their rows: the relation, columns, key and
+/// foreign-key constraints (a row per column), checks, other indexes (a row
+/// per key column), triggers. A table without a schema is looked for in
+/// `public`.
+pub fn table_schema(_: &Dialect, table: &TableRef) -> Vec<Sql> {
+    let params = vec![
+        Value::text(table.schema.as_deref().unwrap_or("public")),
+        Value::text(&table.name),
+    ];
+    let on = |rel: &str| TABLE.replace("{}", rel);
+    vec![
+        Sql::new(
+            format!(
+                "SELECT c.relkind, obj_description(c.oid, 'pg_class') \
+                 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE {NAMED}"
+            ),
+            params.clone(),
+        ),
+        // attidentity: 'a' always, 'd' by default, '' none; attgenerated: 's' stored.
+        Sql::new(
+            format!(
+                "SELECT a.attname, format_type(a.atttypid, a.atttypmod), t.typtype, a.attnotnull, \
+                   pg_get_expr(d.adbin, d.adrelid, true), a.attidentity, a.attgenerated, \
+                   col_description(c.oid, a.attnum) \
+                 FROM pg_attribute a {} \
+                 JOIN pg_type t ON t.oid = a.atttypid \
+                 LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum \
+                 WHERE {NAMED} AND a.attnum > 0 AND NOT a.attisdropped \
+                 ORDER BY a.attnum",
+                on("a.attrelid")
+            ),
+            params.clone(),
+        ),
+        // A row per constrained column; `fa` is a foreign key's referenced column.
+        Sql::new(
+            format!(
+                "SELECT con.conname, con.contype, k.ord, a.attname, fn.nspname, fc.relname, \
+                   fa.attname, con.confupdtype, con.confdeltype \
+                 FROM pg_constraint con {} \
+                 CROSS JOIN LATERAL unnest(con.conkey, COALESCE(con.confkey, con.conkey)) \
+                   WITH ORDINALITY AS k(attnum, fattnum, ord) \
+                 JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum \
+                 LEFT JOIN pg_class fc ON fc.oid = con.confrelid \
+                 LEFT JOIN pg_namespace fn ON fn.oid = fc.relnamespace \
+                 LEFT JOIN pg_attribute fa ON fa.attrelid = con.confrelid AND fa.attnum = k.fattnum \
+                 WHERE {NAMED} AND con.contype IN ('p', 'u', 'f') \
+                 ORDER BY con.contype, con.conname, k.ord",
+                on("con.conrelid")
+            ),
+            params.clone(),
+        ),
+        Sql::new(
+            format!(
+                "SELECT con.conname, CASE con.contype WHEN 'c' \
+                   THEN pg_get_expr(con.conbin, con.conrelid, true) \
+                   ELSE pg_get_constraintdef(con.oid, true) END, con.contype \
+                 FROM pg_constraint con {} \
+                 WHERE {NAMED} AND con.contype IN ('c', 'x') ORDER BY con.conname",
+                on("con.conrelid")
+            ),
+            params.clone(),
+        ),
+        // Indexes that don't back a primary key, unique or exclusion constraint.
+        // `indoption` bit 1 is DESC, bit 2 NULLS FIRST; the defaults (ASC
+        // NULLS LAST, DESC NULLS FIRST) are left out, as `\d` does.
+        Sql::new(
+            format!(
+                "SELECT i.relname, x.indisunique, am.amname, pg_get_expr(x.indpred, x.indrelid, true), \
+                   k.ord, pg_get_indexdef(x.indexrelid, k.ord, true) || \
+                   CASE x.indoption[k.ord - 1] & 3 WHEN 1 THEN ' DESC NULLS LAST' \
+                     WHEN 2 THEN ' NULLS FIRST' WHEN 3 THEN ' DESC' ELSE '' END, \
+                   (SELECT a.attname FROM pg_attribute a WHERE a.attrelid = x.indrelid \
+                     AND a.attnum = x.indkey[k.ord - 1] AND x.indkey[k.ord - 1] <> 0) \
+                 FROM pg_index x {} \
+                 JOIN pg_class i ON i.oid = x.indexrelid JOIN pg_am am ON am.oid = i.relam \
+                 CROSS JOIN LATERAL generate_series(1, x.indnkeyatts::int) AS k(ord) \
+                 WHERE {NAMED} AND x.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_constraint con \
+                   WHERE con.conindid = x.indexrelid AND con.contype IN ('p', 'u', 'x')) \
+                 ORDER BY i.relname, k.ord",
+                on("x.indrelid")
+            ),
+            params.clone(),
+        ),
+        // tgtype bits: 2 BEFORE, 64 INSTEAD OF (else AFTER); 4 INSERT,
+        // 8 DELETE, 16 UPDATE, 32 TRUNCATE.
+        Sql::new(
+            format!(
+                "SELECT t.tgname, t.tgtype FROM pg_trigger t {} \
+                 WHERE {NAMED} AND NOT t.tgisinternal ORDER BY t.tgname",
+                on("t.tgrelid")
+            ),
+            params.clone(),
+        ),
+        // Enum columns' labels, in the type's order.
+        Sql::new(
+            format!(
+                "SELECT a.attname, e.enumlabel FROM pg_attribute a {} \
+                 JOIN pg_enum e ON e.enumtypid = a.atttypid \
+                 WHERE {NAMED} AND a.attnum > 0 AND NOT a.attisdropped \
+                 ORDER BY a.attnum, e.enumsortorder",
+                on("a.attrelid")
+            ),
+            params,
+        ),
+    ]
+}
+
+/// A view's or materialized view's definition, written as its `CREATE`
+/// with the server's own quoting; NULL for a table (`ddl::create_table`
+/// writes that).
+pub fn ddl(_: &Dialect, table: &TableRef) -> Sql {
+    Sql::new(
+        format!(
+            "SELECT CASE c.relkind WHEN 'v' THEN 'CREATE VIEW ' \
+               WHEN 'm' THEN 'CREATE MATERIALIZED VIEW ' END \
+               || quote_ident(n.nspname) || '.' || quote_ident(c.relname) || E' AS\\n' \
+               || pg_get_viewdef(c.oid, true) \
+             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE {NAMED}"
+        ),
+        vec![
+            Value::text(table.schema.as_deref().unwrap_or("public")),
+            Value::text(&table.name),
+        ],
+    )
+}
+
+pub fn parse_ddl(rows: &[Vec<Value>]) -> Result<Option<String>, DbError> {
+    let Some(r) = rows.first() else {
+        return Err(unexpected("no such table"));
+    };
+    Ok(opt_text(r, 0, "view definition")?.map(str::to_string))
+}
+
+/// `results` holds the rows of each [`table_schema`] query, in order.
+pub fn parse_table_schema(
+    _: &Dialect,
+    table: &TableRef,
+    results: &[Vec<Vec<Value>>],
+) -> Result<TableSchema, DbError> {
+    let [
+        rel_rows,
+        column_rows,
+        key_rows,
+        check_rows,
+        index_rows,
+        trigger_rows,
+        enum_rows,
+    ] = results
+    else {
+        return Err(unexpected("table schema result count"));
+    };
+    let Some(rel) = rel_rows.first() else {
+        return Err(no_such_table(table));
+    };
+    let kind = match text(rel, 0, "relation kind")? {
+        "r" | "p" | "f" => TableKind::Table,
+        "v" => TableKind::View,
+        "m" => TableKind::MaterializedView,
+        _ => return Err(unexpected("relation kind")),
+    };
+    let table = TableRef {
+        schema: Some(table.schema.clone().unwrap_or_else(|| "public".into())),
+        ..table.clone()
+    };
+
+    let mut columns = Vec::with_capacity(column_rows.len());
+    for r in column_rows {
+        let engine_name = text(r, 1, "column type")?.to_string();
+        let category = if text(r, 2, "type kind")? == "e" {
+            TypeCategory::Enum
+        } else {
+            type_category(&engine_name)
+        };
+        columns.push(rt_core::Column {
+            name: text(r, 0, "column name")?.to_string(),
+            ty: ColumnType {
+                engine_name,
+                category,
+            },
+            nullable: text(r, 3, "column not null")? == "f",
+            // A generated column's "default" is its expression.
+            default: opt_text(r, 4, "column default")?.map(str::to_string),
+            identity: match opt_text(r, 5, "column identity")? {
+                Some("a") => Some(Identity::Always),
+                Some("d") => Some(Identity::ByDefault),
+                _ => None,
+            },
+            generated: opt_text(r, 6, "column generated")? == Some("s"),
+            comment: opt_text(r, 7, "column comment")?.map(str::to_string),
+            enum_labels: Vec::new(),
+        });
+    }
+    for r in enum_rows {
+        let name = text(r, 0, "enum column")?;
+        let label = text(r, 1, "enum label")?;
+        if let Some(c) = columns.iter_mut().find(|c| c.name == name) {
+            c.enum_labels.push(label.to_string());
+        }
+    }
+
+    let Keys {
+        primary_key,
+        primary_key_name,
+        unique_keys,
+        foreign_keys,
+    } = parse_keys(
+        key_rows,
+        ["p", "u", "f"],
+        |r| {
+            Ok(TableRef {
+                database: table.database.clone(),
+                schema: Some(text(r, 4, "referenced schema")?.to_string()),
+                name: text(r, 5, "referenced table")?.to_string(),
+            })
+        },
+        action,
+    )?;
+
+    // Checks, then EXCLUDE constraints (review 2026-12-08: these were
+    // left out of the DDL).
+    let (mut checks, mut exclusions) = (Vec::new(), Vec::new());
+    for r in check_rows {
+        let c = Check {
+            name: Some(text(r, 0, "check name")?.to_string()),
+            expression: text(r, 1, "check expression")?.to_string(),
+        };
+        match opt_text(r, 2, "constraint type")? {
+            Some("x") => exclusions.push(c),
+            _ => checks.push(c),
+        }
+    }
+
+    let mut indexes = Vec::new();
+    for group in index_rows.chunk_by(|a, b| a.first() == b.first()) {
+        let first = &group[0];
+        let mut columns = Vec::with_capacity(group.len());
+        let mut key = Some(Vec::with_capacity(group.len()));
+        for r in group {
+            int(r, 4, "index position")?;
+            columns.push(text(r, 5, "index column")?.to_string());
+            match (opt_text(r, 6, "index column name")?, key.as_mut()) {
+                (Some(name), Some(k)) => k.push(name.to_string()),
+                _ => key = None,
+            }
+        }
+        indexes.push(Index {
+            name: text(first, 0, "index name")?.to_string(),
+            columns,
+            key,
+            unique: text(first, 1, "index unique")? == "t",
+            method: Some(text(first, 2, "index method")?.to_string()),
+            predicate: opt_text(first, 3, "index predicate")?.map(str::to_string),
+        });
+    }
+
+    Ok(TableSchema {
+        table,
+        kind,
+        columns,
+        primary_key,
+        primary_key_name,
+        unique_keys,
+        indexes,
+        foreign_keys,
+        checks,
+        exclusions,
+        comment: opt_text(rel, 1, "table comment")?.map(str::to_string),
+        triggers: trigger_rows
+            .iter()
+            .map(|r| {
+                let ty = int(r, 1, "trigger type")?;
+                let timing = match (ty & 2 != 0, ty & 64 != 0) {
+                    (true, _) => "BEFORE",
+                    (_, true) => "INSTEAD OF",
+                    _ => "AFTER",
+                };
+                let events = [
+                    (4, "INSERT"),
+                    (16, "UPDATE"),
+                    (8, "DELETE"),
+                    (32, "TRUNCATE"),
+                ]
+                .iter()
+                .filter(|(bit, _)| ty & bit != 0)
+                .map(|(_, e)| (*e).to_string())
+                .collect();
+                Ok(Trigger {
+                    name: text(r, 0, "trigger name")?.to_string(),
+                    timing: timing.into(),
+                    events,
+                })
+            })
+            .collect::<Result<_, DbError>>()?,
+    })
+}
+
+/// `pg_constraint.confupdtype` / `confdeltype`; NO ACTION is the default, `None`.
+fn action(code: &str) -> Result<Option<String>, DbError> {
+    Ok(match code {
+        "a" => None,
+        "r" => Some("RESTRICT".into()),
+        "c" => Some("CASCADE".into()),
+        "n" => Some("SET NULL".into()),
+        "d" => Some("SET DEFAULT".into()),
+        _ => return Err(unexpected("foreign key action")),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::row;
+
+    #[test]
+    fn a_missing_table_says_so() {
+        let d = Dialect::for_server(&rt_core::ServerInfo {
+            product: rt_core::Product::Postgres,
+            version: rt_core::Version::new(17, 0, 0),
+        });
+        let t = TableRef::new("nope");
+        let empty = vec![vec![]; 7];
+        let err = parse_table_schema(&d, &t, &empty).err();
+        assert!(matches!(err, Some(DbError::Other { message, .. }) if message.contains("nope")));
+        assert!(parse_table_schema(&d, &t, &[]).is_err());
+        assert!(parse_ddl(&[]).is_err());
+    }
+
+    #[test]
+    fn objects_parse_with_schema_and_estimate() {
+        let rows = [
+            row(&[Some("public"), Some("t"), Some("table"), None, Some("500")]),
+            row(&[
+                Some("public"),
+                Some("t_touch"),
+                Some("trigger"),
+                Some("t"),
+                None,
+            ]),
+        ];
+        let objects = parse_objects(&rows).ok().unwrap_or_default();
+        assert_eq!(objects.len(), 2);
+        assert_eq!(objects[0].estimated_rows, Some(500));
+        assert_eq!(objects[1].table.as_deref(), Some("t"));
+        assert!(parse_objects(&[row(&[Some("s"), Some("x"), Some("index"), None, None])]).is_err());
+    }
+
+    #[test]
+    fn actions() {
+        assert_eq!(action("a").ok(), Some(None));
+        assert_eq!(action("c").ok(), Some(Some("CASCADE".into())));
+        assert!(action("?").is_err());
+    }
+}

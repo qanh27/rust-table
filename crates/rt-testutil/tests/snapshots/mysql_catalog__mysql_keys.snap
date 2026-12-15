@@ -1,0 +1,595 @@
+---
+source: crates/rt-testutil/tests/mysql_catalog.rs
+assertion_line: 30
+expression: text
+---
+
+== "-"."Mixed Case" Table (table None, about Some(1) rows)
+row key: Columns(["select"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "<db>",
+        ),
+        schema: None,
+        name: "Mixed Case",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "select",
+            ty: ColumnType {
+                engine_name: "int",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "quo`te",
+            ty: ColumnType {
+                engine_name: "text",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "naïve ünïcode",
+            ty: ColumnType {
+                engine_name: "text",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "with space",
+            ty: ColumnType {
+                engine_name: "text",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "select",
+        ],
+    ),
+    primary_key_name: Some(
+        "PRIMARY",
+    ),
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE `Mixed Case` (
+  `select` int NOT NULL,
+  `quo``te` text,
+  `naïve ünïcode` text,
+  `with space` text,
+  PRIMARY KEY (`select`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+== "-"."k_composite" Table (table None, about Some(2) rows)
+row key: Columns(["a", "b"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "<db>",
+        ),
+        schema: None,
+        name: "k_composite",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "a",
+            ty: ColumnType {
+                engine_name: "int",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "b",
+            ty: ColumnType {
+                engine_name: "varchar(10)",
+                category: Text,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "v",
+            ty: ColumnType {
+                engine_name: "text",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "a",
+            "b",
+        ],
+    ),
+    primary_key_name: Some(
+        "PRIMARY",
+    ),
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE `k_composite` (
+  `a` int NOT NULL,
+  `b` varchar(10) NOT NULL,
+  `v` text,
+  PRIMARY KEY (`a`,`b`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+== "-"."k_generated" Table (table None, about Some(1) rows)
+row key: Columns(["id"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "<db>",
+        ),
+        schema: None,
+        name: "k_generated",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "int",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "price",
+            ty: ColumnType {
+                engine_name: "decimal(10,2)",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "qty",
+            ty: ColumnType {
+                engine_name: "int",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "total",
+            ty: ColumnType {
+                engine_name: "decimal(12,2)",
+                category: Numeric,
+            },
+            nullable: true,
+            default: Some(
+                "(`price` * `qty`)",
+            ),
+            identity: None,
+            generated: true,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "id",
+        ],
+    ),
+    primary_key_name: Some(
+        "PRIMARY",
+    ),
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE `k_generated` (
+  `id` int NOT NULL,
+  `price` decimal(10,2) DEFAULT NULL,
+  `qty` int DEFAULT NULL,
+  `total` decimal(12,2) GENERATED ALWAYS AS ((`price` * `qty`)) STORED,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+== "-"."k_none" Table (table None, about Some(2) rows)
+row key: None(NoKey)
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "<db>",
+        ),
+        schema: None,
+        name: "k_none",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "v",
+            ty: ColumnType {
+                engine_name: "text",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "n",
+            ty: ColumnType {
+                engine_name: "int",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: None,
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE `k_none` (
+  `v` text,
+  `n` int DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+== "-"."k_pk" Table (table None, about Some(2) rows)
+row key: Columns(["id"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "<db>",
+        ),
+        schema: None,
+        name: "k_pk",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "bigint",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: Some(
+                ByDefault,
+            ),
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "name",
+            ty: ColumnType {
+                engine_name: "varchar(40)",
+                category: Text,
+            },
+            nullable: false,
+            default: Some(
+                "'x'",
+            ),
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "updated_at",
+            ty: ColumnType {
+                engine_name: "timestamp",
+                category: DateTime,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "id",
+        ],
+    ),
+    primary_key_name: Some(
+        "PRIMARY",
+    ),
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [
+        Trigger {
+            name: "k_pk_touch",
+            timing: "BEFORE",
+            events: [
+                "UPDATE",
+            ],
+        },
+    ],
+}
+ddl:
+CREATE TABLE `k_pk` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `name` varchar(40) NOT NULL DEFAULT 'x',
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+== "-"."k_unique_notnull" Table (table None, about Some(2) rows)
+row key: Columns(["code"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "<db>",
+        ),
+        schema: None,
+        name: "k_unique_notnull",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "code",
+            ty: ColumnType {
+                engine_name: "varchar(10)",
+                category: Text,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "v",
+            ty: ColumnType {
+                engine_name: "text",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: None,
+    primary_key_name: None,
+    unique_keys: [
+        UniqueKey {
+            name: Some(
+                "code",
+            ),
+            columns: [
+                "code",
+            ],
+        },
+    ],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE `k_unique_notnull` (
+  `code` varchar(10) NOT NULL,
+  `v` text,
+  UNIQUE KEY `code` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+== "-"."k_unique_nullable" Table (table None, about Some(2) rows)
+row key: None(NullableUniqueOnly)
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "<db>",
+        ),
+        schema: None,
+        name: "k_unique_nullable",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "code",
+            ty: ColumnType {
+                engine_name: "varchar(10)",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "v",
+            ty: ColumnType {
+                engine_name: "text",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: None,
+    primary_key_name: None,
+    unique_keys: [
+        UniqueKey {
+            name: Some(
+                "code",
+            ),
+            columns: [
+                "code",
+            ],
+        },
+    ],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE `k_unique_nullable` (
+  `code` varchar(10) DEFAULT NULL,
+  `v` text,
+  UNIQUE KEY `code` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+== "-"."v_pk" View (table None, about None rows)
+row key: None(View)
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "<db>",
+        ),
+        schema: None,
+        name: "v_pk",
+    },
+    kind: View,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "bigint",
+                category: Numeric,
+            },
+            nullable: false,
+            default: Some(
+                "0",
+            ),
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "name",
+            ty: ColumnType {
+                engine_name: "varchar(40)",
+                category: Text,
+            },
+            nullable: false,
+            default: Some(
+                "'x'",
+            ),
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: None,
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`%` SQL SECURITY DEFINER VIEW `v_pk` AS select `k_pk`.`id` AS `id`,`k_pk`.`name` AS `name` from `k_pk`;
+
+== "-"."k_pk_touch" Trigger (table Some("k_pk"), about None rows)

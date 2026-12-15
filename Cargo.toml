@@ -1,0 +1,63 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.100"
+publish = false
+
+[workspace.dependencies]
+# Internal crates are added here as the stack fills in:
+# rt-core <- rt-sql <- rt-driver <- rt-service <- rt-app (scripts/check-layers.sh).
+
+# UI: pinned exactly (ADR-001). gpui-kit 0.12.0 bundles gpui-component 0.12.0
+# and a GPUI snapshot. Upgrade only as its own task, re-running the spikes.
+gpui-kit = { version = "=0.12.0" }
+
+# Drivers: rt-driver (and rt-testutil) only. Behaviour verified in Spike D (docs/driver-notes.md).
+tokio = { version = "1.54", features = ["rt", "rt-multi-thread", "macros", "net", "time", "sync"] }
+tokio-postgres = "0.7.19"
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust", "derive", "rustls-tls", "aws-lc-rs", "tls12"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+# One TLS stack for every engine (ADR-005): rustls with the aws-lc-rs provider
+# (rustls 0.23.48 deprecates ring: no post-quantum key exchange).
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["aws-lc-rs"] }
+
+# Common
+anyhow = "1"
+# Runtime-agnostic channel at the service boundary (03-architecture, item 22).
+async-channel = "2"
+# `dyn Session` (03-architecture: native async fn in traits is not yet usable through dyn).
+async-trait = "0.1"
+thiserror = "2"
+serde = { version = "1", features = ["derive", "rc"] }
+# Connection ids (rt-core ConnectionConfig).
+uuid = { version = "1", features = ["v4", "serde"] }
+serde_json = "1"
+# Snapshot tests (07-testing).
+insta = "1"
+proptest = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+dbg_macro = "deny"
+todo = "warn"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

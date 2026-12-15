@@ -1,0 +1,29 @@
+[package]
+name = "rt-testutil"
+description = "Dev-only test helpers for rust-table: database fixtures, the fake session, the shared session suite"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rt-core = { path = "../rt-core" }
+rt-driver = { path = "../rt-driver" }
+async-channel.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+tokio-postgres.workspace = true
+mysql_async.workspace = true
+rusqlite.workspace = true
+anyhow.workspace = true
+# gen-tls (src/bin): the TLS tests' certificates.
+rcgen = "0.14"
+
+[dev-dependencies]
+# Tests here check rt-sql output against real servers (quoting, type names).
+rt-sql = { path = "../rt-sql" }
+insta.workspace = true

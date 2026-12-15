@@ -1,0 +1,71 @@
+[package]
+name = "rt-app"
+description = "The rust-table desktop app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The query log's local times (M2-15); already built for gpui.
+jiff = "1"
+# tree-sitter-sql: SQL highlighting in the editor (Spike C, M0-15).
+gpui-kit = { workspace = true, features = ["tree-sitter-sql"] }
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+rt-core = { path = "../rt-core" }
+rt-service = { path = "../rt-service" }
+# The connection test's statement (M1-36).
+rt-sql = { path = "../rt-sql" }
+# Routes service events to views; asks secrets of the UI (backend.rs).
+async-channel.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Secrets (M1-14; chosen in Spike D3).
+keyring-core = "1"
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+# The SQL editor's completion items (M2-10): the types gpui-component's
+# CompletionProvider speaks (same version as gpui-base's).
+lsp-types = "0.97"
+# history.sqlite (M2-12): app storage, not a user database.
+rusqlite.workspace = true
+# settings.toml (M5-01); already in the tree through gpui.
+toml = "0.8"
+
+# The first key event's one-time AppKit setup, done at launch (warm.rs,
+# 2026-12-15); the versions gpui-macos already builds, safe calls only.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSGeometry"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSEvent", "NSGraphicsContext", "NSResponder", "NSWindow"] }
+
+[features]
+# RT_SNAPSHOT: offscreen window snapshots (Window::render_to_image needs
+# gpui's test support, kept out of release builds).
+snapshot = ["gpui-kit/test-support"]
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "rust-table"
+path = "src/main.rs"
+
+[[test]]
+name = "snapshots"
+harness = false
+
+[dev-dependencies]
+# Snapshot flows: an SSH setup with its own known_hosts (tests/snapshots.rs).
+rt-driver = { path = "../rt-driver" }
+# Cell edits staged by the editor's rules, committed on each test server (M3-06).
+rt-testutil = { path = "../rt-testutil" }
+tokio.workspace = true
+# test-support: GPUI's #[gpui_kit::test], TestAppContext and Window::render_to_image
+# (offscreen snapshots), for tests and examples only.
+gpui-kit = { workspace = true, features = ["tree-sitter-sql", "test-support"] }

@@ -1,0 +1,1427 @@
+//! Jobs: every request runs as a `Job` on one session, in submission order
+//! per session, with an id, events and cancel handled the same way for all.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use rt_core::{
+    CatalogRequest, ChangeSet, Column, ConnectionConfig, DbError, TableKind, TableRef, Value,
+};
+use rt_driver::{Session, Tunnel};
+use rt_sql::Dialect;
+use rt_sql::classify::{StatementKind, classify_script, is_explain};
+use rt_sql::dialect::DatabaseSwitch;
+use rt_sql::session::TxEffect;
+use rt_sql::write::{ChangeStatement, ReadBack, change_set_sql};
+use tokio::sync::mpsc;
+
+use crate::events::{ConnectionHandle, Event, EventKind, JobId};
+use crate::safety::{self, Decision, Gated};
+use crate::schema_cache::SchemaCache;
+use crate::sessions::{LogTo, Opener, Sink, collect_rows, execute, run};
+
+/// How often a cancelled job that still runs is cancelled again.
+const RECANCEL: Duration = Duration::from_millis(250);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Job {
+    /// Opens the session if it isn't open; nothing else.
+    Connect,
+    /// One statement, every result streamed as events.
+    Query { sql: String, params: Vec<Value> },
+    /// Makes `database` the session's current one, the way the engine does it
+    /// (`USE`, or a new connection); later reopens keep it.
+    UseDatabase(String),
+    /// Reads the catalog; the answer comes as one `Catalog` event and is
+    /// cached for the connection.
+    Catalog(CatalogRequest),
+    /// One statement whose values come whole: `Query` cuts text over
+    /// `Value::CUT_OVER` bytes, this doesn't (a cut cell's full value, M1-42).
+    FetchValue { sql: String, params: Vec<Value> },
+    /// A table's pending edits, issued as one revision (M3-05): their
+    /// statements (`change_set_sql`; `columns` are the table's, in the
+    /// change set's order) are confirmed, then run in one transaction,
+    /// each UPDATE and DELETE changing exactly one row, new rows read back
+    /// (`Committed`). Any failure rolls it all back (`CommitStopped`).
+    /// Refused while the session has a transaction the user opened.
+    Commit {
+        table: TableRef,
+        columns: Vec<Column>,
+        changes: ChangeSet,
+        only_if_unchanged: bool,
+    },
+    /// Empties or drops `table`, a `kind` (M3-14; the sidebar's, M3-17):
+    /// always confirmed, refused under Read only. A drop reads the catalog
+    /// afresh (`SchemaChanged`).
+    Destroy {
+        table: TableRef,
+        kind: TableKind,
+        op: Destroy,
+    },
+    /// The first result of `sql` written to the file at `path` as
+    /// `format` (M4-01), row batch by row batch, with `Progress` events.
+    /// Gated as the same statement in `Query` would be; not under the
+    /// query timeout. On failure or cancel the partial file is removed.
+    Export {
+        sql: String,
+        params: Vec<Value>,
+        path: PathBuf,
+        format: crate::formats::Format,
+    },
+    /// A CSV file's rows inserted into a table (M4-06), one bound INSERT
+    /// per row, on the job's own session: in one transaction, or committed
+    /// every `batch` rows. Gated as `Gated::Import`: under Confirm writes
+    /// the INSERT is shown with its placeholders after `Counted`. Sends
+    /// `Progress`, then `Imported`, or `ImportStopped` and rolls the open
+    /// transaction back on a failure or cancel. Not under the query
+    /// timeout. Its rows are internal in the query log (one entry per row
+    /// would bury the user's own statements).
+    Import(crate::import::Plan),
+}
+
+/// What [`Job::Destroy`] does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Destroy {
+    Truncate,
+    Drop,
+}
+
+pub(crate) struct Queued {
+    pub id: JobId,
+    pub job: Job,
+    pub cancelled: Arc<AtomicBool>,
+}
+
+/// How many rows a job may send before it pauses (M2-09). While it waits,
+/// it doesn't read the driver's bounded channel, so the driver blocks and
+/// the server read pauses.
+pub(crate) struct RowGate {
+    allowed: AtomicU64,
+    wake: tokio::sync::Notify,
+    cancelled: Arc<AtomicBool>,
+    /// Waiting at the cap: the query timeout doesn't run out meanwhile.
+    paused: AtomicBool,
+}
+
+impl RowGate {
+    pub fn new(cap: u64, cancelled: Arc<AtomicBool>) -> Arc<RowGate> {
+        Arc::new(RowGate {
+            allowed: AtomicU64::new(cap),
+            wake: tokio::sync::Notify::new(),
+            cancelled,
+            paused: AtomicBool::new(false),
+        })
+    }
+
+    pub fn allowed(&self) -> u64 {
+        self.allowed.load(Ordering::SeqCst)
+    }
+
+    /// `rows` more may be sent (`u64::MAX`: all).
+    pub fn more(&self, rows: u64) {
+        let _ = self
+            .allowed
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |a| {
+                Some(a.saturating_add(rows))
+            });
+        self.wake.notify_one();
+    }
+
+    /// Wakes a paused job to see its cancel.
+    pub fn wake(&self) {
+        self.wake.notify_one();
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::SeqCst)
+    }
+
+    /// Waits until more than `sent` rows are allowed: `true`; or the job is
+    /// cancelled: `false`.
+    pub async fn wait(&self, sent: u64) -> bool {
+        self.paused.store(true, Ordering::SeqCst);
+        let go = loop {
+            if self.cancelled.load(Ordering::SeqCst) {
+                break false;
+            }
+            if self.allowed() > sent {
+                break true;
+            }
+            // `notify_one` keeps a permit when nobody waits: no lost wake.
+            self.wake.notified().await;
+        };
+        self.paused.store(false, Ordering::SeqCst);
+        go
+    }
+}
+
+pub(crate) struct JobState {
+    pub cancelled: Arc<AtomicBool>,
+    pub rows: Arc<RowGate>,
+    /// Submitted with a row cap: closing its session drops it (M2-09).
+    pub capped: bool,
+    pub session: crate::events::SessionId,
+    /// Set while the job waits for the user's answer to `ConfirmRequired`;
+    /// dropped (a no) when the job is cancelled.
+    pub answer: Option<tokio::sync::oneshot::Sender<bool>>,
+    /// Its session was closed while it waited its turn: it runs, but never
+    /// asks (no one is there to answer), so a write it would confirm fails
+    /// as cancelled.
+    pub closing: bool,
+    /// Woken by a cancel: the worker sends the server's cancel request
+    /// itself, and has its answer before the session's next job starts (a
+    /// request sent from outside could arrive late and stop that one).
+    pub woken: Arc<tokio::sync::Notify>,
+}
+
+#[derive(Default)]
+pub(crate) struct Shared {
+    jobs: Mutex<HashMap<JobId, JobState>>,
+    /// The query timeout in milliseconds; 0 is off.
+    timeout_ms: AtomicU64,
+}
+
+impl Shared {
+    pub fn set_timeout(&self, timeout: Option<Duration>) {
+        let ms = timeout.map_or(0, |t| {
+            u64::try_from(t.as_millis()).unwrap_or(u64::MAX).max(1)
+        });
+        self.timeout_ms.store(ms, Ordering::Relaxed);
+    }
+
+    fn timeout(&self) -> Option<Duration> {
+        match self.timeout_ms.load(Ordering::Relaxed) {
+            0 => None,
+            ms => Some(Duration::from_millis(ms)),
+        }
+    }
+
+    /// A poisoned lock means a panic elsewhere; the map itself is still sound.
+    pub fn jobs(&self) -> MutexGuard<'_, HashMap<JobId, JobState>> {
+        self.jobs.lock().unwrap_or_else(|p| p.into_inner())
+    }
+}
+
+pub(crate) async fn emit(events: &async_channel::Sender<Event>, job: JobId, kind: EventKind) {
+    // No receiver: the UI is gone and nobody is listening.
+    let _ = events.send(Event { job, kind }).await;
+}
+
+/// One session's state.
+enum Slot {
+    /// Not opened yet, lost (the next job reconnects), or closed for a
+    /// reconnecting database switch.
+    Closed,
+    Open {
+        session: Box<dyn Session>,
+        /// Dropped with the session: the tunnel closes after its last session.
+        _tunnel: Option<Arc<dyn Tunnel>>,
+    },
+}
+
+/// What runs on the session, in its own task.
+enum Work {
+    Statement {
+        sql: String,
+        params: Vec<Value>,
+        /// Sent by the app, not the user (`USE`): flagged in the query log.
+        internal: bool,
+        /// Long text is cut (`Value::cut`).
+        cut: bool,
+        /// Run inside the dialect's read-only transaction (Read-only safe
+        /// mode), unless a transaction is already open.
+        read_only: bool,
+    },
+    Catalog(CatalogRequest),
+    /// A revision's statements, in one transaction (`Job::Commit`).
+    Commit(Vec<ChangeStatement>),
+    Export {
+        sql: String,
+        params: Vec<Value>,
+        read_only: bool,
+        path: PathBuf,
+        format: crate::formats::Format,
+    },
+    Import(crate::import::Plan),
+}
+
+/// What the task needs to report: cloned into it.
+#[derive(Clone)]
+struct Out {
+    events: async_channel::Sender<Event>,
+    id: JobId,
+    rows: Arc<RowGate>,
+    connection: ConnectionHandle,
+    cache: Arc<SchemaCache>,
+    log: LogTo,
+}
+
+/// Runs one session's jobs in order, opening the session for the first one.
+/// Each job runs in its own task, so a panic in a driver fails that job only.
+/// A job that loses the connection (or panics) closes the session with a
+/// `Disconnected` event; the next job opens a new one. An open transaction is
+/// lost with it and never replayed: the event says whether there was one.
+pub(crate) struct Worker {
+    opener: Opener,
+    events: async_channel::Sender<Event>,
+    shared: Arc<Shared>,
+    cache: Arc<SchemaCache>,
+    slot: Slot,
+    /// The transaction status from the statements run, for drivers that
+    /// don't report it (`Session::in_transaction` is `None`: Postgres).
+    tracked_transaction: bool,
+}
+
+impl Worker {
+    pub fn new(
+        opener: Opener,
+        events: async_channel::Sender<Event>,
+        shared: Arc<Shared>,
+        cache: Arc<SchemaCache>,
+    ) -> Worker {
+        Worker {
+            opener,
+            events,
+            shared,
+            cache,
+            slot: Slot::Closed,
+            tracked_transaction: false,
+        }
+    }
+
+    pub async fn run(mut self, mut incoming: mpsc::UnboundedReceiver<Queued>) {
+        while let Some(Queued { id, job, cancelled }) = incoming.recv().await {
+            let outcome = if cancelled.load(Ordering::SeqCst) {
+                EventKind::Failed(DbError::Cancelled)
+            } else {
+                emit(&self.events, id, EventKind::Started).await;
+                let written = written_when_ok(&job);
+                // A panic here, outside the job's own task, would end the
+                // worker and leave every later job of the session waiting
+                // (review 2026-12-08): it fails the job and closes the
+                // session instead.
+                let stepped = CatchPanic(Box::pin(self.step(job, id, &cancelled))).await;
+                let stepped = match stepped {
+                    Some(r) => r,
+                    None => {
+                        let in_transaction = self.tracked_transaction;
+                        self.slot = Slot::Closed;
+                        self.tracked_transaction = false;
+                        emit(&self.events, id, EventKind::Disconnected { in_transaction }).await;
+                        Err(DbError::other(
+                            "internal error: the job panicked; the session was closed",
+                        ))
+                    }
+                };
+                match stepped {
+                    // A revision or import that committed stays committed:
+                    // a cancel that came too late doesn't undo it, and the
+                    // app mustn't keep its lines to issue them again.
+                    Ok(()) if written => EventKind::Finished,
+                    _ if cancelled.load(Ordering::SeqCst) => EventKind::Failed(DbError::Cancelled),
+                    Ok(()) => EventKind::Finished,
+                    Err(e) => EventKind::Failed(e),
+                }
+            };
+            self.shared.jobs().remove(&id);
+            emit(&self.events, id, outcome).await;
+        }
+    }
+
+    /// One started job: open the session if needed, then do the job.
+    /// (`CatchPanic` around it.)
+    async fn step(&mut self, job: Job, id: JobId, cancelled: &AtomicBool) -> Result<(), DbError> {
+        if matches!(self.slot, Slot::Closed) {
+            self.open(id).await?;
+        }
+        let Slot::Open { session, .. } = &self.slot else {
+            return Err(DbError::ConnectionLost);
+        };
+        let d = Dialect::for_server(session.server());
+        let work = match job {
+            Job::Connect => return Ok(()),
+            Job::Query { sql, params } => {
+                let fields = (&*self.shared, &self.events, &self.opener.cfg);
+                let read_only = Self::gate(fields, &d, &sql, id, cancelled).await?;
+                Work::Statement {
+                    sql,
+                    params,
+                    internal: false,
+                    cut: true,
+                    read_only,
+                }
+            }
+            // Built by `rt_sql::write::value_query`: a read, never gated.
+            // Anything else is refused, so no write gets past the gate
+            // this way (review 2026-12-08).
+            Job::FetchValue { sql, params } => {
+                if classify_script(&d, &sql) != StatementKind::Read {
+                    return Err(DbError::other(
+                        "a value is read with a SELECT; this statement may write",
+                    ));
+                }
+                Work::Statement {
+                    sql,
+                    params,
+                    internal: true,
+                    cut: false,
+                    read_only: false,
+                }
+            }
+            Job::Catalog(request) => Work::Catalog(request),
+            Job::Commit {
+                table,
+                columns,
+                changes,
+                only_if_unchanged,
+            } => {
+                // Its BEGIN would nest in (or end) the user's transaction.
+                if self.in_transaction(session.as_ref()) {
+                    return Err(DbError::other(
+                        "a transaction is open on this tab: commit or roll it back \
+                                  before issuing edits",
+                    ));
+                }
+                let statements = change_set_sql(&d, &table, &columns, &changes, only_if_unchanged)
+                    .map_err(|e| DbError::other(e.to_string()))?;
+                if statements.is_empty() {
+                    let inserted = Vec::new();
+                    emit(&self.events, id, EventKind::Committed { inserted }).await;
+                    return Ok(());
+                }
+                match decided(&self.opener.cfg, Gated::Commit)? {
+                    Decision::Refuse | Decision::Run | Decision::RunReadOnly => {}
+                    Decision::Confirm | Decision::ConfirmTyped => {
+                        let shown = statements.iter().map(|s| s.sql.text.clone()).collect();
+                        ask(&self.shared, &self.events, id, shown, None, cancelled).await?;
+                    }
+                }
+                Work::Commit(statements)
+            }
+            Job::Export {
+                sql,
+                params,
+                path,
+                format,
+            } => {
+                let fields = (&*self.shared, &self.events, &self.opener.cfg);
+                let read_only = Self::gate(fields, &d, &sql, id, cancelled).await?;
+                Work::Export {
+                    sql,
+                    params,
+                    read_only,
+                    path,
+                    format,
+                }
+            }
+            Job::Import(plan) => {
+                let decision = decided(&self.opener.cfg, Gated::Import)?;
+                let unreadable = |e: crate::import::ReadError| {
+                    DbError::other(format!("couldn't read {}: {e}", plan.path.display()))
+                };
+                let counting = plan.clone();
+                let rows = tokio::task::spawn_blocking(move || counting.count())
+                    .await
+                    .map_err(|_| {
+                        DbError::other("internal error: counting the file's rows stopped")
+                    })?
+                    .map_err(unreadable)?;
+                emit(&self.events, id, EventKind::Counted { rows }).await;
+                if matches!(decision, Decision::Confirm | Decision::ConfirmTyped) {
+                    // Then, before the COMMIT, the sequences it moves
+                    // (Postgres, 2026-12-09): every statement it runs, shown.
+                    let mut shown = vec![crate::import::template(&d, &plan)?];
+                    shown.extend(rt_sql::write::sequence_catch_up(
+                        &d,
+                        &plan.table,
+                        &plan.columns,
+                    ));
+                    ask(&self.shared, &self.events, id, shown, None, cancelled).await?;
+                }
+                Work::Import(plan)
+            }
+            Job::Destroy { table, kind, op } => {
+                let sql = match op {
+                    Destroy::Truncate => rt_sql::ddl::truncate(&d, &table),
+                    Destroy::Drop => rt_sql::ddl::drop(&d, &table, kind),
+                };
+                match decided(&self.opener.cfg, Gated::TruncateDrop)? {
+                    // The gate never runs one unasked; were it to say so,
+                    // it is asked all the same.
+                    Decision::Refuse
+                    | Decision::Run
+                    | Decision::RunReadOnly
+                    | Decision::Confirm => {
+                        let asked = vec![sql.clone()];
+                        ask(&self.shared, &self.events, id, asked, None, cancelled).await?;
+                    }
+                    Decision::ConfirmTyped => {
+                        let (asked, typed) = (vec![sql.clone()], Some(table.name.clone()));
+                        ask(&self.shared, &self.events, id, asked, typed, cancelled).await?;
+                    }
+                }
+                Work::Statement {
+                    sql,
+                    params: vec![],
+                    internal: false,
+                    cut: true,
+                    read_only: false,
+                }
+            }
+            Job::UseDatabase(database) => match d.database_switch {
+                DatabaseSwitch::UseStatement => {
+                    let sql = rt_sql::session::use_database(&d, &database)
+                        .ok_or(DbError::ConnectionLost)?;
+                    let work = Work::Statement {
+                        sql,
+                        params: vec![],
+                        internal: true,
+                        cut: true,
+                        read_only: false,
+                    };
+                    self.run_work(work, id, cancelled).await?;
+                    self.opener.cfg.database = Some(database);
+                    return Ok(());
+                }
+                DatabaseSwitch::Reconnect => {
+                    // Connecting again would end the user's transaction
+                    // unasked: refused, as a revision is (review 2026-12-08).
+                    if self.in_transaction(session.as_ref()) {
+                        return Err(DbError::other(
+                            "a transaction is open on this tab: commit or roll it back \
+                                      before switching database",
+                        ));
+                    }
+                    let previous = self.opener.cfg.database.replace(database);
+                    // The old session (and its tunnel lease) closes once the
+                    // new one is open, so the tunnel isn't torn down between.
+                    let _old = std::mem::replace(&mut self.slot, Slot::Closed);
+                    let opened = self.open(id).await;
+                    if opened.is_err() {
+                        // Keep the database that worked for the next open.
+                        self.opener.cfg.database = previous;
+                    }
+                    return opened;
+                }
+                DatabaseSwitch::Attached => {
+                    return Err(DbError::other(
+                        "SQLite has one database per file; attached ones are schemas",
+                    ));
+                }
+            },
+        };
+        self.run_work(work, id, cancelled).await
+    }
+
+    /// The user's statement through the gate (`Job::Query`, `Job::Export`):
+    /// asked about where it says so; whether to run it read-only.
+    /// (An associated fn of the fields: `&self` would hold the session,
+    /// which isn't `Sync`, across the wait.)
+    async fn gate(
+        (shared, events, cfg): (&Shared, &async_channel::Sender<Event>, &ConnectionConfig),
+        d: &Dialect,
+        sql: &str,
+        id: JobId,
+        cancelled: &AtomicBool,
+    ) -> Result<bool, DbError> {
+        let kind = classify_script(d, sql);
+        #[cfg(feature = "test-hooks")]
+        crate::test_hooks::gate(sql);
+        #[cfg(feature = "test-hooks")]
+        let kind = crate::test_hooks::classified(kind);
+        let gated = Gated::Statement {
+            kind,
+            explain: is_explain(d, sql),
+        };
+        match decided(cfg, gated)? {
+            Decision::Run | Decision::Refuse => Ok(false),
+            Decision::RunReadOnly => Ok(true),
+            Decision::Confirm | Decision::ConfirmTyped => {
+                let asked = vec![sql.to_string()];
+                ask(shared, events, id, asked, None, cancelled).await?;
+                Ok(false)
+            }
+        }
+    }
+
+    async fn open(&mut self, id: JobId) -> Result<(), DbError> {
+        let opened = self.opener.open(id).await?;
+        emit(
+            &self.events,
+            id,
+            EventKind::Connected(*opened.session.server()),
+        )
+        .await;
+        self.slot = Slot::Open {
+            session: opened.session,
+            _tunnel: opened.tunnel,
+        };
+        self.tracked_transaction = false;
+        Ok(())
+    }
+
+    fn in_transaction(&self, session: &dyn Session) -> bool {
+        session.in_transaction().unwrap_or(self.tracked_transaction)
+    }
+
+    /// Runs `work` on the open session, in its own task.
+    async fn run_work(
+        &mut self,
+        work: Work,
+        id: JobId,
+        cancelled: &AtomicBool,
+    ) -> Result<(), DbError> {
+        // A revision is the user's: logged as such, under the timeout.
+        let internal = matches!(
+            work,
+            Work::Statement { internal: true, .. } | Work::Catalog(_)
+        );
+        // The user's statements only; the clock starts once the gate has
+        // let it through. An export takes as long as the rows do.
+        let exporting = matches!(work, Work::Export { .. } | Work::Import(_));
+        let committed_when_ok = matches!(work, Work::Commit(_) | Work::Import(_));
+        let mut deadline = (!internal && !exporting)
+            .then(|| self.shared.timeout())
+            .flatten()
+            .map(|t| tokio::time::Instant::now() + t);
+        let mut timed_out = false;
+        let Slot::Open { session, _tunnel } = std::mem::replace(&mut self.slot, Slot::Closed)
+        else {
+            return Err(DbError::ConnectionLost);
+        };
+        let in_transaction_before = self.in_transaction(session.as_ref());
+        // Inside the user's own transaction, a read runs as it is.
+        let mut work = work;
+        if let Work::Statement { read_only, .. } = &mut work {
+            *read_only &= !in_transaction_before;
+        }
+        let effect = match &work {
+            Work::Statement { sql, .. } => rt_sql::session::script_transaction_effect(
+                &Dialect::for_server(session.server()),
+                sql,
+            ),
+            Work::Catalog(_) | Work::Commit(_) | Work::Export { .. } | Work::Import(_) => None,
+        };
+        // A COMMIT that would roll back a failed transaction: found out first.
+        let probe = effect == Some(TxEffect::Commit)
+            && in_transaction_before
+            && Dialect::for_server(session.server())
+                .failed_transaction
+                .is_some();
+        // Check the flag under the lock `cancel` takes: a cancel either
+        // stops the start or wakes the loop below (the wake is kept until
+        // it is waited on).
+        let handle = session.cancel_handle();
+        let (go, rows, woken) = {
+            let jobs = self.shared.jobs();
+            let (rows, woken) = match jobs.get(&id) {
+                Some(state) => (state.rows.clone(), state.woken.clone()),
+                None => (
+                    RowGate::new(u64::MAX, Arc::new(AtomicBool::new(false))),
+                    Arc::new(tokio::sync::Notify::new()),
+                ),
+            };
+            (!cancelled.load(Ordering::SeqCst), rows, woken)
+        };
+        if !go {
+            self.slot = Slot::Open { session, _tunnel };
+            return Err(DbError::Cancelled);
+        }
+        let out = Out {
+            events: self.events.clone(),
+            id,
+            rows: rows.clone(),
+            connection: self.opener.connection,
+            cache: self.cache.clone(),
+            log: LogTo {
+                log: self.opener.log.clone(),
+                connection: self.opener.connection,
+                job: id,
+                internal,
+            },
+        };
+        let mut task = tokio::spawn(perform(session, work, out, probe));
+        // A cancel that reaches the server before the statement does is a no-op
+        // there, so while a cancelled job still runs, ask again.
+        let joined = loop {
+            tokio::select! {
+                joined = &mut task => break joined,
+                () = woken.notified() => {
+                    if cancelled.load(Ordering::SeqCst) {
+                        let _ = handle.cancel().await;
+                    }
+                }
+                () = tokio::time::sleep(RECANCEL) => {
+                    if cancelled.load(Ordering::SeqCst) || timed_out {
+                        let _ = handle.cancel().await;
+                    }
+                }
+                () = tokio::time::sleep_until(deadline.unwrap_or_else(tokio::time::Instant::now)),
+                    if deadline.is_some() && !timed_out =>
+                {
+                    // Paused at the row cap, the statement isn't running:
+                    // the timeout no longer applies (M2-09).
+                    if rows.is_paused() {
+                        deadline = None;
+                    } else {
+                        timed_out = true;
+                        let _ = handle.cancel().await;
+                    }
+                }
+            }
+        };
+        let (result, in_transaction) = match joined {
+            Ok((session, Err(e @ (DbError::ConnectionLost | DbError::CommitUnknown)), _)) => (
+                Err(e),
+                in_transaction_before || self.in_transaction(session.as_ref()),
+            ),
+            // A revision whose ROLLBACK failed: closing the session is what
+            // ends its transaction unwritten.
+            Ok((_, result, Close::Yes)) => (result, true),
+            Ok((session, result, Close::No)) => {
+                // Past the timeout: reported as such, even if the server let
+                // the statement finish (MySQL `SLEEP()`).
+                let result = if timed_out && !(committed_when_ok && result.is_ok()) {
+                    Err(DbError::Timeout)
+                } else {
+                    result
+                };
+                // A failed BEGIN starts nothing; COMMIT and ROLLBACK end the
+                // transaction even when they fail (Postgres rolls back).
+                match effect {
+                    Some(TxEffect::Begin) if result.is_ok() => self.tracked_transaction = true,
+                    Some(TxEffect::Commit | TxEffect::Rollback) => self.tracked_transaction = false,
+                    _ => {}
+                }
+                // The tab shows whether a transaction is open (M2-21).
+                let open = self.in_transaction(session.as_ref());
+                self.slot = Slot::Open { session, _tunnel };
+                if open != in_transaction_before && !internal {
+                    emit(&self.events, id, EventKind::TxState { open }).await;
+                }
+                return result;
+            }
+            Err(e) => (
+                Err(DbError::other(if e.is_panic() {
+                    "internal error: the job panicked; the session was closed"
+                } else {
+                    "internal error: the job was stopped"
+                })),
+                in_transaction_before,
+            ),
+        };
+        // The slot stays `Closed`: the session (and its tunnel lease) is gone.
+        emit(&self.events, id, EventKind::Disconnected { in_transaction }).await;
+        result
+    }
+}
+
+/// The safety gate's answer for `gated` on this connection; a refusal is
+/// the read-only failure, so `Refuse` never comes back (every gated job
+/// starts here, review 2026-12-15).
+fn decided(cfg: &ConnectionConfig, gated: Gated) -> Result<Decision, DbError> {
+    match safety::decide(gated, cfg.safe_mode, cfg.env) {
+        Decision::Refuse => Err(DbError::ReadOnly(safety::refused(gated))),
+        d => Ok(d),
+    }
+}
+
+/// Shows `statements` (`ConfirmRequired`) and waits for the answer: Ok
+/// on `confirm`, `Cancelled` on `reject` or a cancel.
+async fn ask(
+    shared: &Shared,
+    events: &async_channel::Sender<Event>,
+    id: JobId,
+    statements: Vec<String>,
+    typed: Option<String>,
+    cancelled: &AtomicBool,
+) -> Result<(), DbError> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    {
+        // Under the lock `cancel` takes: it either finds the answer to
+        // drop or has already set the flag.
+        let mut jobs = shared.jobs();
+        let state = jobs.get_mut(&id).ok_or(DbError::Cancelled)?;
+        if cancelled.load(Ordering::SeqCst) || state.closing {
+            return Err(DbError::Cancelled);
+        }
+        state.answer = Some(tx);
+    }
+    emit(events, id, EventKind::ConfirmRequired { statements, typed }).await;
+    match rx.await {
+        Ok(true) => Ok(()),
+        _ => Err(DbError::Cancelled),
+    }
+}
+
+/// A job whose `Ok` means its transaction committed: the result stands
+/// even if a cancel or the timeout came while COMMIT was finishing.
+fn written_when_ok(job: &Job) -> bool {
+    matches!(job, Job::Commit { .. } | Job::Import(_))
+}
+
+/// Whether a job's session must close after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Close {
+    Yes,
+    No,
+}
+
+async fn perform(
+    mut session: Box<dyn Session>,
+    work: Work,
+    out: Out,
+    probe: bool,
+) -> (Box<dyn Session>, Result<(), DbError>, Close) {
+    let d = Dialect::for_server(session.server());
+    // Run inside the app's own read-only transaction (never the user's: it
+    // is only used when none is open).
+    let mut close = Close::No;
+    let result = match work {
+        Work::Commit(statements) => {
+            let (result, close) = commit(session.as_mut(), &statements, &out).await;
+            return (session, result, close);
+        }
+        Work::Import(plan) => {
+            let (result, close) = import(session.as_mut(), &d, &plan, &out).await;
+            return (session, result, close);
+        }
+        Work::Statement {
+            sql,
+            params,
+            cut,
+            read_only,
+            ..
+        } => {
+            let r = match d.begin_read_only.filter(|_| read_only) {
+                Some(begin) => {
+                    let sink = emitted(&out, cut);
+                    let (r, c) =
+                        read_only_stream(session.as_mut(), begin, &sql, &params, &out, sink).await;
+                    close = c;
+                    r
+                }
+                None => {
+                    let failed = if probe {
+                        match failed_transaction(session.as_mut(), &d, &out).await {
+                            Ok(failed) => failed,
+                            Err(e) => return (session, Err(e), Close::No),
+                        }
+                    } else {
+                        false
+                    };
+                    let sink = emitted(&out, cut);
+                    let r = execute(session.as_mut(), &sql, &params, &out.log, sink)
+                        .await
+                        .map(|_| ());
+                    // The server answered COMMIT with ROLLBACK, not an error.
+                    if failed {
+                        r.and(Err(DbError::RolledBack))
+                    } else {
+                        r
+                    }
+                }
+            };
+            // Whether it worked or not: a failed or cancelled DDL may have
+            // changed something (MySQL DDL isn't transactional).
+            schema_may_have_changed(&out, &d, &sql).await;
+            r
+        }
+        Work::Export {
+            sql,
+            params,
+            read_only,
+            path,
+            format,
+        } => {
+            let begin = d.begin_read_only.filter(|_| read_only);
+            let (r, c) = export(
+                session.as_mut(),
+                &d,
+                begin,
+                &sql,
+                &params,
+                &path,
+                format,
+                &out,
+            )
+            .await;
+            close = c;
+            // An exported statement that changed the schema (a function
+            // creating a table, say): read the schema again (review
+            // 2026-12-08).
+            schema_may_have_changed(&out, &d, &sql).await;
+            r
+        }
+        Work::Catalog(request) => {
+            let generation = out.cache.generation(out.connection);
+            match read_catalog(session.as_mut(), &d, &request, &out.log).await {
+                Ok(data) => {
+                    out.cache
+                        .put(out.connection, generation, request, data.clone());
+                    emit(&out.events, out.id, EventKind::Catalog(data)).await;
+                    Ok(())
+                }
+                Err(e) => Err(e),
+            }
+        }
+    };
+    (session, result, close)
+}
+
+/// A revision's statements in one transaction (M3-05): each UPDATE and
+/// DELETE must change exactly one row; new rows are read back. On any
+/// failure, `CommitStopped` names where, and everything is rolled back.
+async fn commit(
+    session: &mut dyn Session,
+    statements: &[ChangeStatement],
+    out: &Out,
+) -> (Result<(), DbError>, Close) {
+    let log = &out.log;
+    let begin = rt_sql::session::begin_transaction();
+    // A failed BEGIN started nothing.
+    if let Err(e) = run(session, begin, log).await {
+        return (Err(e), Close::No);
+    }
+    let mut inserted = Vec::new();
+    let mut failed = None;
+    for (i, statement) in statements.iter().enumerate() {
+        // A cancel stops the revision between statements (review
+        // 2026-12-08); one in flight is the server's to stop.
+        if out.rows.is_cancelled() {
+            failed = Some((Some(i), DbError::Cancelled));
+            break;
+        }
+        match change(session, statement, log).await {
+            Ok(row) => {
+                if statement.read_back.is_some() {
+                    inserted.push(row);
+                }
+            }
+            Err(e) => {
+                failed = Some((Some(i), e));
+                break;
+            }
+        }
+    }
+    let (at, e) = match failed {
+        None => {
+            let end = rt_sql::session::end_transaction(true);
+            match run(session, end, log).await {
+                Ok(_) => {
+                    emit(&out.events, out.id, EventKind::Committed { inserted }).await;
+                    return (Ok(()), Close::No);
+                }
+                // Lost while committing: saved or not, no one can say.
+                Err(DbError::ConnectionLost) => return (Err(DbError::CommitUnknown), Close::No),
+                Err(e) => (None, e),
+            }
+        }
+        Some(failed) => failed,
+    };
+    // The server ends a lost session's transaction; the worker closes it.
+    if e == DbError::ConnectionLost {
+        return (Err(e), Close::No);
+    }
+    emit(
+        &out.events,
+        out.id,
+        EventKind::CommitStopped { statement: at },
+    )
+    .await;
+    roll_back(session, e, log).await
+}
+
+/// Ends a stopped commit's or import's transaction: fails with `e`, and
+/// closes the session if the ROLLBACK itself failed. A lost session's
+/// transaction the server ends; the worker closes it.
+async fn roll_back(
+    session: &mut dyn Session,
+    e: DbError,
+    log: &LogTo,
+) -> (Result<(), DbError>, Close) {
+    if matches!(e, DbError::ConnectionLost | DbError::CommitUnknown) {
+        return (Err(e), Close::No);
+    }
+    let end = rt_sql::session::end_transaction(false);
+    match run(session, end, log).await {
+        Ok(_) => (Err(e), Close::No),
+        Err(_) => (Err(e), Close::Yes),
+    }
+}
+
+/// `Job::Import`'s rows, after its gate. Returns the cause of a stop and
+/// whether its ROLLBACK failed (the session must close).
+async fn import(
+    session: &mut dyn Session,
+    d: &Dialect,
+    plan: &crate::import::Plan,
+    out: &Out,
+) -> (Result<(), DbError>, Close) {
+    use rt_sql::session::{RowSavepoint, begin_transaction, end_transaction, row_savepoint};
+    let log = &out.log.quiet();
+    let unreadable = |e: crate::import::ReadError| {
+        DbError::other(format!("couldn't read {}: {e}", plan.path.display()))
+    };
+    // The file is read on this thread: the runtime moves its other tasks
+    // off it while it does (review 2026-12-08).
+    let mut reader = match tokio::task::block_in_place(|| plan.open()) {
+        Ok(r) => r,
+        Err(e) => return (Err(unreadable(e)), Close::No),
+    };
+    // The header's width is the rows'; without one, the first row's.
+    let mut width = None;
+    if plan.csv.header {
+        match tokio::task::block_in_place(|| reader.record()) {
+            Ok(first) => width = first.map(|f| f.len()),
+            Err(e) => return (Err(unreadable(e)), Close::No),
+        }
+    }
+    if let Err(e) = run(session, begin_transaction(), log).await {
+        return (Err(e), Close::No);
+    }
+    let columns: Vec<&rt_core::Column> = plan.columns.iter().collect();
+    let (mut done, mut kept, mut skipped) = (0u64, 0u64, 0u64);
+    let mut reported = std::time::Instant::now();
+    // Where and why it stopped, if it did.
+    let stop: Option<(u64, DbError)> = loop {
+        let next = reader.row() + 1;
+        if out.rows.is_cancelled() {
+            break Some((next, DbError::Cancelled));
+        }
+        let row = match tokio::task::block_in_place(|| reader.record()) {
+            Ok(Some(row)) => row,
+            Ok(None) => break None,
+            Err(e) => break Some((next, unreadable(e))),
+        };
+        let at = reader.row();
+        let width = *width.get_or_insert(row.len());
+        let values = (row.len() == width)
+            .then(|| plan.values(&row, d.loose_affinity))
+            .flatten();
+        let Some(values) = values else {
+            if plan.skip_bad {
+                skipped += 1;
+                continue;
+            }
+            let message = crate::import::misfit(at, row.len(), width);
+            break Some((at, DbError::other(message)));
+        };
+        let sql = match rt_sql::write::insert(
+            d,
+            &plan.table,
+            &columns,
+            &[values],
+            rt_sql::write::ValueMode::Params,
+        ) {
+            Ok(sql) => sql,
+            Err(e) => {
+                let message = e.to_string();
+                break Some((at, DbError::other(message)));
+            }
+        };
+        if plan.skip_bad
+            && let Err(e) = run(session, row_savepoint(RowSavepoint::Set), log).await
+        {
+            break Some((at, e));
+        }
+        match execute(session, &sql.text, &sql.params, log, Sink::Drop).await {
+            Ok(_) if plan.skip_bad => {
+                if let Err(e) = run(session, row_savepoint(RowSavepoint::Keep), log).await {
+                    break Some((at, e));
+                }
+                done += 1;
+            }
+            Ok(_) => done += 1,
+            // A cancel stops the row in flight: that is a cancel, not a
+            // bad row.
+            Err(_) if out.rows.is_cancelled() => break Some((at, DbError::Cancelled)),
+            Err(e @ DbError::ConnectionLost) => break Some((at, e)),
+            Err(_) if plan.skip_bad => {
+                if let Err(e) = run(session, row_savepoint(RowSavepoint::Undo), log).await {
+                    break Some((at, e));
+                }
+                skipped += 1;
+            }
+            Err(e) => break Some((at, e)),
+        }
+        if plan.batch.is_some_and(|b| done - kept >= b) {
+            if let Err(e) = catch_up(session, d, plan, log).await {
+                break Some((at, e));
+            }
+            if let Err(e) = run(session, end_transaction(true), log).await {
+                break Some((at, commit_lost(e)));
+            }
+            kept = done;
+            if let Err(e) = run(session, begin_transaction(), log).await {
+                // Nothing is open to roll back.
+                emit(
+                    &out.events,
+                    out.id,
+                    EventKind::ImportStopped { row: at, kept },
+                )
+                .await;
+                return (Err(e), Close::No);
+            }
+        }
+        if reported.elapsed() >= PROGRESS_EVERY {
+            reported = std::time::Instant::now();
+            emit(&out.events, out.id, EventKind::Progress { rows: done }).await;
+        }
+    };
+    let (row, e) = match stop {
+        None if let Err(e) = catch_up(session, d, plan, log).await => (reader.row(), e),
+        None => match run(session, end_transaction(true), log).await {
+            Ok(_) => {
+                emit(&out.events, out.id, EventKind::Progress { rows: done }).await;
+                let rows = done;
+                emit(&out.events, out.id, EventKind::Imported { rows, skipped }).await;
+                return (Ok(()), Close::No);
+            }
+            Err(e) => (reader.row(), commit_lost(e)),
+        },
+        Some(stop) => stop,
+    };
+    emit(&out.events, out.id, EventKind::ImportStopped { row, kept }).await;
+    roll_back(session, e, log).await
+}
+
+/// Moves the table's sequences past the ids the import wrote (Postgres),
+/// in the transaction about to commit (2026-12-09): otherwise the next row
+/// added without an id would take one of them.
+async fn catch_up(
+    session: &mut dyn Session,
+    d: &Dialect,
+    plan: &crate::import::Plan,
+    log: &LogTo,
+) -> Result<(), DbError> {
+    for sql in rt_sql::write::sequence_catch_up(d, &plan.table, &plan.columns) {
+        run(session, &sql, log).await?;
+    }
+    Ok(())
+}
+
+/// A COMMIT that lost the connection may or may not have committed
+/// (review 2026-12-08).
+fn commit_lost(e: DbError) -> DbError {
+    match e {
+        DbError::ConnectionLost => DbError::CommitUnknown,
+        e => e,
+    }
+}
+
+/// How often an import reports its rows.
+const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+
+/// One statement of a revision; its new row, read back, for an INSERT.
+async fn change(
+    session: &mut dyn Session,
+    statement: &ChangeStatement,
+    log: &LogTo,
+) -> Result<Option<Vec<Value>>, DbError> {
+    let mut rows = Vec::new();
+    let sql = &statement.sql;
+    let affected = execute(
+        session,
+        &sql.text,
+        &sql.params,
+        log,
+        Sink::Collect(&mut rows),
+    )
+    .await?;
+    if statement.one_row && affected != Some(1) {
+        return Err(DbError::NotOneRow {
+            affected: affected.unwrap_or(0),
+        });
+    }
+    Ok(match &statement.read_back {
+        Some(ReadBack::Returning) => rows.into_iter().next(),
+        Some(ReadBack::Query(q)) => collect_rows(session, &q.text, &q.params, log)
+            .await?
+            .into_iter()
+            .next(),
+        Some(ReadBack::Unknown) | None => None,
+    })
+}
+
+async fn read_catalog(
+    session: &mut dyn Session,
+    d: &Dialect,
+    request: &CatalogRequest,
+    to: &LogTo,
+) -> Result<rt_core::CatalogData, DbError> {
+    let queries = rt_sql::catalog::queries(d, request)?;
+    let started = std::time::SystemTime::now();
+    let clock = std::time::Instant::now();
+    // Sent together where the engine can (one round trip, not one or two per
+    // statement); each is still logged, with the batch's time (2026-12-15).
+    let results = match session.read_all(&queries).await {
+        Some(all) => {
+            let duration = clock.elapsed();
+            let mut results = Vec::with_capacity(all.len());
+            for (q, r) in queries.iter().zip(all) {
+                to.record(
+                    &q.text,
+                    started,
+                    duration,
+                    r.as_ref().map_or(0, |rows| rows.len() as u64),
+                    None,
+                    r.as_ref().err().cloned(),
+                );
+                results.push(r);
+            }
+            results.into_iter().collect::<Result<Vec<_>, _>>()?
+        }
+        None => {
+            let mut results = Vec::new();
+            for q in &queries {
+                results.push(collect_rows(session, &q.text, &q.params, to).await?);
+            }
+            results
+        }
+    };
+    rt_sql::catalog::parse(d, request, &results)
+}
+
+/// `sql` inside `begin` … `ROLLBACK` (Read-only safe mode's second layer).
+/// The two are internal in the query log and send no events.
+/// Whether the session's transaction has failed, so that COMMIT would
+/// roll it back (`Dialect::failed_transaction`): a probe that fails with
+/// that SQLSTATE. Other failures are the session's own (connection lost).
+async fn failed_transaction(
+    session: &mut dyn Session,
+    d: &Dialect,
+    out: &Out,
+) -> Result<bool, DbError> {
+    let quiet = out.log.quiet();
+    let probe = rt_sql::session::failed_transaction_probe();
+    match run(session, probe, &quiet).await {
+        Ok(_) => Ok(false),
+        Err(DbError::Other { code: Some(c), .. }) if Some(c.as_str()) == d.failed_transaction => {
+            Ok(true)
+        }
+        Err(DbError::ConnectionLost) => Err(DbError::ConnectionLost),
+        // Anything else: COMMIT will say what it says.
+        Err(_) => Ok(false),
+    }
+}
+
+async fn read_only_stream(
+    session: &mut dyn Session,
+    begin: &str,
+    sql: &str,
+    params: &[Value],
+    out: &Out,
+    sink: Sink<'_>,
+) -> (Result<(), DbError>, Close) {
+    let quiet = out.log.quiet();
+    if let Err(e) = run(session, begin, &quiet).await {
+        return (Err(e), Close::No);
+    }
+    let r = execute(session, sql, params, &out.log, sink)
+        .await
+        .map(|_| ());
+    if matches!(r, Err(DbError::ConnectionLost)) {
+        return (r, Close::No);
+    }
+    let end = rt_sql::session::end_read_only();
+    match run(session, end, &quiet).await {
+        Ok(_) => (r, Close::No),
+        // Its ROLLBACK failed (after a cancel, say): the transaction would
+        // stay open, aborted, and every later read fail. Closing the
+        // session ends it (review 2026-12-08: this was never reached).
+        Err(DbError::ConnectionLost) => (r.and(Err(DbError::ConnectionLost)), Close::No),
+        Err(e) => (r.and(Err(e)), Close::Yes),
+    }
+}
+
+/// After DDL ran (or tried to): the cached schema is dropped and the app
+/// told to read it again.
+async fn schema_may_have_changed(out: &Out, d: &Dialect, sql: &str) {
+    if classify_script(d, sql) == StatementKind::Ddl {
+        out.cache.invalidate(out.connection);
+        emit(&out.events, out.id, EventKind::SchemaChanged).await;
+    }
+}
+
+/// Every result forwarded as events of the job.
+fn emitted(out: &Out, cut: bool) -> Sink<'_> {
+    Sink::Emit {
+        events: &out.events,
+        job: out.id,
+        cut,
+        rows: &out.rows,
+    }
+}
+
+/// The table's columns, and its CREATE text if asked, for an INSERT export.
+async fn insert_plan(
+    session: &mut dyn Session,
+    d: &Dialect,
+    opts: &crate::formats::InsertOptions,
+    out: &Out,
+) -> Result<crate::formats::InsertPlan, DbError> {
+    let quiet = out.log.quiet();
+    let table = CatalogRequest::Table(opts.table.clone());
+    let rt_core::CatalogData::Table(schema) = read_catalog(session, d, &table, &quiet).await?
+    else {
+        return Err(DbError::other(format!(
+            "{} has no columns to export as INSERTs",
+            opts.table.name
+        )));
+    };
+    let (ddl, after) = if opts.create_table {
+        let request = CatalogRequest::Ddl(opts.table.clone());
+        let server = match read_catalog(session, d, &request, &quiet).await? {
+            rt_core::CatalogData::Ddl(server) => server,
+            _ => None,
+        };
+        // Our own CREATE (Postgres) makes new sequences: they are set past
+        // the rows loaded. The server's own (MySQL, SQLite) moves on by itself.
+        let after = if server.is_none() {
+            rt_sql::ddl::sequence_resets(d, &schema)
+        } else {
+            Vec::new()
+        };
+        (Some(rt_sql::ddl::text(d, &schema, server)?), after)
+    } else {
+        (None, Vec::new())
+    };
+    Ok(crate::formats::InsertPlan {
+        d: *d,
+        known: schema.columns.clone(),
+        ddl,
+        after,
+    })
+}
+
+/// `Job::Export`: the statement's first result into the file at `path`
+/// (inside the read-only transaction `begin` opens, if any). The file is
+/// removed unless every row reached it.
+#[allow(clippy::too_many_arguments)]
+async fn export(
+    session: &mut dyn Session,
+    d: &Dialect,
+    begin: Option<&str>,
+    sql: &str,
+    params: &[Value],
+    path: &std::path::Path,
+    format: crate::formats::Format,
+    out: &Out,
+) -> (Result<(), DbError>, Close) {
+    let mut close = Close::No;
+    let r = export_into(
+        session, d, begin, sql, params, path, format, out, &mut close,
+    )
+    .await;
+    (r, close)
+}
+
+/// `export`'s work; `close` is set when its read-only transaction's
+/// ROLLBACK failed.
+#[allow(clippy::too_many_arguments)]
+async fn export_into(
+    session: &mut dyn Session,
+    d: &Dialect,
+    begin: Option<&str>,
+    sql: &str,
+    params: &[Value],
+    path: &std::path::Path,
+    format: crate::formats::Format,
+    out: &Out,
+    close: &mut Close,
+) -> Result<(), DbError> {
+    let unwritable =
+        |e: std::io::Error| DbError::other(format!("couldn't write {}: {e}", path.display()));
+    // INSERTs need the table's columns, and its DDL when asked: read
+    // before the file is made, so a failure leaves none.
+    let plan = match &format {
+        crate::formats::Format::Insert(opts) => Some(insert_plan(session, d, opts, out).await?),
+        _ => None,
+    };
+    // Written beside it under another name, and put in its place only once
+    // whole: a failed or cancelled export leaves a file already there as
+    // it was (review 2026-12-08).
+    let partial = partial_path(path);
+    let file = std::fs::File::create(&partial).map_err(unwritable)?;
+    let out_file = Box::new(std::io::BufWriter::new(file));
+    let mut to = crate::formats::Export::new(out_file, format, plan);
+    if let Err(e) = to.start() {
+        drop(to);
+        let _ = std::fs::remove_file(&partial);
+        return Err(unwritable(e));
+    }
+    let mut error = None;
+    let sink = Sink::Export {
+        to: &mut to,
+        events: &out.events,
+        job: out.id,
+        error: &mut error,
+    };
+    let r = match begin {
+        Some(begin) => {
+            let (r, c) = read_only_stream(session, begin, sql, params, out, sink).await;
+            *close = c;
+            r
+        }
+        None => execute(session, sql, params, &out.log, sink)
+            .await
+            .map(|_| ()),
+    };
+    // A write error stopped the read: it is the cause, whatever the driver
+    // made of the stop.
+    let r = match error {
+        Some(e) => Err(unwritable(e)),
+        None => r.and_then(|()| tokio::task::block_in_place(|| to.finish()).map_err(unwritable)),
+    };
+    // Cancelled as the last rows arrived: the job reports a cancel, so no file.
+    let r = r.and_then(|()| {
+        if out.rows.is_cancelled() {
+            Err(DbError::Cancelled)
+        } else {
+            Ok(())
+        }
+    });
+    // `Ok` here means `finish` has written and closed the file.
+    let r = r.and_then(|()| std::fs::rename(&partial, path).map_err(unwritable));
+    if r.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    r
+}
+
+/// `report.csv` → `.report.csv.partial`, in the same folder (so the rename
+/// stays on one volume).
+fn partial_path(path: &std::path::Path) -> std::path::PathBuf {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    path.with_file_name(format!(".{name}.partial"))
+}
+
+/// Polls a future, `None` if it panicked (unwinding stops here).
+struct CatchPanic<'a, T>(std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>);
+
+impl<T> std::future::Future for CatchPanic<'_, T> {
+    type Output = Option<T>;
+
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<T>> {
+        let inner = self.0.as_mut();
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| inner.poll(cx))) {
+            Ok(std::task::Poll::Ready(v)) => std::task::Poll::Ready(Some(v)),
+            Ok(std::task::Poll::Pending) => std::task::Poll::Pending,
+            Err(_) => std::task::Poll::Ready(None),
+        }
+    }
+}

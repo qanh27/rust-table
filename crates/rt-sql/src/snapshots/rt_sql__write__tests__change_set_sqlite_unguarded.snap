@@ -1,0 +1,19 @@
+---
+source: crates/rt-sql/src/write.rs
+expression: "change_set_text(product, types, false)"
+---
+(one row) DELETE FROM "people" WHERE "id" = ?
+  [Text("3")]
+(one row) UPDATE "people" SET "id" = ?, "name" = ?, "doc" = ? WHERE "id" = ?
+  [Text("10"), Text("Anne"), Text("[]"), Text("1")]
+(one row) UPDATE "people" SET "f" = ? WHERE "id" = ?
+  [Text("0.5"), Text("2")]
+INSERT INTO "people" ("name") VALUES (?) RETURNING "id", "name", "doc", "f", "shape", "data"
+  [Text("Di")]
+  then: Returning
+INSERT INTO "people" DEFAULT VALUES RETURNING "id", "name", "doc", "f", "shape", "data"
+  []
+  then: Returning
+INSERT INTO "people" ("id") VALUES (?) RETURNING "id", "name", "doc", "f", "shape", "data"
+  [Text("7")]
+  then: Returning

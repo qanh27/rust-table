@@ -1,0 +1,10 @@
+---
+source: crates/rt-sql/src/write.rs
+expression: text
+---
+Params: INSERT INTO "people" ("id", "name", "data") OVERRIDING SYSTEM VALUE VALUES ($1::text::integer, $2::text::text, $3), ($4::text::integer, $5::text::text, $6::text::bytea)
+  [Text("1"), Text("it's a\\b"), Bytes([0, 255]), Text("2"), Null, Null]
+Literals: INSERT INTO "people" ("id", "name", "data") OVERRIDING SYSTEM VALUE VALUES ('1', E'it''s a\\b', E'\\x00FF'::bytea), ('2', NULL, NULL)
+  []
+one column: INSERT INTO "people" ("name") VALUES ($1::text::text)
+all defaults: INSERT INTO "people" DEFAULT VALUES

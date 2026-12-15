@@ -1,0 +1,594 @@
+---
+source: crates/rt-testutil/tests/sqlite_catalog.rs
+assertion_line: 90
+expression: catalog_text(&open(&db))
+---
+databases: ["main", "aux db"]
+
+== main: Table "Mixed Case" (table None)
+row key: Columns(["select"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "main",
+        ),
+        schema: None,
+        name: "Mixed Case",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "select",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: Some(
+                ByDefault,
+            ),
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "quo\"te",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "naïve ünïcode",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "with space",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "select",
+        ],
+    ),
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE "Mixed Case" ("select" INTEGER PRIMARY KEY, "quo""te" TEXT, "naïve ünïcode" TEXT, "with space" TEXT);
+
+== main: Table "k_composite" (table None)
+row key: Columns(["a", "b"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "main",
+        ),
+        schema: None,
+        name: "k_composite",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "a",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "b",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "v",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "a",
+            "b",
+        ],
+    ),
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE k_composite (a INTEGER, b TEXT, v TEXT, PRIMARY KEY (a, b)) WITHOUT ROWID;
+
+== main: Table "k_generated" (table None)
+row key: Columns(["id"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "main",
+        ),
+        schema: None,
+        name: "k_generated",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: Some(
+                ByDefault,
+            ),
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "price",
+            ty: ColumnType {
+                engine_name: "REAL",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "qty",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "total",
+            ty: ColumnType {
+                engine_name: "REAL",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: true,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "id",
+        ],
+    ),
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE k_generated (id INTEGER PRIMARY KEY, price REAL, qty INTEGER, total REAL GENERATED ALWAYS AS (price * qty) STORED);
+
+== main: Table "k_none" (table None)
+row key: None(NoKey)
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "main",
+        ),
+        schema: None,
+        name: "k_none",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "v",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "n",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: None,
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE k_none (v TEXT, n INTEGER);
+
+== main: Table "k_pk" (table None)
+row key: Columns(["id"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "main",
+        ),
+        schema: None,
+        name: "k_pk",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: Some(
+                ByDefault,
+            ),
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "name",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: false,
+            default: Some(
+                "'x'",
+            ),
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "updated_at",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "id",
+        ],
+    ),
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [
+        Trigger {
+            name: "k_pk_touch",
+            timing: "AFTER",
+            events: [
+                "UPDATE",
+            ],
+        },
+    ],
+}
+ddl:
+CREATE TABLE k_pk (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL DEFAULT 'x', updated_at TEXT);
+
+CREATE TRIGGER k_pk_touch AFTER UPDATE ON k_pk BEGIN UPDATE k_pk SET updated_at = datetime('now') WHERE id = NEW.id; END;
+
+== main: Trigger "k_pk_touch" (table Some("k_pk"))
+
+== main: Table "k_unique_notnull" (table None)
+row key: Columns(["code"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "main",
+        ),
+        schema: None,
+        name: "k_unique_notnull",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "code",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "v",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: None,
+    primary_key_name: None,
+    unique_keys: [
+        UniqueKey {
+            name: None,
+            columns: [
+                "code",
+            ],
+        },
+    ],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE k_unique_notnull (code TEXT NOT NULL UNIQUE, v TEXT);
+
+== main: Table "k_unique_nullable" (table None)
+row key: None(NullableUniqueOnly)
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "main",
+        ),
+        schema: None,
+        name: "k_unique_nullable",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "code",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "v",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: None,
+    primary_key_name: None,
+    unique_keys: [
+        UniqueKey {
+            name: None,
+            columns: [
+                "code",
+            ],
+        },
+    ],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE k_unique_nullable (code TEXT UNIQUE, v TEXT);
+
+== main: View "v_pk" (table None)
+row key: None(View)
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "main",
+        ),
+        schema: None,
+        name: "v_pk",
+    },
+    kind: View,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "name",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: None,
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE VIEW v_pk AS SELECT id, name FROM k_pk;
+
+== aux db: Table "t" (table None)
+row key: Columns(["x"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "aux db",
+        ),
+        schema: None,
+        name: "t",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "x",
+            ty: ColumnType {
+                engine_name: "INT",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "x",
+        ],
+    ),
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE t (x INT PRIMARY KEY);

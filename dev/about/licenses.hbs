@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>rust-table: licence notices</title>
+<style>
+  body { font: 14px/1.5 -apple-system, sans-serif; color: #0D2747; background: #F6F8FA; max-width: 900px; margin: 2em auto; padding: 0 1em; }
+  h1 { font-size: 22px; } h2 { font-size: 16px; border-top: 1px solid #B4C1D1; padding-top: 1em; }
+  pre { white-space: pre-wrap; background: #FFFFFF; border: 1px solid #E2E8EF; padding: 1em; font-size: 12px; }
+  ul.crates { columns: 3; font-size: 12px; color: #3D5372; }
+  @media (prefers-color-scheme: dark) { body { color: #F2F6FB; background: #123A6B; } pre { background: #143F74; border-color: #335886; } h2 { border-color: #728CAC; } ul.crates { color: #C4D3E6; } }
+</style>
+</head>
+<body>
+<h1>Licence notices</h1>
+<p>rust-table is dual-licensed MIT or Apache-2.0. It includes the open-source code below, under these licences.</p>
+<ul>
+{{#each overview}}<li><a href="#{{id}}">{{name}}</a> ({{count}})</li>
+{{/each}}
+</ul>
+{{#each licenses}}
+<h2 id="{{id}}">{{name}}</h2>
+<p>Used by:</p>
+<ul class="crates">
+{{#each used_by}}<li>{{crate.name}} {{crate.version}}</li>
+{{/each}}
+</ul>
+<pre>{{text}}</pre>
+{{/each}}
+</body>
+</html>

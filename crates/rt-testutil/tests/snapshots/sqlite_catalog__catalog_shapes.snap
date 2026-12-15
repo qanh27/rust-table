@@ -1,0 +1,437 @@
+---
+source: crates/rt-testutil/tests/sqlite_catalog.rs
+expression: catalog_text(&open(&db))
+---
+databases: ["main", "aux db"]
+
+== main: Table "child" (table None)
+row key: Columns(["id"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "main",
+        ),
+        schema: None,
+        name: "child",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: Some(
+                ByDefault,
+            ),
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "parent_id",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "parent_code",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "region",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "code",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "email",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "deleted_at",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "qty",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: false,
+            default: Some(
+                "0",
+            ),
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "id",
+        ],
+    ),
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [
+        Index {
+            name: "child lower(email)",
+            columns: [
+                "lower(email)",
+                "parent_id",
+            ],
+            key: None,
+            unique: false,
+            method: None,
+            predicate: None,
+        },
+        Index {
+            name: "child_email_live",
+            columns: [
+                "email",
+            ],
+            key: Some(
+                [
+                    "email",
+                ],
+            ),
+            unique: true,
+            method: None,
+            predicate: Some(
+                "deleted_at IS NULL",
+            ),
+        },
+    ],
+    foreign_keys: [
+        ForeignKey {
+            name: None,
+            columns: [
+                "region",
+                "code",
+            ],
+            references: TableRef {
+                database: Some(
+                    "main",
+                ),
+                schema: None,
+                name: "parent",
+            },
+            referenced_columns: [
+                "region",
+                "code",
+            ],
+            on_update: None,
+            on_delete: None,
+        },
+        ForeignKey {
+            name: None,
+            columns: [
+                "parent_code",
+            ],
+            references: TableRef {
+                database: Some(
+                    "main",
+                ),
+                schema: None,
+                name: "parent",
+            },
+            referenced_columns: [
+                "code",
+            ],
+            on_update: Some(
+                "SET NULL",
+            ),
+            on_delete: None,
+        },
+        ForeignKey {
+            name: None,
+            columns: [
+                "parent_id",
+            ],
+            references: TableRef {
+                database: Some(
+                    "main",
+                ),
+                schema: None,
+                name: "parent",
+            },
+            referenced_columns: [
+                "id",
+            ],
+            on_update: None,
+            on_delete: Some(
+                "CASCADE",
+            ),
+        },
+    ],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE child (
+  id INTEGER PRIMARY KEY,
+  parent_id INTEGER REFERENCES parent ON DELETE CASCADE,
+  parent_code TEXT,
+  region TEXT, code TEXT,
+  email TEXT,
+  deleted_at TEXT,
+  qty INTEGER NOT NULL DEFAULT 0 CHECK (qty >= 0),
+  FOREIGN KEY (parent_code) REFERENCES parent (code) ON UPDATE SET NULL,
+  FOREIGN KEY (region, code) REFERENCES parent (region, code)
+);
+
+CREATE INDEX "child lower(email)" ON child (lower(email), "parent_id" DESC);
+
+CREATE UNIQUE INDEX child_email_live ON child (email) WHERE deleted_at IS NULL;
+
+== main: Table "parent" (table None)
+row key: Columns(["id"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "main",
+        ),
+        schema: None,
+        name: "parent",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: Some(
+                ByDefault,
+            ),
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "code",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "region",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "id",
+        ],
+    ),
+    primary_key_name: None,
+    unique_keys: [
+        UniqueKey {
+            name: None,
+            columns: [
+                "code",
+            ],
+        },
+        UniqueKey {
+            name: None,
+            columns: [
+                "region",
+                "code",
+            ],
+        },
+    ],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE parent (id INTEGER PRIMARY KEY, code TEXT NOT NULL, region TEXT NOT NULL, UNIQUE (code), UNIQUE (region, code));
+
+== main: Table "with \"quotes\" [and] brackets" (table None)
+row key: Columns(["a,b"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "main",
+        ),
+        schema: None,
+        name: "with \"quotes\" [and] brackets",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "a,b",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "(x)",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "a,b",
+        ],
+    ),
+    primary_key_name: None,
+    unique_keys: [
+        UniqueKey {
+            name: None,
+            columns: [
+                "(x)",
+            ],
+        },
+    ],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE "with ""quotes"" [and] brackets" ("a,b" TEXT PRIMARY KEY, "(x)" INTEGER UNIQUE) WITHOUT ROWID;
+
+== aux db: Table "t" (table None)
+row key: Columns(["x"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "aux db",
+        ),
+        schema: None,
+        name: "t",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "x",
+            ty: ColumnType {
+                engine_name: "INT",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "x",
+        ],
+    ),
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE t (x INT PRIMARY KEY);

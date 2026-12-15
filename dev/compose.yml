@@ -1,0 +1,40 @@
+# Local databases for integration tests (docs/planning/07-testing.md).
+# docker compose -f dev/compose.yml up -d ; source dev/test-env.sh ; cargo test --workspace
+name: rust-table-dev
+services:
+  pg14:
+    image: postgres:14
+    environment: { POSTGRES_PASSWORD: rt, POSTGRES_USER: rt }
+    ports: ["54314:5432"]
+  pg17:
+    image: postgres:17
+    environment: { POSTGRES_PASSWORD: rt, POSTGRES_USER: rt }
+    ports: ["54317:5432"]
+  mysql80:
+    image: mysql:8.0
+    environment: { MYSQL_ROOT_PASSWORD: rt }
+    ports: ["33080:3306"]
+    # No binary log: nothing replicates from a test server, and each perf
+    # seed (10M rows) left 1.7 GB of it behind, filling the VM (2026-12-16).
+    command: ["--disable-log-bin"]
+  mysql84:
+    image: mysql:8.4
+    environment: { MYSQL_ROOT_PASSWORD: rt }
+    ports: ["33084:3306"]
+    # No binary log: nothing replicates from a test server, and each perf
+    # seed (10M rows) left 1.7 GB of it behind, filling the VM (2026-12-16).
+    command: ["--disable-log-bin"]
+  mariadb114:
+    image: mariadb:11.4
+    environment: { MARIADB_ROOT_PASSWORD: rt }
+    ports: ["33114:3306"]
+  ssh:
+    # SSH tunnel target for Spike D3 and M1 tunnel tests. User rt / password rt.
+    image: linuxserver/openssh-server
+    environment: { USER_NAME: rt, USER_PASSWORD: rt, PASSWORD_ACCESS: "true", DOCKER_MODS: "linuxserver/mods:openssh-server-ssh-tunnel" }
+    ports: ["2222:2222"]
+  ssh2:
+    # Second SSH server, reachable only from the compose network (as ssh2:2222):
+    # the jump-host test (M1-33) goes through ssh to it.
+    image: linuxserver/openssh-server
+    environment: { USER_NAME: rt, USER_PASSWORD: rt, PASSWORD_ACCESS: "true", DOCKER_MODS: "linuxserver/mods:openssh-server-ssh-tunnel" }

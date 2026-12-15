@@ -1,0 +1,148 @@
+---
+source: crates/rt-testutil/tests/values_vs_cli.rs
+expression: "check(&db, Cli::Psql, \"types_pg\").await"
+---
+all null | id | "1"
+all null | label | "all null"
+all null | c_smallint | NULL
+all null | c_int | NULL
+all null | c_bigint | NULL
+all null | c_numeric | NULL
+all null | c_real | NULL
+all null | c_double | NULL
+all null | c_money | NULL
+all null | c_text | NULL
+all null | c_varchar | NULL
+all null | c_char | NULL
+all null | c_bytea | NULL
+all null | c_bool | NULL
+all null | c_date | NULL
+all null | c_time | NULL
+all null | c_timetz | NULL
+all null | c_ts | NULL
+all null | c_tstz | NULL
+all null | c_interval | NULL
+all null | c_uuid | NULL
+all null | c_json | NULL
+all null | c_jsonb | NULL
+all null | c_int_arr | NULL
+all null | c_text_2d | NULL
+all null | c_enum | NULL
+all null | c_int4range | NULL
+all null | c_tstzrange | NULL
+all null | c_inet | NULL
+all null | c_cidr | NULL
+all null | c_macaddr | NULL
+all null | c_point | NULL
+all null | c_bit | NULL
+all null | c_varbit | NULL
+all null | c_xml | NULL
+all null | c_oid | NULL
+typical | id | "2"
+typical | label | "typical"
+typical | c_smallint | "1"
+typical | c_int | "2"
+typical | c_bigint | "3"
+typical | c_numeric | "12.50000000000000000000"
+typical | c_real | "1.5"
+typical | c_double | "2.25"
+typical | c_money | "$12.34"
+typical | c_text | "hello"
+typical | c_varchar | "v"
+typical | c_char | "abc  "
+typical | c_bytea | "\\x00ff"
+typical | c_bool | "t"
+typical | c_date | "2026-12-06"
+typical | c_time | "11:30:00"
+typical | c_timetz | "11:30:00+13"
+typical | c_ts | "2026-12-06 11:30:00"
+typical | c_tstz | "2026-12-05 22:30:00+00"
+typical | c_interval | "1 day 02:03:04"
+typical | c_uuid | "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"
+typical | c_json | "{\"a\":1}"
+typical | c_jsonb | "{\"a\": 1}"
+typical | c_int_arr | "{1,2,3}"
+typical | c_text_2d | "{{a,b},{c,d}}"
+typical | c_enum | "ok"
+typical | c_int4range | "[1,10)"
+typical | c_tstzrange | "[\"2026-01-01 00:00:00+00\",\"2026-02-01 00:00:00+00\")"
+typical | c_inet | "192.168.0.1/24"
+typical | c_cidr | "10.0.0.0/8"
+typical | c_macaddr | "08:00:2b:01:02:03"
+typical | c_point | "(1.5,2.5)"
+typical | c_bit | "1010"
+typical | c_varbit | "101"
+typical | c_xml | "<a>1</a>"
+typical | c_oid | "42"
+extremes | id | "3"
+extremes | label | "extremes"
+extremes | c_smallint | "-32768"
+extremes | c_int | "-2147483648"
+extremes | c_bigint | "-9223372036854775808"
+extremes | c_numeric | "12345678901234567890.12345678901234567890"
+extremes | c_real | "NaN"
+extremes | c_double | "-Infinity"
+extremes | c_money | "-$92,233,720,368,547,758.08"
+extremes | c_text | "emoji 😀 rtl שלום tab\there"
+extremes | c_varchar | ""
+extremes | c_char | "x    "
+extremes | c_bytea | "\\x"
+extremes | c_bool | "f"
+extremes | c_date | "4713-01-01 BC"
+extremes | c_time | "24:00:00"
+extremes | c_timetz | "00:00:00-15:59"
+extremes | c_ts | "0001-01-01 00:00:00"
+extremes | c_tstz | "infinity"
+extremes | c_interval | "-178000000 years"
+extremes | c_uuid | "00000000-0000-0000-0000-000000000000"
+extremes | c_json | "{\"big\": 123456789012345678901234567890, \"dup\": 1, \"dup\": 2}"
+extremes | c_jsonb | "{\"deep\": {\"a\": {\"b\": {\"c\": [1, [2, [3]]]}}}}"
+extremes | c_int_arr | "{1,NULL,3}"
+extremes | c_text_2d | "{}"
+extremes | c_enum | "happy"
+extremes | c_int4range | "empty"
+extremes | c_tstzrange | "(,)"
+extremes | c_inet | "::1"
+extremes | c_cidr | "2001:db8::/32"
+extremes | c_macaddr | "ff:ff:ff:ff:ff:ff"
+extremes | c_point | "(-0,1e+300)"
+extremes | c_bit | "0000"
+extremes | c_varbit | ""
+extremes | c_xml | "<x/>"
+extremes | c_oid | "0"
+floats | id | "4"
+floats | label | "floats"
+floats | c_smallint | "0"
+floats | c_int | "0"
+floats | c_bigint | "0"
+floats | c_numeric | "0.00000000000000000000"
+floats | c_real | "-0"
+floats | c_double | "Infinity"
+floats | c_money | "$0.00"
+floats | c_text | "line1\nline2"
+floats | c_varchar | " padded "
+floats | c_char | "     "
+floats | c_bytea | "\\xdeadbeef"
+floats | c_bool | NULL
+floats | c_date | "294276-12-31"
+floats | c_time | "00:00:00.000001"
+floats | c_timetz | NULL
+floats | c_ts | "2026-03-08 02:30:00"
+floats | c_tstz | "2026-04-04 16:30:00+00"
+floats | c_interval | "00:00:00"
+floats | c_uuid | NULL
+floats | c_json | "[]"
+floats | c_jsonb | "null"
+floats | c_int_arr | NULL
+floats | c_text_2d | NULL
+floats | c_enum | NULL
+floats | c_int4range | NULL
+floats | c_tstzrange | NULL
+floats | c_inet | NULL
+floats | c_cidr | NULL
+floats | c_macaddr | NULL
+floats | c_point | NULL
+floats | c_bit | NULL
+floats | c_varbit | NULL
+floats | c_xml | NULL
+floats | c_oid | NULL

@@ -1,0 +1,69 @@
+---
+source: crates/rt-testutil/tests/values_vs_cli.rs
+expression: "check(&db, Cli::Sqlite3, \"types_lite\").await"
+---
+all null | id | "1"
+all null | label | "all null"
+all null | c_int | NULL
+all null | c_real | NULL
+all null | c_text | NULL
+all null | c_blob | NULL
+all null | c_numeric | NULL
+all null | c_bool | NULL
+all null | c_date | NULL
+all null | c_datetime | NULL
+all null | c_json | NULL
+all null | c_any | NULL
+all null | c_untyped | NULL
+typical | id | "2"
+typical | label | "typical"
+typical | c_int | "42"
+typical | c_real | "1.5"
+typical | c_text | "hello"
+typical | c_blob | "0x00FF"  [cli: ""; sqlite3 prints raw bytes up to the first NUL]
+typical | c_numeric | "12.5"
+typical | c_bool | "1"
+typical | c_date | "2026-12-06"
+typical | c_datetime | "2026-12-06 11:30:00"
+typical | c_json | "{\"a\":1}"
+typical | c_any | "x"
+typical | c_untyped | "7"
+extremes | id | "3"
+extremes | label | "extremes"
+extremes | c_int | "-9223372036854775808"
+extremes | c_real | "1.7976931348623157e+308"  [cli: "1.79769313486232e+308"; sqlite3 CLI prints 15 significant digits]
+extremes | c_text | "emoji 😀 rtl שלום"
+extremes | c_blob | "0x"
+extremes | c_numeric | "1.2345678901234568e+29"  [cli: "1.23456789012346e+29"; sqlite3 CLI prints 15 significant digits]
+extremes | c_bool | "0"
+extremes | c_date | "-4713-11-24"
+extremes | c_datetime | "9999-12-31 23:59:59.999"
+extremes | c_json | "{\"big\": 123456789012345678901234567890}"
+extremes | c_any | "0xDEADBEEF"
+extremes | c_untyped | "mixed"
+affinity mix | id | "4"
+affinity mix | label | "affinity mix"
+affinity mix | c_int | "12"
+affinity mix | c_real | "3.0"
+affinity mix | c_text | "12"
+affinity mix | c_blob | "not a blob"
+affinity mix | c_numeric | "abc"
+affinity mix | c_bool | "yes"
+affinity mix | c_date | "20261206"
+affinity mix | c_datetime | "1733480400"
+affinity mix | c_json | "null"
+affinity mix | c_any | "1"
+affinity mix | c_untyped | NULL
+floats | id | "5"
+floats | label | "floats"
+floats | c_int | "0"
+floats | c_real | "0.0"
+floats | c_text | ""
+floats | c_blob | NULL
+floats | c_numeric | "0.1"
+floats | c_bool | NULL
+floats | c_date | NULL
+floats | c_datetime | NULL
+floats | c_json | "[]"
+floats | c_any | "Inf"
+floats | c_untyped | "-Inf"

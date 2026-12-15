@@ -1,0 +1,254 @@
+---
+source: crates/rt-testutil/tests/sqlite_catalog.rs
+assertion_line: 97
+expression: catalog_text(&open(&db))
+---
+databases: ["main", "aux db"]
+
+== main: Table "types_lite" (table None)
+row key: Columns(["id"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "main",
+        ),
+        schema: None,
+        name: "types_lite",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: Some(
+                ByDefault,
+            ),
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "label",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "c_int",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "c_real",
+            ty: ColumnType {
+                engine_name: "REAL",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "c_text",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "c_blob",
+            ty: ColumnType {
+                engine_name: "BLOB",
+                category: Binary,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "c_numeric",
+            ty: ColumnType {
+                engine_name: "NUMERIC",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "c_bool",
+            ty: ColumnType {
+                engine_name: "BOOLEAN",
+                category: Bool,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "c_date",
+            ty: ColumnType {
+                engine_name: "DATE",
+                category: DateTime,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "c_datetime",
+            ty: ColumnType {
+                engine_name: "DATETIME",
+                category: DateTime,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "c_json",
+            ty: ColumnType {
+                engine_name: "JSON",
+                category: Json,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "c_any",
+            ty: ColumnType {
+                engine_name: "ANY",
+                category: Other,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "c_untyped",
+            ty: ColumnType {
+                engine_name: "",
+                category: Other,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "id",
+        ],
+    ),
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE types_lite (
+  id INTEGER PRIMARY KEY, label TEXT NOT NULL,
+  c_int INTEGER, c_real REAL, c_text TEXT, c_blob BLOB, c_numeric NUMERIC,
+  c_bool BOOLEAN, c_date DATE, c_datetime DATETIME, c_json JSON, c_any ANY, c_untyped
+);
+
+== aux db: Table "t" (table None)
+row key: Columns(["x"])
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "aux db",
+        ),
+        schema: None,
+        name: "t",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "x",
+            ty: ColumnType {
+                engine_name: "INT",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "x",
+        ],
+    ),
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE t (x INT PRIMARY KEY);

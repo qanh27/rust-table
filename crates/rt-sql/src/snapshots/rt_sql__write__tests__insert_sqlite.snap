@@ -1,0 +1,10 @@
+---
+source: crates/rt-sql/src/write.rs
+expression: text
+---
+Params: INSERT INTO "people" ("id", "name", "data") VALUES (?, ?, ?), (?, ?, ?)
+  [Text("1"), Text("it's a\\b"), Bytes([0, 255]), Text("2"), Null, Null]
+Literals: INSERT INTO "people" ("id", "name", "data") VALUES ('1', 'it''s a\b', X'00FF'), ('2', NULL, NULL)
+  []
+one column: INSERT INTO "people" ("name") VALUES (?)
+all defaults: INSERT INTO "people" DEFAULT VALUES
