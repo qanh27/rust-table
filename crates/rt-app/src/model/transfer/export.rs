@@ -227,7 +227,7 @@ impl Exporting {
 
     /// "1 row", "120,400 rows".
     pub fn rows_text(&self) -> String {
-        crate::text::rows_text(self.rows)
+        crate::model::text::rows_text(self.rows)
     }
 
     /// The EXPORT or IMPORT cell's text.
@@ -240,14 +240,17 @@ impl Exporting {
             (Way::Import, State::Done) => {
                 let skipped = match self.skipped {
                     0 => String::new(),
-                    n => format!(" · {} skipped", crate::text::thousands(n)),
+                    n => format!(" · {} skipped", crate::model::text::thousands(n)),
                 };
                 format!("{} · {rows} imported{skipped}", self.file())
             }
             (Way::Import, State::Cancelled) => match self.kept {
                 0 => "Import cancelled · nothing changed".into(),
                 1 => "Import cancelled · 1 row stays".into(),
-                n => format!("Import cancelled · {} rows stay", crate::text::thousands(n)),
+                n => format!(
+                    "Import cancelled · {} rows stay",
+                    crate::model::text::thousands(n)
+                ),
             },
         }
     }

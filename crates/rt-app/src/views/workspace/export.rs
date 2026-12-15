@@ -24,13 +24,13 @@ impl WorkspaceWindow {
         let table = c.object_ref(o.schema.as_deref(), &o.name);
         let none = rt_sql::filter::Filters::default();
         let sql = rt_sql::browse::table_rows(&d, &table, &none, &[], &[]);
-        let all = crate::export::Scope::Table {
+        let all = crate::model::transfer::export::Scope::Table {
             filters: 0,
             sorted_by: None,
         };
         let target = ExportTarget {
             name: o.name.clone(),
-            scope: crate::export::scope(&c.cfg.name, &all),
+            scope: crate::model::transfer::export::scope(&c.cfg.name, &all),
             connection: c.cfg.id,
             connection_name: c.cfg.name.clone(),
             handle,
@@ -56,7 +56,7 @@ impl WorkspaceWindow {
             let filters = applied(tv, cx);
             let key_columns = tv.order.clone().unwrap_or_default();
             let sql = rt_sql::browse::table_rows(&d, &table, &filters, &tv.sort, &key_columns);
-            let what = crate::export::Scope::Table {
+            let what = crate::model::transfer::export::Scope::Table {
                 filters: if filters.raw.is_some() {
                     1
                 } else {
@@ -66,7 +66,7 @@ impl WorkspaceWindow {
             };
             ExportTarget {
                 name: table.name.clone(),
-                scope: crate::export::scope(&connection_name, &what),
+                scope: crate::model::transfer::export::scope(&connection_name, &what),
                 connection,
                 connection_name,
                 handle,
@@ -84,7 +84,10 @@ impl WorkspaceWindow {
             let Some(text) = g.sql.clone() else { return };
             ExportTarget {
                 name: format!("Result {}", i + 1),
-                scope: crate::export::scope(&connection_name, &crate::export::Scope::Result),
+                scope: crate::model::transfer::export::scope(
+                    &connection_name,
+                    &crate::model::transfer::export::Scope::Result,
+                ),
                 connection,
                 connection_name,
                 handle,
@@ -105,8 +108,9 @@ impl WorkspaceWindow {
         cx: &mut Context<Self>,
     ) {
         // A result with no table can't take SQL: CSV instead.
-        if t.table.is_none() && self.export_draft.kind == crate::export::Kind::Sql {
-            self.export_draft.kind = crate::export::Kind::Csv;
+        if t.table.is_none() && self.export_draft.kind == crate::model::transfer::export::Kind::Sql
+        {
+            self.export_draft.kind = crate::model::transfer::export::Kind::Csv;
         }
         let focus = cx.focus_handle();
         let batch = cx.new(|cx| InputState::new(window, cx));
@@ -239,7 +243,7 @@ impl WorkspaceWindow {
             .export(s.target.handle, s.target.sql, path.clone(), format);
         let events = b.watch(job);
         self.exports.start(
-            crate::export::Way::Export,
+            crate::model::transfer::export::Way::Export,
             s.target.connection,
             s.target.handle,
             job,
@@ -269,7 +273,7 @@ impl WorkspaceWindow {
             .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.asked_job_ended(job, window, cx);
-                use crate::export::State as S;
+                use crate::model::transfer::export::State as S;
                 match end {
                     Ok(()) => this.exports.ended(job, Some(S::Done)),
                     Err(DbError::Cancelled) => this.exports.ended(job, Some(S::Cancelled)),
@@ -288,7 +292,9 @@ impl WorkspaceWindow {
     /// The EXPORT cell of the connection shown (tests): its text.
     pub fn export_cell(&self) -> Option<String> {
         let c = self.ws.current()?;
-        let (e, more) = self.exports.shown(crate::export::Way::Export, c.cfg.id)?;
+        let (e, more) = self
+            .exports
+            .shown(crate::model::transfer::export::Way::Export, c.cfg.id)?;
         Some(match more {
             0 => e.text(),
             n => format!("{} +{n} more", e.text()),
@@ -301,16 +307,20 @@ impl WorkspaceWindow {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.cancel_transfer(crate::export::Way::Export, cx);
+        self.cancel_transfer(crate::model::transfer::export::Way::Export, cx);
     }
 
     /// The cell's Cancel: the running export or import it shows.
-    pub(super) fn cancel_transfer(&mut self, way: crate::export::Way, cx: &mut Context<Self>) {
+    pub(super) fn cancel_transfer(
+        &mut self,
+        way: crate::model::transfer::export::Way,
+        cx: &mut Context<Self>,
+    ) {
         let Some(c) = self.ws.current() else { return };
         let Some((e, _)) = self.exports.shown(way, c.cfg.id) else {
             return;
         };
-        if e.state == crate::export::State::Running
+        if e.state == crate::model::transfer::export::State::Running
             && let Some(b) = cx.try_global::<Backend>()
         {
             b.service.cancel(e.job);
@@ -324,7 +334,8 @@ impl WorkspaceWindow {
         cx: &mut Context<Self>,
     ) {
         if let Some(c) = self.ws.current() {
-            self.exports.dismiss(crate::export::Way::Export, c.cfg.id);
+            self.exports
+                .dismiss(crate::model::transfer::export::Way::Export, c.cfg.id);
             cx.notify();
         }
     }
@@ -336,15 +347,17 @@ impl WorkspaceWindow {
         cx: &mut Context<Self>,
     ) {
         let Some(c) = self.ws.current() else { return };
-        if let Some((e, _)) = self.exports.shown(crate::export::Way::Export, c.cfg.id)
-            && e.state == crate::export::State::Done
+        if let Some((e, _)) = self
+            .exports
+            .shown(crate::model::transfer::export::Way::Export, c.cfg.id)
+            && e.state == crate::model::transfer::export::State::Done
         {
             cx.reveal_path(&e.path);
         }
     }
 
     pub(super) fn export_overlay(&self, p: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
-        use crate::export::{Choice as C, Kind};
+        use crate::model::transfer::export::{Choice as C, Kind};
         let s = self.sheet.as_ref().and_then(Sheet::export_sheet)?;
         let d = &self.export_draft;
         let format = self.export_format(s, cx);
@@ -448,10 +461,10 @@ pub(super) fn sheet_row(label: &'static str, content: AnyElement, p: &Palette) -
 pub(super) fn csv_option_rows(
     o: &rt_service::formats::CsvOptions,
     header: &'static str,
-    wrap: fn(crate::export::CsvChoice) -> Box<dyn Action>,
+    wrap: fn(crate::model::transfer::export::CsvChoice) -> Box<dyn Action>,
     p: &Palette,
 ) -> Vec<Div> {
-    use crate::export::CsvChoice as C;
+    use crate::model::transfer::export::CsvChoice as C;
     let segs = |id: &'static str, items: Vec<(&'static str, bool, C)>| {
         crate::components::segmented(
             id,
@@ -517,8 +530,12 @@ pub(super) fn csv_option_rows(
 /// The title block's EXPORT or IMPORT cell: running, the file and its rows
 /// so far, and Cancel; done (an export with Show in Finder); cancelled. An
 /// ended one has the close control.
-pub(super) fn export_cell(e: &crate::export::Exporting, more: usize, p: &Palette) -> AnyElement {
-    let import = e.way == crate::export::Way::Import;
+pub(super) fn export_cell(
+    e: &crate::model::transfer::export::Exporting,
+    more: usize,
+    p: &Palette,
+) -> AnyElement {
+    let import = e.way == crate::model::transfer::export::Way::Import;
     let quiet = |id, label, action| crate::components::quiet_button(id, label, action, p);
     let close = div()
         .id("export-close")
@@ -544,7 +561,7 @@ pub(super) fn export_cell(e: &crate::export::Exporting, more: usize, p: &Palette
         .min_w_0();
     let ended = |row: Div| row.child(div().text_color(color(p.muted)).child(e.text()));
     match e.state {
-        crate::export::State::Running => row
+        crate::model::transfer::export::State::Running => row
             .child(
                 div()
                     .min_w_0()
@@ -566,15 +583,15 @@ pub(super) fn export_cell(e: &crate::export::Exporting, more: usize, p: &Palette
             } else {
                 quiet("cancel-export", "Cancel", Box::new(CancelExport))
             }),
-        crate::export::State::Done if import => ended(row).child(close),
-        crate::export::State::Done => ended(row)
+        crate::model::transfer::export::State::Done if import => ended(row).child(close),
+        crate::model::transfer::export::State::Done => ended(row)
             .child(quiet(
                 "reveal-export",
                 "Show in Finder",
                 Box::new(RevealExport),
             ))
             .child(close),
-        crate::export::State::Cancelled => ended(row).child(close),
+        crate::model::transfer::export::State::Cancelled => ended(row).child(close),
     }
     .into_any_element()
 }

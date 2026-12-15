@@ -336,7 +336,7 @@ impl WorkspaceWindow {
         }
         format!(
             "Revision {revision} has {}",
-            crate::text::plural(g.lines as u64, "pending line")
+            crate::model::text::plural(g.lines as u64, "pending line")
         )
     }
 
@@ -383,7 +383,7 @@ impl WorkspaceWindow {
                     .child(if g.discard {
                         format!(
                             "Its {} go{}. Nothing is sent to the server.",
-                            crate::text::plural(g.lines as u64, "pending line"),
+                            crate::model::text::plural(g.lines as u64, "pending line"),
                             if g.lines == 1 { "es" } else { "" }
                         )
                     } else {

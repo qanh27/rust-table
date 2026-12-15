@@ -4,7 +4,7 @@
 
 use rt_core::{TypeCategory, Value};
 
-use crate::text::{plural, thousands};
+use crate::model::text::{plural, thousands};
 
 /// The viewer's body.
 #[derive(Debug, Clone, PartialEq, Eq)]

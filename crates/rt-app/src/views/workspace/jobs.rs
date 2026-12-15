@@ -40,7 +40,7 @@ impl WorkspaceWindow {
             &mut Context<Self>,
         ) + 'static,
     ) {
-        let line = crate::text::one_line(&sql.text);
+        let line = crate::model::text::one_line(&sql.text);
         let job = Job::Query {
             sql: sql.text,
             params: sql.params,
@@ -239,7 +239,7 @@ impl WorkspaceWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let cap = crate::settings::current(cx).row_cap;
+        let cap = crate::storage::settings::current(cx).row_cap;
         self.resume(cap, window, cx);
     }
 

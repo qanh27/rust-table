@@ -7,10 +7,10 @@ use super::*;
 /// running statement is marked, and ⌘. in the editor cancels a 60 s sleep,
 /// after which the session answers. On SQLite, Postgres 17 and MySQL 8.4.
 pub(super) fn run_flow() -> Vec<PathBuf> {
-    use rt_app::actions::NewSqlTab;
     use rt_app::backend::Backend;
+    use rt_app::model::workspace::{Activity, State};
+    use rt_app::shell::actions::NewSqlTab;
     use rt_app::views::workspace::WorkspaceWindow;
-    use rt_app::workspace::{Activity, State};
 
     let dir = std::env::temp_dir().join(format!("rt-run-{}", std::process::id()));
     let configs = flow_configs(&dir, "run-flow", SafeMode::Off);
@@ -18,9 +18,9 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
     let history_dir = dir.join("app");
     let _ = std::fs::remove_dir_all(&history_dir);
     cx.update(|cx| {
-        cx.set_global(rt_app::history::History::open(&history_dir).unwrap());
+        cx.set_global(rt_app::storage::history::History::open(&history_dir).unwrap());
         Backend::install(cx, rt_service::Drivers::default(), |prompt| {
-            Ok(rt_app::secrets::Secrets::with_store(
+            Ok(rt_app::storage::secrets::Secrets::with_store(
                 keyring_core::mock::Store::new().unwrap(),
                 "rt-test",
                 prompt,
@@ -233,7 +233,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             .unwrap();
             cx.run_until_parked();
         };
-        act(&mut cx, Box::new(rt_app::actions::ShowHistory));
+        act(&mut cx, Box::new(rt_app::shell::actions::ShowHistory));
         let all = rows(&mut cx).expect("⌘Y opens the history");
         assert_eq!(
             all[..2],
@@ -254,12 +254,12 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             "{engine:?}: by text and connection"
         );
         let found = cx.update(|cx| {
-            cx.global::<rt_app::history::History>()
+            cx.global::<rt_app::storage::history::History>()
                 .search(&format!("rt_nope {name}"))
                 .unwrap()
         });
         assert!(
-            found[0].entry.outcome == rt_app::history::Outcome::Failed
+            found[0].entry.outcome == rt_app::storage::history::Outcome::Failed
                 && found[0].entry.connection == cfg.id
         );
         let before = sent(&mut cx);
@@ -277,7 +277,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             "SELECT * FROM rt_nope"
         );
         assert!(sent(&mut cx).is_empty(), "{engine:?}: opened, not run");
-        act(&mut cx, Box::new(rt_app::actions::CloseTab));
+        act(&mut cx, Box::new(rt_app::shell::actions::CloseTab));
         assert_eq!(cx.update(|cx| w.read(cx).editor()), Some(editor.clone()));
 
         // Saved queries. Save a tab, save again, rename; no tab
@@ -302,7 +302,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
         };
         let saved = |cx: &mut HeadlessAppContext| -> Vec<(String, String)> {
             cx.update(|cx| {
-                cx.global::<rt_app::history::History>()
+                cx.global::<rt_app::storage::history::History>()
                     .saved_queries(cfg.id)
                     .unwrap()
                     .into_iter()
@@ -325,36 +325,36 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
         act(&mut cx, Box::new(NewSqlTab));
         let first = tab(&mut cx).1;
         act(&mut cx, Box::new(NewSqlTab));
-        act(&mut cx, Box::new(rt_app::actions::PreviousTab));
+        act(&mut cx, Box::new(rt_app::shell::actions::PreviousTab));
         assert_eq!(tab(&mut cx).1, first);
         assert!(
             editor_focused(&mut cx),
             "{engine:?}: the shown tab's editor has the caret"
         );
-        act(&mut cx, Box::new(rt_app::actions::CloseTab));
-        act(&mut cx, Box::new(rt_app::actions::CloseTab));
+        act(&mut cx, Box::new(rt_app::shell::actions::CloseTab));
+        act(&mut cx, Box::new(rt_app::shell::actions::CloseTab));
         assert_eq!(tab(&mut cx).0, tabs);
         act(&mut cx, Box::new(NewSqlTab));
         type_in(&mut cx, "SELECT 7");
         assert!(rename(&mut cx, "Scratch/Seven"));
         assert!(!is_saved(&mut cx));
-        act(&mut cx, Box::new(rt_app::actions::SaveQuery));
+        act(&mut cx, Box::new(rt_app::shell::actions::SaveQuery));
         assert!(is_saved(&mut cx), "{engine:?}: ⌘⇧S saves");
         type_in(&mut cx, "SELECT 8");
-        act(&mut cx, Box::new(rt_app::actions::SaveQuery));
+        act(&mut cx, Box::new(rt_app::shell::actions::SaveQuery));
         assert!(rename(&mut cx, "Scratch/Eight"));
         assert_eq!(
             saved(&mut cx),
             [("Scratch/Eight".to_string(), "SELECT 8".to_string())],
             "{engine:?}: saved again, then renamed"
         );
-        act(&mut cx, Box::new(rt_app::actions::CloseTab));
+        act(&mut cx, Box::new(rt_app::shell::actions::CloseTab));
         act(&mut cx, Box::new(NewSqlTab));
         assert!(
             !rename(&mut cx, "Scratch/Eight"),
             "a saved query's name isn't taken"
         );
-        act(&mut cx, Box::new(rt_app::actions::CloseTab));
+        act(&mut cx, Box::new(rt_app::shell::actions::CloseTab));
         assert_eq!(tab(&mut cx).0, tabs);
         let open_saved = |cx: &mut HeadlessAppContext| {
             cx.update_window(handle, |_, window, cx| {
@@ -378,17 +378,17 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             cx.update(|cx| opened.read(cx).value().to_string()),
             "SELECT 8"
         );
-        act(&mut cx, Box::new(rt_app::actions::NextTab));
+        act(&mut cx, Box::new(rt_app::shell::actions::NextTab));
         open_saved(&mut cx);
         assert_eq!(
             tab(&mut cx),
             (tabs + 1, "Scratch/Eight".to_string()),
             "brought forward, not opened twice"
         );
-        act(&mut cx, Box::new(rt_app::actions::DeleteSavedQuery));
+        act(&mut cx, Box::new(rt_app::shell::actions::DeleteSavedQuery));
         assert!(saved(&mut cx).is_empty() && !is_saved(&mut cx));
         assert_eq!(tab(&mut cx).1, "Scratch/Eight", "the tab stays");
-        act(&mut cx, Box::new(rt_app::actions::CloseTab));
+        act(&mut cx, Box::new(rt_app::shell::actions::CloseTab));
         assert_eq!(cx.update(|cx| w.read(cx).editor()), Some(editor.clone()));
         assert_eq!(
             cx.update(|cx| w.read(cx).run_messages()),
@@ -454,7 +454,10 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
         if engine == Engine::Postgres {
             shots.extend(shot(&mut cx, handle, "sql-editor-results-film"));
             cx.update_window(handle, |_, window, cx| {
-                window.dispatch_action(Box::new(rt_app::actions::ShowResult { index: None }), cx)
+                window.dispatch_action(
+                    Box::new(rt_app::shell::actions::ShowResult { index: None }),
+                    cx,
+                )
             })
             .unwrap();
             cx.run_until_parked();
@@ -584,14 +587,17 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
         if engine == Engine::Postgres {
             shots.extend(shot(&mut cx, handle, "query-log"));
         }
-        act(&mut cx, Box::new(rt_app::actions::ToggleAppStatements));
+        act(
+            &mut cx,
+            Box::new(rt_app::shell::actions::ToggleAppStatements),
+        );
         let rows = cx.update(|cx| w.read(cx).log_rows()).unwrap_or_default();
         assert!(
             !rows.is_empty() && rows.iter().all(|r| !r.starts_with("app ")),
             "{engine:?}: {rows:?}"
         );
         cx.update(|cx| w.update(cx, |w, _| w.select_log_row(0)));
-        act(&mut cx, Box::new(rt_app::actions::CopyLogStatement));
+        act(&mut cx, Box::new(rt_app::shell::actions::CopyLogStatement));
         assert_eq!(
             cx.update(|cx| cx.read_from_clipboard())
                 .and_then(|c| c.text()),
@@ -626,10 +632,10 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
              UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) \
              SELECT a.n + 10 * b.n + 100 * c.n + 1000 * e.n + 10000 * f.n AS x \
              FROM d a, d b, d c, d e, d f";
-        cx.update(|cx| rt_app::settings::update(cx, |s| s.row_cap = 1_000));
+        cx.update(|cx| rt_app::storage::settings::update(cx, |s| s.row_cap = 1_000));
         let paused_at = |cx: &mut HeadlessAppContext| match current(cx).activity().clone() {
             Activity::Running {
-                phase: rt_app::workspace::Phase::Paused { rows, .. },
+                phase: rt_app::model::workspace::Phase::Paused { rows, .. },
                 ..
             } => Some(rows),
             _ => None,
@@ -660,7 +666,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             wait_for(cx, "the pause", &|cx| {
                 matches!(
                     current(cx).activity().clone(),
-                    Activity::Running { job, phase: rt_app::workspace::Phase::Paused { rows: 1_000, .. }, .. }
+                    Activity::Running { job, phase: rt_app::model::workspace::Phase::Paused { rows: 1_000, .. }, .. }
                         if Some(job) != before
                 )
             });
@@ -678,7 +684,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
         if engine == Engine::Sqlite {
             shots.extend(shot(&mut cx, handle, "sql-editor-row-cap-film"));
         }
-        action(&mut cx, Box::new(rt_app::actions::LoadMoreRows));
+        action(&mut cx, Box::new(rt_app::shell::actions::LoadMoreRows));
         wait_for(&mut cx, "the next pause", &|cx| {
             paused_at(cx) == Some(2_000)
         });
@@ -730,7 +736,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             "{engine:?}"
         );
         // Load all: to the end.
-        action(&mut cx, Box::new(rt_app::actions::LoadAllRows));
+        action(&mut cx, Box::new(rt_app::shell::actions::LoadAllRows));
         wait_for(&mut cx, "all rows", &|cx| {
             !matches!(current(cx).activity().clone(), Activity::Running { .. })
         });
@@ -769,17 +775,17 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
         );
         // ⌘Y lists it as cancelled, not failed.
         let found = cx.update(|cx| {
-            cx.global::<rt_app::history::History>()
+            cx.global::<rt_app::storage::history::History>()
                 .search(&name)
                 .unwrap()
         });
         assert_eq!(
             found[0].entry.outcome,
-            rt_app::history::Outcome::Cancelled,
+            rt_app::storage::history::Outcome::Cancelled,
             "{engine:?}: {:?}",
             found[0].entry.sql
         );
-        cx.update(|cx| rt_app::settings::update(cx, |s| s.row_cap = 10_000));
+        cx.update(|cx| rt_app::storage::settings::update(cx, |s| s.row_cap = 10_000));
 
         // Completion. A table in the database the sidebar lists.
         let ac = format!("rt_ac_{}", std::process::id());
@@ -796,7 +802,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             0..0,
             "cmd-shift-enter",
         );
-        action(&mut cx, Box::new(rt_app::actions::Refresh));
+        action(&mut cx, Box::new(rt_app::shell::actions::Refresh));
         wait_for(&mut cx, "the new table listed", &|cx| {
             current(cx).catalog.objects().iter().any(|o| o.name == ac)
         });
@@ -995,7 +1001,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
         // M2 exit: a running query in one tab never holds up another. A
         // second SQL tab runs and finishes while the sleep goes on; back in
         // the first, the sleep still runs.
-        act(&mut cx, Box::new(rt_app::actions::NewSqlTab));
+        act(&mut cx, Box::new(rt_app::shell::actions::NewSqlTab));
         let other = cx.update(|cx| w.read(cx).editor()).unwrap();
         assert_ne!(other, editor);
         cx.update_window(handle, |_, window, cx| {
@@ -1015,7 +1021,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             Some(vec!["Result 1 · 1 row".to_string(), "Messages".to_string()]),
             "{engine:?}"
         );
-        act(&mut cx, Box::new(rt_app::actions::CloseTab));
+        act(&mut cx, Box::new(rt_app::shell::actions::CloseTab));
         assert_eq!(cx.update(|cx| w.read(cx).editor()), Some(editor.clone()));
         assert!(
             matches!(current(&mut cx).activity(), Activity::Running { .. }),
@@ -1064,10 +1070,10 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
 /// and comes back when the connection opens again; closing the tab discards
 /// it. A 10k-line text opens and takes keys: each key, drawn, is timed.
 pub(super) fn sql_editor_flow() -> Vec<PathBuf> {
-    use rt_app::actions::{CloseTab, NewSqlTab};
     use rt_app::backend::Backend;
+    use rt_app::model::workspace::State;
+    use rt_app::shell::actions::{CloseTab, NewSqlTab};
     use rt_app::views::workspace::WorkspaceWindow;
-    use rt_app::workspace::State;
 
     let dir = std::env::temp_dir().join(format!("rt-sqltabs-{}", std::process::id()));
     let mut configs = flow_configs(&dir, "sql-editor-flow", SafeMode::Off);
@@ -1080,7 +1086,7 @@ pub(super) fn sql_editor_flow() -> Vec<PathBuf> {
     cx.update(|cx| {
         cx.set_global(store.clone());
         Backend::install(cx, rt_service::Drivers::default(), |prompt| {
-            Ok(rt_app::secrets::Secrets::with_store(
+            Ok(rt_app::storage::secrets::Secrets::with_store(
                 keyring_core::mock::Store::new().unwrap(),
                 "rt-test",
                 prompt,
@@ -1244,7 +1250,12 @@ pub(super) fn sql_editor_flow() -> Vec<PathBuf> {
     // Closing a SQL tab discards it.
     cx.update(|cx| {
         w.update(cx, |w, cx| {
-            w.open_object(rt_app::workspace::ObjectKind::Sql, None, "SQL Query 1", cx)
+            w.open_object(
+                rt_app::model::workspace::ObjectKind::Sql,
+                None,
+                "SQL Query 1",
+                cx,
+            )
         })
     });
     act(&mut cx, handle, Box::new(CloseTab));

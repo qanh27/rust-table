@@ -260,22 +260,22 @@ gpui_kit::actions!(
 /// A segment or checkbox of the Settings window.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = settings, no_json)]
-pub struct SettingChoice(pub crate::settings::Choice);
+pub struct SettingChoice(pub crate::storage::settings::Choice);
 
 /// A segment or checkbox of the export sheet.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = workspace, no_json)]
-pub struct ExportChoice(pub crate::export::Choice);
+pub struct ExportChoice(pub crate::model::transfer::export::Choice);
 
 /// A grid cell's Copy As ›: the selection in this format.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = grid, no_json)]
-pub struct CopyAs(pub crate::export::CopyFormat);
+pub struct CopyAs(pub crate::model::transfer::export::CopyFormat);
 
 /// A segment or checkbox of the import sheet.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = workspace, no_json)]
-pub struct ImportChoice(pub crate::import::Choice);
+pub struct ImportChoice(pub crate::model::transfer::import::Choice);
 
 /// The editor's × on one line.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
@@ -375,7 +375,7 @@ pub struct ShowRevisionLine {
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = grid, no_json)]
 pub struct MoveSelection {
-    pub to: crate::grid::Move,
+    pub to: crate::model::grid::Move,
     pub extend: bool,
 }
 
@@ -399,7 +399,7 @@ pub struct MoveToGroup {
 }
 
 fn grid_moves() -> Vec<KeyBinding> {
-    use crate::grid::Move::*;
+    use crate::model::grid::Move::*;
     let keys = [
         ("shift-up", Up, true),
         ("shift-down", Down, true),

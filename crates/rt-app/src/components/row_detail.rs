@@ -9,11 +9,11 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rt_core::Value;
 
-use crate::actions::{EditRowValue, ViewRowValue};
 use crate::components::{frame, panel_header};
-use crate::fonts;
-use crate::grid;
-use crate::theme::{Palette, color, metrics, radius, type_scale};
+use crate::model::grid;
+use crate::shell::actions::{EditRowValue, ViewRowValue};
+use crate::shell::fonts;
+use crate::shell::theme::{Palette, color, metrics, radius, type_scale};
 
 /// A value box shows at most this many lines.
 const VALUE_LINES: usize = 4;
@@ -60,7 +60,7 @@ pub fn panel(
     let n = fields.len();
     let sub = format!(
         "{} · {}",
-        crate::text::plural(n as u64, "column"),
+        crate::model::text::plural(n as u64, "column"),
         if editable { "editable" } else { "read-only" }
     );
     let mut editor = editor;

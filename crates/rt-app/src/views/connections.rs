@@ -17,19 +17,19 @@ use gpui_kit::*;
 use rt_core::{ConnectionConfig, ConnectionId, Endpoint, SecretRef, SshAuth, TlsMode};
 use rt_service::SecretFor;
 
-use crate::actions::*;
 use crate::backend::PromptRequest;
 use crate::components::confirm_dialog::ConfirmDialog;
 use crate::components::form;
 use crate::components::{
     ButtonKind, button, drafting_grid, empty_state, env_plate, error_banner, group_label,
 };
-use crate::connection_form::ConnectionForm;
-use crate::connection_list::{self, Section};
-use crate::fonts;
-use crate::secrets::Secrets;
-use crate::store::{Connections, Store};
-use crate::theme::{Palette, Theme, color, metrics, radius, type_scale};
+use crate::model::connections::connection_form::ConnectionForm;
+use crate::model::connections::connection_list::{self, Section};
+use crate::shell::actions::*;
+use crate::shell::fonts;
+use crate::shell::theme::{Palette, Theme, color, metrics, radius, type_scale};
+use crate::storage::secrets::Secrets;
+use crate::storage::store::{Connections, Store};
 use crate::views::connection_form::{FormEvent, FormView};
 
 /// What the window asks its owner to do.
@@ -273,7 +273,7 @@ impl ConnectionsWindow {
         if self.editing.is_some() {
             return;
         }
-        let defaults = crate::settings::current(cx).safe_mode;
+        let defaults = crate::storage::settings::current(cx).safe_mode;
         self.open_form(ConnectionForm::with_defaults(defaults), false, window, cx);
     }
 
@@ -478,7 +478,7 @@ impl ConnectionsWindow {
         self.selected = next.filter(|&n| n != id);
         self.save();
         self.forget_layouts(id);
-        if let Some(h) = cx.try_global::<crate::history::History>()
+        if let Some(h) = cx.try_global::<crate::storage::history::History>()
             && let Err(e) = h.forget_connection(id)
         {
             tracing::warn!("the deleted connection's history stays: {e:#}");

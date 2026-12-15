@@ -10,7 +10,7 @@ impl WorkspaceWindow {
         }
         let Some(i) = self.ws.find(id) else { return };
         let saved = cx
-            .try_global::<crate::store::Store>()
+            .try_global::<crate::storage::store::Store>()
             .and_then(|s| s.load_state().ok())
             .map(|l| l.value.sql_tabs(id).to_vec())
             .unwrap_or_default();
@@ -29,7 +29,7 @@ impl WorkspaceWindow {
     pub fn restore(
         &mut self,
         mut cfg: ConnectionConfig,
-        saved: crate::store::SavedConnection,
+        saved: crate::storage::store::SavedConnection,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -51,7 +51,7 @@ impl WorkspaceWindow {
     /// The session changed (tabs, the window's bounds): written shortly,
     /// once, rather than on every frame of a resize.
     pub(super) fn remember_session(&mut self, cx: &mut Context<Self>) {
-        let session = crate::store::Session {
+        let session = crate::storage::store::Session {
             bounds: self.bounds,
             panes: self.panes,
             ..self.ws.session(&self.waiting)
@@ -80,7 +80,7 @@ impl WorkspaceWindow {
             return;
         }
         let (Some(store), Some(session)) = (
-            cx.try_global::<crate::store::Store>().cloned(),
+            cx.try_global::<crate::storage::store::Store>().cloned(),
             self.session.clone(),
         ) else {
             return;
@@ -98,7 +98,7 @@ impl WorkspaceWindow {
     /// Writes each restored connection's SQL tabs to `state.json`.
     pub(super) fn save_sql(&mut self, cx: &mut Context<Self>) {
         self._sql_save = None;
-        let Some(store) = cx.try_global::<crate::store::Store>().cloned() else {
+        let Some(store) = cx.try_global::<crate::storage::store::Store>().cloned() else {
             return;
         };
         let tabs: Vec<_> = self
@@ -117,7 +117,7 @@ impl WorkspaceWindow {
                             Some(e) => e.editor.read(cx).value().to_string(),
                             None => self.sql_text.get(&key).cloned().unwrap_or_default(),
                         };
-                        crate::store::SavedSql {
+                        crate::storage::store::SavedSql {
                             name: t.name.clone(),
                             text,
                         }

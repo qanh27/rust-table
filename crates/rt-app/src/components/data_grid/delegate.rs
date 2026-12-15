@@ -482,7 +482,7 @@ fn cell_menu(
         }
         d.can_insert()
     });
-    use crate::export::CopyFormat as F;
+    use crate::model::transfer::export::CopyFormat as F;
     let menu = menu.menu("Copy", Box::new(CopyCells)).submenu(
         label::COPY_AS,
         window,

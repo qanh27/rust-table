@@ -8,8 +8,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::components::form::field;
-use crate::fonts;
-use crate::theme::{Palette, color, elevation, metrics, radius, shadow, type_scale};
+use crate::shell::fonts;
+use crate::shell::theme::{Palette, color, elevation, metrics, radius, shadow, type_scale};
 
 /// What choosing an entry does to the view.
 pub type Pick<V> = std::rc::Rc<dyn Fn(&mut V, &mut Window, &mut Context<V>)>;

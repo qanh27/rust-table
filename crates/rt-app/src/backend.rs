@@ -12,7 +12,7 @@ use gpui_kit::{App, Global};
 use rt_core::{ConnectionConfig, DbError, Secret, ServerInfo};
 use rt_service::{Drivers, EventKind, Job, JobId, SecretFor, SecretSource, SessionService};
 
-use crate::secrets::{Prompt, Secrets};
+use crate::storage::secrets::{Prompt, Secrets};
 
 type Routes = Rc<RefCell<HashMap<JobId, async_channel::Sender<EventKind>>>>;
 

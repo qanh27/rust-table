@@ -247,7 +247,7 @@ impl WorkspaceWindow {
         let Some(tv) = self.tables.get_mut(&key) else {
             return;
         };
-        crate::grid::click_sort(&mut tv.sort, &name, a.add);
+        crate::model::grid::click_sort(&mut tv.sort, &name, a.add);
         self.load_page(&key, 0, window, cx);
     }
 }

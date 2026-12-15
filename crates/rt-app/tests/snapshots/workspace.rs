@@ -8,14 +8,14 @@ use super::*;
 /// running query shows in the title block and ⌘. cancels it; a failed
 /// connect shows its note and Retry connects once the file exists.
 pub(super) fn workspace_flow() -> Vec<PathBuf> {
-    use rt_app::actions::{
+    use rt_app::backend::Backend;
+    use rt_app::model::workspace::sidebar::Row;
+    use rt_app::model::workspace::{Activity, Loaded, ObjectKind, State};
+    use rt_app::shell::actions::{
         CancelQuery, ClearSearch, CloseTab, NextTab, OpenObject, OpenObjectInNewTab, OpenStructure,
         PreviousTab, Refresh, RetryConnect, SelectNext,
     };
-    use rt_app::backend::Backend;
-    use rt_app::sidebar::Row;
     use rt_app::views::workspace::WorkspaceWindow;
-    use rt_app::workspace::{Activity, Loaded, ObjectKind, State};
 
     let dir = std::env::temp_dir().join(format!("rt-ws-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -25,7 +25,7 @@ pub(super) fn workspace_flow() -> Vec<PathBuf> {
     let mut cx = headless(Appearance::Film);
     cx.update(|cx| {
         Backend::install(cx, rt_service::Drivers::default(), |prompt| {
-            Ok(rt_app::secrets::Secrets::with_store(
+            Ok(rt_app::storage::secrets::Secrets::with_store(
                 keyring_core::mock::Store::new().unwrap(),
                 "rt-test",
                 prompt,
@@ -386,8 +386,8 @@ pub(super) fn workspace_flow() -> Vec<PathBuf> {
 /// MySQL lists it on the same connection. Keyboard only.
 pub(super) fn switch_flow() -> Vec<PathBuf> {
     use rt_app::backend::Backend;
+    use rt_app::model::workspace::{Activity, Loaded, ObjectKind, State};
     use rt_app::views::workspace::WorkspaceWindow;
-    use rt_app::workspace::{Activity, Loaded, ObjectKind, State};
 
     let servers: Vec<(Engine, String)> = [
         (Engine::Postgres, "RT_TEST_PG17"),
@@ -403,7 +403,7 @@ pub(super) fn switch_flow() -> Vec<PathBuf> {
     let mut cx = headless(Appearance::Film);
     cx.update(|cx| {
         Backend::install(cx, rt_service::Drivers::default(), |prompt| {
-            Ok(rt_app::secrets::Secrets::with_store(
+            Ok(rt_app::storage::secrets::Secrets::with_store(
                 keyring_core::mock::Store::new().unwrap(),
                 "rt-test",
                 prompt,
@@ -566,9 +566,9 @@ pub(super) fn switch_flow() -> Vec<PathBuf> {
 /// issue the revision with keys alone; ⇥ stays in a sheet.
 pub(super) fn keyboard_flow() -> Vec<PathBuf> {
     use rt_app::backend::Backend;
-    use rt_app::settings::Settings;
+    use rt_app::model::workspace::State;
+    use rt_app::storage::settings::Settings;
     use rt_app::views::workspace::WorkspaceWindow;
-    use rt_app::workspace::State;
 
     let dir = std::env::temp_dir().join(format!("rt-keys-{}", std::process::id()));
     let (mut cfg, _) = flow_configs(&dir, "keyboard-flow", SafeMode::Off)
@@ -600,7 +600,7 @@ pub(super) fn keyboard_flow() -> Vec<PathBuf> {
     let mut cx = headless(Appearance::Film);
     cx.update(|cx| {
         Backend::install(cx, rt_service::Drivers::default(), |prompt| {
-            Ok(rt_app::secrets::Secrets::with_store(
+            Ok(rt_app::storage::secrets::Secrets::with_store(
                 keyring_core::mock::Store::new().unwrap(),
                 "rt-test",
                 prompt,
@@ -796,7 +796,7 @@ pub(super) fn menus_check() -> Vec<PathBuf> {
     let mut cx = headless(Appearance::Film);
     cx.update(|cx| {
         let mut in_menus = Vec::new();
-        for m in rt_app::menus::menus() {
+        for m in rt_app::shell::menus::menus() {
             walk(&m, &mut in_menus);
         }
         let ours: Vec<&str> = cx
@@ -806,7 +806,7 @@ pub(super) fn menus_check() -> Vec<PathBuf> {
             .filter(|n| OURS.iter().any(|p| n.starts_with(p)))
             .collect();
         assert!(ours.len() > 100, "{}", ours.len());
-        let exempt: Vec<&str> = rt_app::menus::NOT_IN_MENUS
+        let exempt: Vec<&str> = rt_app::shell::menus::NOT_IN_MENUS
             .iter()
             .map(|(n, _)| *n)
             .collect();
@@ -826,7 +826,7 @@ pub(super) fn menus_check() -> Vec<PathBuf> {
         let keymap = cx.key_bindings();
         let keymap = keymap.borrow();
         for (name, keys) in TABLE {
-            let want = gpui_kit::KeyBinding::new(keys, rt_app::actions::Quit, None);
+            let want = gpui_kit::KeyBinding::new(keys, rt_app::shell::actions::Quit, None);
             let n = keymap
                 .bindings()
                 .filter(|b| b.action().name() == *name && b.keystrokes() == want.keystrokes())

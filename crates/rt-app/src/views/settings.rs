@@ -9,15 +9,19 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rt_core::{EnvTag, SafeMode};
 
-use crate::actions::{CloseSettings, RestoreDefaults, RevealSettingsFile, SETTINGS, SettingChoice};
 use crate::components::form;
 use crate::components::{
     ButtonKind, Segment, button, env_plate, error_banner, segmented, window_title,
 };
-use crate::settings::{Choice, Field, Settings, TAB_SIZES, TEXT_SIZES, ThemeChoice, current};
-use crate::store::Store;
-use crate::theme::{Palette, Theme, color, metrics, type_scale};
-use crate::{fonts, settings};
+use crate::shell::actions::{
+    CloseSettings, RestoreDefaults, RevealSettingsFile, SETTINGS, SettingChoice,
+};
+use crate::shell::theme::{Palette, Theme, color, metrics, type_scale};
+use crate::storage::settings::{
+    Choice, Field, Settings, TAB_SIZES, TEXT_SIZES, ThemeChoice, current,
+};
+use crate::storage::store::Store;
+use crate::{shell::fonts, storage::settings};
 
 const WIDTH: f32 = 720.;
 const LABEL: f32 = 160.;

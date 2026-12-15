@@ -168,7 +168,8 @@ impl WorkspaceWindow {
         };
         s.grid = match (&s.columns, &s.read) {
             (Some(Ok(columns)), Some(Ok(p))) => {
-                let data = crate::import::preview_grid(p, columns, &s.mapping, &csv);
+                let data =
+                    crate::model::transfer::import::preview_grid(p, columns, &s.mapping, &csv);
                 Some(DataGrid::state(data, Default::default(), None, window, cx))
             }
             _ => None,
@@ -230,7 +231,7 @@ impl WorkspaceWindow {
                     .zip(&s.mapping)
                     .map(|(c, m)| (c.name.clone(), mapping_label(c, *m, p, header)))
                     .collect(),
-                Some(crate::import::mapped_line(
+                Some(crate::model::transfer::import::mapped_line(
                     s.mapping.iter().flatten().count(),
                     columns.len(),
                 )),
@@ -244,8 +245,8 @@ impl WorkspaceWindow {
             lines,
             summary,
             rows: read.map(|p| p.rows.len()),
-            misfit: read.and_then(crate::import::misfit_line),
-            empty: read.and_then(crate::import::empty_line),
+            misfit: read.and_then(crate::model::transfer::import::misfit_line),
+            empty: read.and_then(crate::model::transfer::import::empty_line),
             error: import_unreadable(s).map(|(t, r)| format!("{t}: {r}")),
             can_import: self.import_plan().is_some(),
         })
@@ -256,7 +257,7 @@ impl WorkspaceWindow {
             "{} · {} · {}",
             s.connection_name,
             file_name(&s.path),
-            crate::import::size_text(s.size)
+            crate::model::transfer::import::size_text(s.size)
         )
     }
 
@@ -275,7 +276,7 @@ impl WorkspaceWindow {
         };
         let job = b.service.import(s.handle, plan);
         let events = b.watch(job);
-        let way = crate::export::Way::Import;
+        let way = crate::model::transfer::export::Way::Import;
         self.exports
             .start(way, s.connection, s.handle, job, s.path.clone());
         let batches = self.import_draft.batches;
@@ -286,7 +287,8 @@ impl WorkspaceWindow {
             let end = crate::backend::follow(&events, |e| match e {
                 EventKind::Counted { rows } => counted = rows,
                 EventKind::ConfirmRequired { statements, typed } => {
-                    let note = crate::import::confirm_note(counted, &name, batches);
+                    let note =
+                        crate::model::transfer::import::confirm_note(counted, &name, batches);
                     let _ = this.update_in(cx, |this, window, cx| {
                         this.ask(job, statements, typed, Some(note), window, cx);
                     });
@@ -309,7 +311,7 @@ impl WorkspaceWindow {
             .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.asked_job_ended(job, window, cx);
-                use crate::export::State as S;
+                use crate::model::transfer::export::State as S;
                 let kept = stopped.map_or(0, |(_, kept)| kept);
                 match (end, stopped) {
                     (Ok(()), _) => this.exports.ended(job, Some(S::Done)),
@@ -324,10 +326,11 @@ impl WorkspaceWindow {
                             // Saved or not isn't known: no row, and no
                             // "Nothing was imported."
                             Some((_, kept)) if error == DbError::CommitUnknown => {
-                                (None, crate::import::commit_unknown(kept))
+                                (None, crate::model::transfer::import::commit_unknown(kept))
                             }
                             Some((row, kept)) => {
-                                let (row, after) = crate::import::stopped(row, kept);
+                                let (row, after) =
+                                    crate::model::transfer::import::stopped(row, kept);
                                 // A misfit's message names its row already.
                                 let named = error_text(&error).starts_with("Row ");
                                 ((!named).then_some(row), Some(after))
@@ -362,7 +365,9 @@ impl WorkspaceWindow {
     /// The IMPORT cell of the connection shown (tests): its text.
     pub fn import_cell(&self) -> Option<String> {
         let c = self.ws.current()?;
-        let (e, _) = self.exports.shown(crate::export::Way::Import, c.cfg.id)?;
+        let (e, _) = self
+            .exports
+            .shown(crate::model::transfer::export::Way::Import, c.cfg.id)?;
         Some(e.text())
     }
 
@@ -377,7 +382,7 @@ impl WorkspaceWindow {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.cancel_transfer(crate::export::Way::Import, cx);
+        self.cancel_transfer(crate::model::transfer::export::Way::Import, cx);
     }
 
     pub(super) fn dismiss_import(
@@ -387,13 +392,14 @@ impl WorkspaceWindow {
         cx: &mut Context<Self>,
     ) {
         if let Some(c) = self.ws.current() {
-            self.exports.dismiss(crate::export::Way::Import, c.cfg.id);
+            self.exports
+                .dismiss(crate::model::transfer::export::Way::Import, c.cfg.id);
             cx.notify();
         }
     }
 
     pub(super) fn import_overlay(&self, p: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
-        use crate::import::Choice as C;
+        use crate::model::transfer::import::Choice as C;
         let s = self.sheet.as_ref().and_then(Sheet::import_sheet)?;
         let d = &self.import_draft;
         let mut body =
@@ -455,7 +461,7 @@ impl WorkspaceWindow {
                     for (f, name) in preview.columns.iter().enumerate() {
                         choices.push(popup::Choice::new(
                             div()
-                                .child(crate::import::file_column(f, name, header))
+                                .child(crate::model::transfer::import::file_column(f, name, header))
                                 .into_any_element(),
                             m == Some(f),
                             std::rc::Rc::new(move |this: &mut Self, window, cx| {
@@ -536,11 +542,9 @@ impl WorkspaceWindow {
             body = body
                 .child(block_label("Columns", p))
                 .child(lines)
-                .child(
-                    div()
-                        .text_color(color(p.muted))
-                        .child(crate::import::mapped_line(mapped, columns.len())),
-                )
+                .child(div().text_color(color(p.muted)).child(
+                    crate::model::transfer::import::mapped_line(mapped, columns.len()),
+                ))
                 .child(block_label("Preview · first 100 rows", p))
                 .child(
                     div()
@@ -551,22 +555,26 @@ impl WorkspaceWindow {
                         .border_1()
                         .border_color(color(p.rule))
                         .when_some(s.grid.as_ref(), |d, g| d.child(data_grid::table(g)))
-                        .when_some(crate::import::empty_line(preview), |d, line| {
-                            // Over the grid's empty body, under its header.
-                            d.child(
-                                div()
-                                    .absolute()
-                                    .left_0()
-                                    .top(px(metrics::GRID_HEADER))
-                                    .p(px(metrics::SPACE[3]))
-                                    .text_color(color(p.muted))
-                                    .child(line),
-                            )
-                        }),
+                        .when_some(
+                            crate::model::transfer::import::empty_line(preview),
+                            |d, line| {
+                                // Over the grid's empty body, under its header.
+                                d.child(
+                                    div()
+                                        .absolute()
+                                        .left_0()
+                                        .top(px(metrics::GRID_HEADER))
+                                        .p(px(metrics::SPACE[3]))
+                                        .text_color(color(p.muted))
+                                        .child(line),
+                                )
+                            },
+                        ),
                 )
-                .when_some(crate::import::misfit_line(preview), |d, line| {
-                    d.child(alert(line.into(), p).h(px(metrics::ROW)))
-                });
+                .when_some(
+                    crate::model::transfer::import::misfit_line(preview),
+                    |d, line| d.child(alert(line.into(), p).h(px(metrics::ROW))),
+                );
             let choice = |c: C| Some(Box::new(ImportChoice(c)) as Box<dyn Action>);
             body = body
                 .child(sheet_row(
@@ -685,7 +693,7 @@ fn mapping_label(
         return "generated".into();
     }
     match m.and_then(|i| Some((i, p.columns.get(i)?))) {
-        Some((i, name)) => crate::import::file_column(i, name, header),
+        Some((i, name)) => crate::model::transfer::import::file_column(i, name, header),
         None => "Skip".into(),
     }
 }

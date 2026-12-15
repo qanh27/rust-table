@@ -14,11 +14,11 @@ use std::sync::Arc;
 use gpui_kit::platform::{current_headless_renderer, current_platform};
 use gpui_kit::{AnyView, App, AppContext as _, HeadlessAppContext, Render, Size, Window, px, size};
 
-use rt_app::connection_form::Field;
-use rt_app::store::{Connections, Store};
-use rt_app::theme::{self, Appearance};
+use rt_app::model::connections::connection_form::Field;
+use rt_app::shell::theme::{self, Appearance};
+use rt_app::storage::store::{Connections, Store};
 use rt_app::views::connections::ConnectionsWindow;
-use rt_app::{fonts, views};
+use rt_app::{shell::fonts, views};
 use rt_core::{
     ConnectionConfig, ConnectionId, Endpoint, Engine, EnvTag, SafeMode, SecretRef, SshAuth,
     SshConfig, TlsConfig, TlsMode,
@@ -50,14 +50,14 @@ use workspace::{keyboard_flow, menus_check, switch_flow, workspace_flow};
 fn headless(appearance: Appearance) -> HeadlessAppContext {
     let mut cx = HeadlessAppContext::with_platform(
         current_platform(true).text_system(),
-        Arc::new(rt_app::assets::AppAssets),
+        Arc::new(rt_app::shell::assets::AppAssets),
         current_headless_renderer,
     );
     cx.update(|cx| {
         gpui_kit::init(cx);
         fonts::load(cx).unwrap();
         theme::install(appearance, cx);
-        rt_app::actions::bind_keys(cx);
+        rt_app::shell::actions::bind_keys(cx);
     });
     cx
 }
@@ -458,7 +458,7 @@ fn orders_types() -> Vec<(String, rt_core::ColumnType)> {
 fn orders_page(n: usize) -> rt_app::components::data_grid::GridData {
     use rt_core::{ColumnMeta, ColumnType, TypeCategory, Value};
     let col = |name: &str, ty: &str, category, key| {
-        rt_app::grid::GridColumn::from_meta(
+        rt_app::model::grid::GridColumn::from_meta(
             &ColumnMeta {
                 name: name.into(),
                 ty: ColumnType {
@@ -617,8 +617,8 @@ fn main() {
                 // A range of cells (active at the bottom right).
                 table.update(cx, |t, _| {
                     let s = t.delegate_mut().selection_mut();
-                    s.click_cell(rt_app::grid::Pos { row: 1, col: 1 }, false);
-                    s.click_cell(rt_app::grid::Pos { row: 3, col: 3 }, true);
+                    s.click_cell(rt_app::model::grid::Pos { row: 1, col: 1 }, false);
+                    s.click_cell(rt_app::model::grid::Pos { row: 3, col: 3 }, true);
                 });
                 // Two sort keys, so each arrow shows its position.
                 let by = |column: &str, descending| rt_sql::browse::SortKey {
@@ -634,8 +634,8 @@ fn main() {
             })
         }),
         ("workspace", || {
+            use rt_app::model::workspace::{Activity, Loaded, ObjectKind, State};
             use rt_app::views::workspace::WorkspaceWindow;
-            use rt_app::workspace::{Activity, Loaded, ObjectKind, State};
             let size = size(px(WINDOW.0), px(WINDOW.1));
             let pg = || rt_core::ServerInfo {
                 product: rt_core::Product::Postgres,
@@ -683,7 +683,7 @@ fn main() {
                         Activity::Running {
                             job: rt_service::JobId(1),
                             sql: "SELECT * FROM \"public\".\"orders\" LIMIT 300".into(),
-                            phase: rt_app::workspace::Phase::Running {
+                            phase: rt_app::model::workspace::Phase::Running {
                                 since: std::time::Instant::now(),
                             },
                         },
@@ -714,11 +714,11 @@ fn main() {
                         w.set_catalog(Loaded::Ready(fleet_objects()), cx);
                         w.open_object(ObjectKind::Table, Some("public".into()), "orders", cx);
                         w.select_object("orders", cx);
-                        let pager = |rows| rt_app::pager::Pager {
-                            size: rt_app::pager::PAGE_SIZE,
+                        let pager = |rows| rt_app::model::grid::pager::Pager {
+                            size: rt_app::model::grid::pager::PAGE_SIZE,
                             page: 0,
                             estimate: None,
-                            count: rt_app::pager::Count::Unknown,
+                            count: rt_app::model::grid::pager::Count::Unknown,
                             rows: Some(rows),
                         };
                         let total = rt_sql::browse::SortKey {
@@ -788,11 +788,11 @@ fn main() {
                     w.set_catalog(Loaded::Ready(fleet_objects()), cx);
                     w.open_object(ObjectKind::Table, Some("public".into()), "orders", cx);
                     w.select_object("orders", cx);
-                    let pager = rt_app::pager::Pager {
-                        size: rt_app::pager::PAGE_SIZE,
+                    let pager = rt_app::model::grid::pager::Pager {
+                        size: rt_app::model::grid::pager::PAGE_SIZE,
                         page: 1,
                         estimate: Some(48_210),
-                        count: rt_app::pager::Count::Unknown,
+                        count: rt_app::model::grid::pager::Count::Unknown,
                         rows: Some(300),
                     };
                     let id = rt_sql::browse::SortKey {
@@ -836,17 +836,17 @@ fn main() {
                             let line = "Deliver to the loading dock at the rear of the depot; ring the bell twice and wait for the forklift. ";
                             data.columns[4].name = "instructions".into();
                             data.columns[4].hint = "text".into();
-                            data.columns[4].align = rt_app::grid::Align::Left;
+                            data.columns[4].align = rt_app::model::grid::Align::Left;
                             data.rows[2][4] = rt_core::Value::Truncated {
                                 prefix: line.repeat(40).into(),
                                 total_len: 5_242_880,
                             };
                         }
-                        let pager = rt_app::pager::Pager {
-                            size: rt_app::pager::PAGE_SIZE,
+                        let pager = rt_app::model::grid::pager::Pager {
+                            size: rt_app::model::grid::pager::PAGE_SIZE,
                             page: 0,
                             estimate: Some(48_210),
-                            count: rt_app::pager::Count::Unknown,
+                            count: rt_app::model::grid::pager::Count::Unknown,
                             rows: Some(24),
                         };
                         w.show_rows(data, pager, Vec::new(), orders_types(), window, cx);
@@ -931,11 +931,11 @@ fn main() {
                         if name == "workspace-empty-table" {
                             let mut data = orders_page(0);
                             data.rows.clear();
-                            let pager = rt_app::pager::Pager {
-                                size: rt_app::pager::PAGE_SIZE,
+                            let pager = rt_app::model::grid::pager::Pager {
+                                size: rt_app::model::grid::pager::PAGE_SIZE,
                                 page: 0,
                                 estimate: Some(0),
-                                count: rt_app::pager::Count::Unknown,
+                                count: rt_app::model::grid::pager::Count::Unknown,
                                 rows: Some(0),
                             };
                             w.show_rows(data, pager, Vec::new(), orders_types(), window, cx);
@@ -1027,7 +1027,7 @@ fn main() {
                 let dir =
                     std::env::temp_dir().join(format!("rt-history-shot-{}", std::process::id()));
                 let _ = std::fs::remove_dir_all(&dir);
-                let h = rt_app::history::History::open(&dir).unwrap();
+                let h = rt_app::storage::history::History::open(&dir).unwrap();
                 let now = std::time::SystemTime::now();
                 for (name, sql, ms, rows, failed) in [
                     ("fleet-local", "SELECT 1", 1, 1, false),
@@ -1054,7 +1054,7 @@ fn main() {
                         false,
                     ),
                 ] {
-                    h.add(&rt_app::history::Entry {
+                    h.add(&rt_app::storage::history::Entry {
                         connection: prod.id,
                         connection_name: name.into(),
                         sql: sql.into(),
@@ -1062,9 +1062,9 @@ fn main() {
                         duration: std::time::Duration::from_millis(ms),
                         rows: Some(rows),
                         outcome: if failed {
-                            rt_app::history::Outcome::Failed
+                            rt_app::storage::history::Outcome::Failed
                         } else {
-                            rt_app::history::Outcome::Ran
+                            rt_app::storage::history::Outcome::Ran
                         },
                     })
                     .unwrap();

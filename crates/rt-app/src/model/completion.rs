@@ -88,7 +88,7 @@ impl CompletionProvider for SqlCompletions {
     /// Typing a name, or a `.` after one.
     fn is_completion_trigger(&self, _offset: usize, new_text: &str, cx: &mut App) -> bool {
         // Settings → Suggest names as you type; ⌃Space asks regardless.
-        crate::settings::current(cx).editor.suggest
+        crate::storage::settings::current(cx).editor.suggest
             && !new_text.is_empty()
             && new_text
                 .chars()

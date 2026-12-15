@@ -25,16 +25,16 @@ impl Render for Main {
             f(window);
         }
         // ⇥ / ⇧⇥: the window's tab order; a sheet keeps its own.
-        let ring = crate::theme::color(crate::theme::Theme::get(cx).palette().focus);
+        let ring = crate::shell::theme::color(crate::shell::theme::Theme::get(cx).palette().focus);
         div()
             .id("window-root")
             .size_full()
             .relative()
-            .key_context(crate::actions::ROOT)
+            .key_context(crate::shell::actions::ROOT)
             // SQLite files dropped on any window open.
             .on_drop(|paths: &ExternalPaths, _, cx| open_files(paths.paths(), cx))
-            .on_action(|_: &crate::actions::FocusNext, window, cx| window.focus_next(cx))
-            .on_action(|_: &crate::actions::FocusPrevious, window, cx| window.focus_prev(cx))
+            .on_action(|_: &crate::shell::actions::FocusNext, window, cx| window.focus_next(cx))
+            .on_action(|_: &crate::shell::actions::FocusPrevious, window, cx| window.focus_prev(cx))
             .child(self.view.clone())
             // Over the content, so the window's own grounds don't hide it.
             .child(
@@ -71,8 +71,8 @@ pub fn open_window(
     open_window_sized(
         title,
         size(
-            px(crate::theme::metrics::WINDOW.0),
-            px(crate::theme::metrics::WINDOW.1),
+            px(crate::shell::theme::metrics::WINDOW.0),
+            px(crate::shell::theme::metrics::WINDOW.1),
         ),
         cx,
         on_first_render,
@@ -106,8 +106,8 @@ fn open_window_at(
             title: Some(title.to_string().into()),
             appears_transparent: true,
             traffic_light_position: Some(point(
-                px(crate::theme::metrics::TRAFFIC_LIGHT_INSET),
-                px(crate::theme::metrics::TRAFFIC_LIGHT_INSET),
+                px(crate::shell::theme::metrics::TRAFFIC_LIGHT_INSET),
+                px(crate::shell::theme::metrics::TRAFFIC_LIGHT_INSET),
             )),
         }),
         ..Default::default()
@@ -117,9 +117,12 @@ fn open_window_at(
         if follow {
             window
                 .observe_window_appearance(|window, cx| {
-                    let system = crate::theme::Appearance::from_window(window.appearance());
-                    let theme = crate::settings::current(cx).theme;
-                    crate::theme::install(crate::settings::appearance(theme, system), cx);
+                    let system = crate::shell::theme::Appearance::from_window(window.appearance());
+                    let theme = crate::storage::settings::current(cx).theme;
+                    crate::shell::theme::install(
+                        crate::storage::settings::appearance(theme, system),
+                        cx,
+                    );
                     // Every window, not only the one that saw the change.
                     cx.refresh_windows();
                 })
@@ -179,7 +182,7 @@ fn open_connections(on_first_render: Option<OnFirstRender>, cx: &mut App) -> any
 /// (unless `RT_APPEARANCE` fixed it), the query timeout, every window
 /// redrawn. Views read the rest where they use it.
 pub fn install_settings(
-    loaded: crate::settings::Settings,
+    loaded: crate::storage::settings::Settings,
     broken: Option<std::path::PathBuf>,
     follow_system: bool,
     cx: &mut App,
@@ -187,12 +190,12 @@ pub fn install_settings(
     cx.set_global(settings::Loaded { broken });
     cx.set_global(loaded);
     let apply = move |cx: &mut App| {
-        let s = crate::settings::current(cx).clone();
+        let s = crate::storage::settings::current(cx).clone();
         if follow_system {
-            let system = crate::theme::Appearance::from_window(cx.window_appearance());
-            let want = crate::settings::appearance(s.theme, system);
-            if crate::theme::Theme::get(cx).appearance != want {
-                crate::theme::install(want, cx);
+            let system = crate::shell::theme::Appearance::from_window(cx.window_appearance());
+            let want = crate::storage::settings::appearance(s.theme, system);
+            if crate::shell::theme::Theme::get(cx).appearance != want {
+                crate::shell::theme::install(want, cx);
             }
         }
         if let Some(b) = cx.try_global::<crate::backend::Backend>() {
@@ -201,7 +204,7 @@ pub fn install_settings(
         cx.refresh_windows();
     };
     apply(cx);
-    cx.observe_global::<crate::settings::Settings>(apply)
+    cx.observe_global::<crate::storage::settings::Settings>(apply)
         .detach();
 }
 
@@ -317,7 +320,7 @@ fn main_window(bounds: Option<Bounds<Pixels>>, cx: &mut App) -> Option<MainWindo
 /// Reopens the main window as it was left;
 /// `false` with nothing to reopen.
 fn restore_session(cx: &mut App) -> bool {
-    let Some(store) = cx.try_global::<crate::store::Store>().cloned() else {
+    let Some(store) = cx.try_global::<crate::storage::store::Store>().cloned() else {
         return false;
     };
     let Ok(state) = store.load_state() else {
@@ -349,8 +352,8 @@ fn restore_session(cx: &mut App) -> bool {
         .bounds
         .map(|[x, y, w, h]| Bounds::new(point(px(x), px(y)), size(px(w), px(h))))
         .filter(|b| {
-            b.size.width >= px(crate::theme::metrics::WINDOW_MIN.0)
-                && b.size.height >= px(crate::theme::metrics::WINDOW_MIN.1)
+            b.size.width >= px(crate::shell::theme::metrics::WINDOW_MIN.0)
+                && b.size.height >= px(crate::shell::theme::metrics::WINDOW_MIN.1)
                 && cx.displays().iter().any(|d| d.bounds().intersects(b))
         });
     let Some((handle, ws)) = main_window(bounds, cx) else {
@@ -375,13 +378,16 @@ fn restore_session(cx: &mut App) -> bool {
 /// are ignored.
 pub fn open_files(paths: &[std::path::PathBuf], cx: &mut App) {
     let saved = cx
-        .try_global::<crate::store::Store>()
+        .try_global::<crate::storage::store::Store>()
         .map(|s| s.peek_connections())
         .unwrap_or_default();
-    let safe = crate::settings::current(cx).safe_mode.local;
+    let safe = crate::storage::settings::current(cx).safe_mode.local;
     for path in paths {
-        if crate::connection_list::is_sqlite_file(path) {
-            connect(crate::connection_list::for_file(path, &saved, safe), cx);
+        if crate::model::connections::connection_list::is_sqlite_file(path) {
+            connect(
+                crate::model::connections::connection_list::for_file(path, &saved, safe),
+                cx,
+            );
         }
     }
 }

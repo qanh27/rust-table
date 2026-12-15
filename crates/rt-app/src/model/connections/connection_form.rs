@@ -35,7 +35,7 @@ pub struct ConnectionForm {
     /// environment's default.
     pub safe_mode_chosen: bool,
     /// The safe mode each environment starts in (Settings → Safe mode).
-    pub safe_defaults: crate::settings::SafeDefaults,
+    pub safe_defaults: crate::storage::settings::SafeDefaults,
     pub host: String,
     pub port: String,
     /// A Unix socket instead of host and port.
@@ -95,11 +95,11 @@ pub struct Saved {
 impl ConnectionForm {
     /// A new connection: PostgreSQL on localhost, local environment.
     pub fn new() -> Self {
-        Self::with_defaults(crate::settings::SafeDefaults::default())
+        Self::with_defaults(crate::storage::settings::SafeDefaults::default())
     }
 
     /// As `new`, its safe mode following `defaults` until one is picked.
-    pub fn with_defaults(defaults: crate::settings::SafeDefaults) -> Self {
+    pub fn with_defaults(defaults: crate::storage::settings::SafeDefaults) -> Self {
         let engine = Engine::Postgres;
         ConnectionForm {
             id: ConnectionId::new(),
@@ -559,7 +559,7 @@ mod tests {
         f.set_env(EnvTag::Production);
         assert_eq!(f.safe_mode, SafeMode::ReadOnly, "a chosen mode stays");
         // Settings → Safe mode: what each environment starts in.
-        let mut d = crate::settings::SafeDefaults::default();
+        let mut d = crate::storage::settings::SafeDefaults::default();
         d.set(EnvTag::Staging, SafeMode::ReadOnly);
         d.set(EnvTag::Local, SafeMode::ConfirmWrites);
         let mut f = ConnectionForm::with_defaults(d);

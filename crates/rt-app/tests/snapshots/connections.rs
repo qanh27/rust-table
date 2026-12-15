@@ -5,7 +5,7 @@ use super::*;
 /// The window's actions, dispatched as the keyboard and menus do, with a
 /// real store: duplicate, move, delete (cancelled, then confirmed), search.
 pub(super) fn connections_flow() -> Vec<PathBuf> {
-    use rt_app::actions::*;
+    use rt_app::shell::actions::*;
     let dir = std::env::temp_dir().join(format!("rt-flow-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let store = Store::new(&dir);
@@ -66,8 +66,8 @@ pub(super) fn connections_flow() -> Vec<PathBuf> {
     assert_eq!((c.connections.len(), deleting), (7, None));
 
     // A column layout of each connection: the deleted one's goes.
-    let mut state = rt_app::store::AppState::default();
-    let mut layout = rt_app::grid::Layout::default();
+    let mut state = rt_app::storage::store::AppState::default();
+    let mut layout = rt_app::model::grid::Layout::default();
     layout.hide("notes");
     let other = c
         .connections
@@ -75,9 +75,9 @@ pub(super) fn connections_flow() -> Vec<PathBuf> {
         .map(|x| x.id)
         .find(|&i| i != copy)
         .unwrap();
-    let keep = rt_app::store::AppState::table_key(other, None, None, "t");
+    let keep = rt_app::storage::store::AppState::table_key(other, None, None, "t");
     state.set_layout(
-        &rt_app::store::AppState::table_key(copy, None, None, "t"),
+        &rt_app::storage::store::AppState::table_key(copy, None, None, "t"),
         layout.clone(),
     );
     state.set_layout(&keep, layout);
@@ -116,7 +116,7 @@ pub(super) fn connections_flow() -> Vec<PathBuf> {
 /// (its permissions) is never saved over. The window opens empty, says so,
 /// and a change stays unsaved.
 pub(super) fn unreadable_flow() -> Vec<PathBuf> {
-    use rt_app::actions::*;
+    use rt_app::shell::actions::*;
     use std::os::unix::fs::PermissionsExt as _;
     let dir = std::env::temp_dir().join(format!("rt-unreadable-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -176,7 +176,7 @@ pub(super) fn unreadable_flow() -> Vec<PathBuf> {
 }
 
 pub(super) fn form_flow() -> Vec<PathBuf> {
-    use rt_app::actions::*;
+    use rt_app::shell::actions::*;
     let dir = std::env::temp_dir().join(format!("rt-form-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let store = Store::new(&dir);
@@ -315,7 +315,7 @@ pub(super) fn form_flow() -> Vec<PathBuf> {
 /// success through the tunnel, the key recorded).
 pub(super) fn test_flow() -> Vec<PathBuf> {
     use rt_app::backend::Backend;
-    use rt_app::connect_result::Note;
+    use rt_app::model::connections::connect_result::Note;
     use rt_service::{Drivers, SecretFor};
 
     let dir = std::env::temp_dir().join(format!("rt-test-{}", std::process::id()));
@@ -333,7 +333,7 @@ pub(super) fn test_flow() -> Vec<PathBuf> {
             },
         };
         Backend::install(cx, drivers, |prompt| {
-            Ok(rt_app::secrets::Secrets::with_store(
+            Ok(rt_app::storage::secrets::Secrets::with_store(
                 keyring_core::mock::Store::new().unwrap(),
                 "rt-test",
                 prompt,
@@ -458,7 +458,7 @@ pub(super) fn test_flow() -> Vec<PathBuf> {
         wait_for(&mut cx, "the password prompt", &|cx| asking(cx).is_some());
         assert_eq!(asking(&mut cx), Some((cfg.id, SecretFor::Database)));
         cx.update_window(handle.into(), |_, window, cx| {
-            window.dispatch_action(Box::new(rt_app::actions::Cancel), cx)
+            window.dispatch_action(Box::new(rt_app::shell::actions::Cancel), cx)
         })
         .unwrap();
         wait_for(&mut cx, "the cancelled test", &|cx| note(cx).is_some());
@@ -543,7 +543,7 @@ pub(super) fn test_flow() -> Vec<PathBuf> {
         assert!(fingerprint(&mut cx).unwrap().starts_with("SHA256:"));
         assert!(!known_hosts.exists(), "nothing recorded before trusting");
         cx.update_window(handle.into(), |_, window, cx| {
-            window.dispatch_action(Box::new(rt_app::actions::Confirm), cx)
+            window.dispatch_action(Box::new(rt_app::shell::actions::Confirm), cx)
         })
         .unwrap();
         wait_for(&mut cx, "the tunnelled test", &|cx| note(cx).is_some());
@@ -577,10 +577,10 @@ pub(super) fn session_flow() -> Vec<PathBuf> {
         Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, point,
     };
     use rt_app::backend::Backend;
-    use rt_app::panes::Panes;
-    use rt_app::settings::Settings;
-    use rt_app::store::{AppState, SavedConnection, SavedSql, SavedTab, Session};
-    use rt_app::workspace::{ObjectKind, State};
+    use rt_app::model::workspace::{ObjectKind, State};
+    use rt_app::shell::panes::Panes;
+    use rt_app::storage::settings::Settings;
+    use rt_app::storage::store::{AppState, SavedConnection, SavedSql, SavedTab, Session};
 
     let dir = std::env::temp_dir().join(format!("rt-session-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -679,7 +679,7 @@ pub(super) fn session_flow() -> Vec<PathBuf> {
     let start = |cx: &mut HeadlessAppContext| {
         cx.update(|cx| {
             Backend::install(cx, rt_service::Drivers::default(), |prompt| {
-                Ok(rt_app::secrets::Secrets::with_store(
+                Ok(rt_app::storage::secrets::Secrets::with_store(
                     keyring_core::mock::Store::new().unwrap(),
                     "rt-test",
                     prompt,
@@ -883,8 +883,8 @@ pub(super) fn session_flow() -> Vec<PathBuf> {
 pub(super) fn open_files_flow() -> Vec<PathBuf> {
     use gpui_kit::{ExternalPaths, FileDropEvent, PlatformInput, point};
     use rt_app::backend::Backend;
-    use rt_app::settings::Settings;
-    use rt_app::workspace::State;
+    use rt_app::model::workspace::State;
+    use rt_app::storage::settings::Settings;
 
     let dir = std::env::temp_dir().join(format!("rt-open-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -921,7 +921,7 @@ pub(super) fn open_files_flow() -> Vec<PathBuf> {
     let mut cx = headless(Appearance::Film);
     cx.update(|cx| {
         Backend::install(cx, rt_service::Drivers::default(), |prompt| {
-            Ok(rt_app::secrets::Secrets::with_store(
+            Ok(rt_app::storage::secrets::Secrets::with_store(
                 keyring_core::mock::Store::new().unwrap(),
                 "rt-test",
                 prompt,
@@ -997,12 +997,14 @@ pub(super) fn open_files_flow() -> Vec<PathBuf> {
 /// what it governs without a restart; a broken file is the defaults and
 /// the banner.
 pub(super) fn settings_flow() -> Vec<PathBuf> {
-    use rt_app::actions::{CloseSettings, NewSqlTab, Refresh, RestoreDefaults, SettingChoice};
     use rt_app::backend::Backend;
-    use rt_app::settings::{Choice, Field, Settings, ThemeChoice};
+    use rt_app::model::workspace::{Activity, Loaded, ObjectKind, State};
+    use rt_app::shell::actions::{
+        CloseSettings, NewSqlTab, Refresh, RestoreDefaults, SettingChoice,
+    };
+    use rt_app::storage::settings::{Choice, Field, Settings, ThemeChoice};
     use rt_app::views::settings::SettingsWindow;
     use rt_app::views::workspace::WorkspaceWindow;
-    use rt_app::workspace::{Activity, Loaded, ObjectKind, State};
 
     let dir = std::env::temp_dir().join(format!("rt-settings-{}", std::process::id()));
     let (mut cfg, _) = flow_configs(&dir, "settings-flow", SafeMode::Off)
@@ -1016,14 +1018,14 @@ pub(super) fn settings_flow() -> Vec<PathBuf> {
     let mut cx = headless(Appearance::Film);
     cx.update(|cx| {
         Backend::install(cx, rt_service::Drivers::default(), |prompt| {
-            Ok(rt_app::secrets::Secrets::with_store(
+            Ok(rt_app::storage::secrets::Secrets::with_store(
                 keyring_core::mock::Store::new().unwrap(),
                 "rt-test",
                 prompt,
             ))
         })
         .unwrap();
-        cx.set_global(rt_app::store::Store::new(&store_dir));
+        cx.set_global(rt_app::storage::store::Store::new(&store_dir));
         views::install_settings(Settings::default(), None, true, cx);
         views::connect(cfg.clone(), cx);
     });
@@ -1122,8 +1124,9 @@ pub(super) fn settings_flow() -> Vec<PathBuf> {
                 .unwrap()
         })
         .unwrap();
-    let settings =
-        |cx: &mut HeadlessAppContext| cx.update(|cx| rt_app::settings::current(cx).clone());
+    let settings = |cx: &mut HeadlessAppContext| {
+        cx.update(|cx| rt_app::storage::settings::current(cx).clone())
+    };
     let type_field = |cx: &mut HeadlessAppContext, f: Field, text: &str| {
         let text = text.to_string();
         cx.update_window(sh, |_, window, cx| {
@@ -1250,8 +1253,9 @@ pub(super) fn settings_flow() -> Vec<PathBuf> {
             SafeMode::ReadOnly,
         ))),
     );
-    let mut form =
-        rt_app::connection_form::ConnectionForm::with_defaults(settings(&mut cx).safe_mode);
+    let mut form = rt_app::model::connections::connection_form::ConnectionForm::with_defaults(
+        settings(&mut cx).safe_mode,
+    );
     form.set_env(EnvTag::Staging);
     assert_eq!(form.safe_mode, SafeMode::ReadOnly);
     assert!(saved().contains("staging = \"read_only\""), "{}", saved());
@@ -1275,7 +1279,7 @@ pub(super) fn settings_flow() -> Vec<PathBuf> {
 
     // An unreadable settings.toml: moved aside, the defaults, the banner.
     std::fs::write(store_dir.join("settings.toml"), "page_size = [\n").unwrap();
-    let loaded = rt_app::store::Store::new(&store_dir)
+    let loaded = rt_app::storage::store::Store::new(&store_dir)
         .load_settings()
         .unwrap();
     assert_eq!(loaded.value, Settings::default());

@@ -24,11 +24,9 @@ use rt_core::{
 };
 use rt_service::{Destroy, EventKind, Job};
 
-use crate::actions::*;
 use crate::backend::{
     Backend, Fetched, catalog, fetch, fetch_events, fetch_with, table_schema, until_done,
 };
-use crate::cell_view;
 use crate::components::confirm_dialog::{Choice, ConfirmDialog};
 use crate::components::data_grid::{self, DataGrid, GridData, OnLayout};
 use crate::components::filter_bar::{self, Applied, FilterBar};
@@ -38,19 +36,21 @@ use crate::components::{
 };
 use crate::components::{popup, sql_editor};
 use crate::components::{revision_table, row_detail};
-use crate::connect_result;
-use crate::connection_list::{env_label, safe_mode_label, where_line};
-use crate::fonts;
-use crate::grid::GridColumn;
-use crate::history::History;
-use crate::pager::{Count, Pager};
-use crate::picker::{self, Pick, Picker};
-use crate::sidebar::Row;
-use crate::text::rows_text;
-use crate::theme::{Palette, Theme, color, elevation, metrics, radius, shadow, type_scale};
-use crate::workspace::{
+use crate::model::connections::connect_result;
+use crate::model::connections::connection_list::{env_label, safe_mode_label, where_line};
+use crate::model::grid::GridColumn;
+use crate::model::grid::cell_view;
+use crate::model::grid::pager::{Count, Pager};
+use crate::model::text::rows_text;
+use crate::model::workspace::picker::{self, Pick, Picker};
+use crate::model::workspace::sidebar::Row;
+use crate::model::workspace::{
     self, Activity, Loaded, LogLine, ObjectKind, ObjectTab, Phase, State, Workspace,
 };
+use crate::shell::actions::*;
+use crate::shell::fonts;
+use crate::shell::theme::{Palette, Theme, color, elevation, metrics, radius, shadow, type_scale};
+use crate::storage::history::History;
 use rt_sql::browse::SortKey;
 
 mod body;
@@ -112,13 +112,13 @@ pub struct WorkspaceWindow {
     /// The row detail panel is open; it stays across tabs.
     detail: bool,
     /// The sheet's choices, kept until the app quits.
-    export_draft: crate::export::Draft,
+    export_draft: crate::model::transfer::export::Draft,
     /// Exports running or ended, for the title block's EXPORT cell.
-    exports: crate::export::Exports,
+    exports: crate::model::transfer::export::Exports,
     /// The folder the last export was saved in.
     export_dir: Option<PathBuf>,
     /// Its options, kept until the app quits.
-    import_draft: crate::import::Draft,
+    import_draft: crate::model::transfer::import::Draft,
     /// Tab sessions with a transaction open (`EventKind::TxState`).
     open_tx: HashSet<rt_service::SessionId>,
     /// The revision sent to the service and not yet ended.
@@ -140,14 +140,14 @@ pub struct WorkspaceWindow {
     _sql_save: Option<Task<()>>,
     /// Saved connection tabs reopened, waiting to connect before their
     /// tabs come back.
-    waiting: HashMap<ConnectionId, crate::store::SavedConnection>,
+    waiting: HashMap<ConnectionId, crate::storage::store::SavedConnection>,
     /// The session last written to `state.json`, and the write to come.
-    session: Option<crate::store::Session>,
+    session: Option<crate::storage::store::Session>,
     _session_save: Option<Task<()>>,
     /// The window's place and size, as the session keeps them.
     bounds: Option<[f32; 4]>,
     /// The pane sizes the user dragged.
-    panes: crate::panes::Panes,
+    panes: crate::shell::panes::Panes,
     _quit: Subscription,
     _bounds: Subscription,
     _changed: Subscription,
@@ -362,7 +362,7 @@ struct Issuing {
     grid: Entity<TableState<DataGrid>>,
     source: Source,
     table: String,
-    lines: Vec<crate::revision::Line>,
+    lines: Vec<crate::model::grid::revision::Line>,
     /// The change set sent: once committed, only it leaves the grid.
     changes: rt_core::ChangeSet,
     then: Option<Then>,
@@ -374,7 +374,7 @@ struct Issuing {
 /// What the revision panel's rows were measured for: another value means
 /// they are measured again.
 type RevisionShown = (
-    Rc<Vec<crate::revision::Line>>,
+    Rc<Vec<crate::model::grid::revision::Line>>,
     Option<usize>,
     Option<Vec<usize>>,
 );
@@ -750,10 +750,10 @@ impl WorkspaceWindow {
             history_jobs: HashMap::new(),
             history_seq: 0,
             detail: false,
-            export_draft: crate::export::Draft::default(),
-            exports: crate::export::Exports::default(),
+            export_draft: crate::model::transfer::export::Draft::default(),
+            exports: crate::model::transfer::export::Exports::default(),
             export_dir: None,
-            import_draft: crate::import::Draft::default(),
+            import_draft: crate::model::transfer::import::Draft::default(),
             open_tx: HashSet::new(),
             issuing: None,
             only_if_unchanged: true,
@@ -787,9 +787,10 @@ impl WorkspaceWindow {
             renaming: None,
             tables: HashMap::new(),
             structures: HashMap::new(),
-            _settings: cx.observe_global_in::<crate::settings::Settings>(window, |this, _, cx| {
-                this.settings_changed(cx)
-            }),
+            _settings: cx
+                .observe_global_in::<crate::storage::settings::Settings>(window, |this, _, cx| {
+                    this.settings_changed(cx)
+                }),
         }
     }
 
@@ -809,7 +810,7 @@ impl WorkspaceWindow {
     }
 
     /// The pane sizes as dragged.
-    pub fn panes(&self) -> crate::panes::Panes {
+    pub fn panes(&self) -> crate::shell::panes::Panes {
         self.panes
     }
 
@@ -901,8 +902,8 @@ impl WorkspaceWindow {
 
 /// The window's place and size: x, y, width, height.
 /// The pane sizes the last session left, within their limits.
-fn saved_panes(cx: &App) -> crate::panes::Panes {
-    cx.try_global::<crate::store::Store>()
+fn saved_panes(cx: &App) -> crate::shell::panes::Panes {
+    cx.try_global::<crate::storage::store::Store>()
         .and_then(|s| s.load_state().ok())
         .map(|s| s.value.session.panes.clamped())
         .unwrap_or_default()

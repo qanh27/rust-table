@@ -16,9 +16,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rt_core::EnvTag;
 
-use crate::connection_list::env_label;
-use crate::fonts;
-use crate::theme::{Palette, color, metrics, radius, type_scale};
+use crate::model::connections::connection_list::env_label;
+use crate::shell::fonts;
+use crate::shell::theme::{Palette, color, metrics, radius, type_scale};
 
 /// Environment plate: production filled, the others outlined.
 pub fn env_plate(env: EnvTag, p: &Palette) -> Div {
@@ -87,14 +87,16 @@ pub fn trap(el: Div, container: &FocusHandle) -> Div {
         }
     }
     let (a, b) = (container.clone(), container.clone());
-    el.on_action(move |_: &crate::actions::FocusNext, window, cx| {
+    el.on_action(move |_: &crate::shell::actions::FocusNext, window, cx| {
         advance(&a, Window::focus_next, window, cx);
         cx.stop_propagation();
     })
-    .on_action(move |_: &crate::actions::FocusPrevious, window, cx| {
-        advance(&b, Window::focus_prev, window, cx);
-        cx.stop_propagation();
-    })
+    .on_action(
+        move |_: &crate::shell::actions::FocusPrevious, window, cx| {
+            advance(&b, Window::focus_prev, window, cx);
+            cx.stop_propagation();
+        },
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -244,8 +246,8 @@ pub fn group_label(label: &str, count: Option<usize>, p: &Palette) -> Div {
 /// The outlined note under the form's actions (Test):
 /// `ok` with a check, or `err` with the class in 700, its
 /// hint, and the driver's message in `muted`.
-pub fn note(note: &crate::connect_result::Note, p: &Palette) -> Div {
-    use crate::connect_result::Note;
+pub fn note(note: &crate::model::connections::connect_result::Note, p: &Palette) -> Div {
+    use crate::model::connections::connect_result::Note;
     let base = div()
         .flex()
         .items_center()
@@ -415,7 +417,7 @@ pub fn code_box(size: f32, p: &Palette) -> Div {
         .border_1()
         .border_color(color(p.hair))
         .rounded(radius())
-        .font(crate::fonts::mono(FontWeight::NORMAL))
+        .font(crate::shell::fonts::mono(FontWeight::NORMAL))
         .text_size(px(size))
 }
 
@@ -431,7 +433,7 @@ pub fn window_title(title: &'static str, p: &Palette) -> Div {
         .bg(color(p.chrome))
         .border_b_1()
         .border_color(color(p.rule))
-        .font(crate::fonts::ui(FontWeight::BOLD))
+        .font(crate::shell::fonts::ui(FontWeight::BOLD))
         .child(title)
 }
 

@@ -31,7 +31,7 @@ impl WorkspaceWindow {
         &self,
         id: ConnectionId,
         cx: &App,
-    ) -> Vec<crate::history::SavedQuery> {
+    ) -> Vec<crate::storage::history::SavedQuery> {
         let Some(h) = cx.try_global::<History>() else {
             return Vec::new();
         };

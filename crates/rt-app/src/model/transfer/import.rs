@@ -10,9 +10,9 @@ use rt_service::import::{Plan, Preview};
 use serde::Deserialize;
 
 use crate::components::data_grid::GridData;
-use crate::export::CsvChoice;
-use crate::grid::GridColumn;
-use crate::text::thousands;
+use crate::model::grid::GridColumn;
+use crate::model::text::thousands;
+use crate::model::transfer::export::CsvChoice;
 
 /// Rows per batch, with Transaction "Batches".
 pub const BATCH: u64 = 1_000;
@@ -128,7 +128,7 @@ pub fn size_text(bytes: u64) -> String {
 
 /// The confirmation's `muted` line.
 pub fn confirm_note(rows: u64, table: &str, batches: bool) -> String {
-    let n = crate::text::rows_text(rows);
+    let n = crate::model::text::rows_text(rows);
     let how = if batches {
         format!("batches of {}", thousands(BATCH))
     } else {

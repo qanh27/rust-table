@@ -310,7 +310,7 @@ impl WorkspaceWindow {
                     Some(db) => db,
                     None => match catalog(&load(CatalogRequest::Databases, cx)).await? {
                         CatalogData::Databases(all) => {
-                            match crate::workspace::first_user_database(engine, all) {
+                            match crate::model::workspace::first_user_database(engine, all) {
                                 Some(db) => db,
                                 // Only system databases: nothing chosen; ⌘K picks one.
                                 None => return Ok((None, Vec::new())),
@@ -540,7 +540,8 @@ impl WorkspaceWindow {
         let Some(c) = self.ws.current_mut() else {
             return;
         };
-        c.catalog.selected = crate::sidebar::step(&c.catalog.rows, c.catalog.selected, by);
+        c.catalog.selected =
+            crate::model::workspace::sidebar::step(&c.catalog.rows, c.catalog.selected, by);
         if let Some(sel) = c.catalog.selected
             && let Some(row) = c.catalog.rows.iter().position(|r| *r == Row::Object(sel))
         {

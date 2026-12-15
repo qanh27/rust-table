@@ -3,18 +3,18 @@
 use super::*;
 
 pub(super) fn paging_flow() -> Vec<PathBuf> {
-    use rt_app::actions::{
+    use rt_app::backend::Backend;
+    use rt_app::model::grid::Move;
+    use rt_app::model::grid::cell_view::Body;
+    use rt_app::model::grid::pager::Count;
+    use rt_app::model::workspace::{Activity, Loaded, ObjectKind, State};
+    use rt_app::shell::actions::{
         AddFilter, ApplyFilters, Cancel, ClearFilters, CloseFilters, Confirm, CountRows,
         EditRowValue, FilterByCell, HideColumn, LoadFullValue, MoveSelection, NextPage,
         PreviousPage, Refresh, ShowAllColumns, ShowData, ShowFilters, ShowStructure, SortColumn,
         ToggleRawFilter, ViewCell, ViewRowValue,
     };
-    use rt_app::backend::Backend;
-    use rt_app::cell_view::Body;
-    use rt_app::grid::Move;
-    use rt_app::pager::Count;
     use rt_app::views::workspace::WorkspaceWindow;
-    use rt_app::workspace::{Activity, Loaded, ObjectKind, State};
     use rt_core::Value;
     use rt_sql::filter::Op;
 
@@ -25,7 +25,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
     let mut cx = headless(Appearance::Film);
     cx.update(|cx| {
         Backend::install(cx, rt_service::Drivers::default(), |prompt| {
-            Ok(rt_app::secrets::Secrets::with_store(
+            Ok(rt_app::storage::secrets::Secrets::with_store(
                 keyring_core::mock::Store::new().unwrap(),
                 "rt-test",
                 prompt,
@@ -341,7 +341,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
 
         // Pending lines are counted, listed and numbered; going to
         // another page, filtering or closing the tab asks first.
-        use rt_app::actions::{CloseTab, ShowRevisionLine};
+        use rt_app::shell::actions::{CloseTab, ShowRevisionLine};
         let pending = |cx: &mut HeadlessAppContext| cx.update(|cx| w.read(cx).pending_lines(cx));
         let focused = |cx: &mut HeadlessAppContext, at: &str| {
             let f = cx
@@ -582,7 +582,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
 
         // ⌘S sends the revision; the gate's review sheet shows the
         // statements, and what runs (the query log) is exactly them.
-        use rt_app::actions::{IssueRevision, ToggleOnlyIfUnchanged};
+        use rt_app::shell::actions::{IssueRevision, ToggleOnlyIfUnchanged};
         let asked = |cx: &mut HeadlessAppContext| cx.update(|cx| w.read(cx).confirming());
         let logged = |cx: &mut HeadlessAppContext| -> Vec<String> {
             cx.update(|cx| {
@@ -639,7 +639,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         if engine == Engine::Postgres {
             shots.extend(shot(&mut cx, handle, "review-sheet"));
         }
-        act(&mut cx, Box::new(rt_app::actions::CopyRevisionSql));
+        act(&mut cx, Box::new(rt_app::shell::actions::CopyRevisionSql));
         let copied = cx.update(|cx| cx.read_from_clipboard().and_then(|c| c.text()));
         assert_eq!(
             copied,
@@ -736,7 +736,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
 
         // A key violation at row 3 of 5 rolls the whole revision
         // back and marks row 3; Discard asks first, then drops the lines.
-        use rt_app::actions::DiscardRevision;
+        use rt_app::shell::actions::DiscardRevision;
         let grid = cx.update(|cx| w.read(cx).active_grid()).unwrap();
         let stage_at = |cx: &mut HeadlessAppContext, row: usize, column: usize, text: &str| {
             in_window(cx, &|w, _, cx| w.set_row_detail(true, Some((row, 0)), cx));
@@ -817,7 +817,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
 
         // A keyed SELECT's result edits and commits through the same
         // revision; a join's stays read-only with its reason.
-        use rt_app::actions::{NewSqlTab, RunStatement};
+        use rt_app::shell::actions::{NewSqlTab, RunStatement};
         act(&mut cx, Box::new(NewSqlTab));
         let sql_editor = cx.update(|cx| w.read(cx).editor()).unwrap();
         let run_sql = |cx: &mut HeadlessAppContext, sql: &str| {
@@ -838,7 +838,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
                 g.update(cx, |s, cx| {
                     s.delegate_mut()
                         .selection_mut()
-                        .click_cell(rt_app::grid::Pos { row, col }, false);
+                        .click_cell(rt_app::model::grid::Pos { row, col }, false);
                     gpui_kit::Focusable::focus_handle(s, cx).focus(window, cx);
                     cx.notify();
                 })
@@ -908,7 +908,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         assert_eq!(pending(&mut cx), 0, "{engine:?}");
         // A result paused at the row cap edits too: issuing drops the rest
         // of the run, and the result reads again up to the cap.
-        cx.update(|cx| rt_app::settings::update(cx, |s| s.row_cap = 2));
+        cx.update(|cx| rt_app::storage::settings::update(cx, |s| s.row_cap = 2));
         run_sql(&mut cx, sql);
         wait_for(&mut cx, "the paused result to be editable", &|cx| {
             result(cx).is_some_and(|g| cx.update(|cx| g.read(cx).delegate().is_editable()))
@@ -931,7 +931,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         wait_for(&mut cx, "put back", &|cx| {
             pending(cx) == 0 && first_label(cx) == (2, Some(Value::text("row 1")))
         });
-        cx.update(|cx| rt_app::settings::update(cx, |s| s.row_cap = 10_000));
+        cx.update(|cx| rt_app::storage::settings::update(cx, |s| s.row_cap = 10_000));
         // A join: read-only, and why.
         run_sql(
             &mut cx,
@@ -959,7 +959,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         let mode = current(&mut cx).cfg.safe_mode;
         let name = current(&mut cx).cfg.name.clone();
         in_window(&mut cx, &|w, _, cx| w.set_safe_mode(SafeMode::ReadOnly, cx));
-        act(&mut cx, Box::new(rt_app::actions::ReloadPage));
+        act(&mut cx, Box::new(rt_app::shell::actions::ReloadPage));
         let want = format!("{name} is in Read only safe mode, so nothing can be changed here.");
         wait_for(&mut cx, "the safe mode banner", &|cx| {
             banner(cx).as_ref() == Some(&want)
@@ -969,7 +969,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
             shots.extend(shot(&mut cx, handle, "read-only-banner"));
         }
         in_window(&mut cx, &|w, _, cx| w.set_safe_mode(mode, cx));
-        act(&mut cx, Box::new(rt_app::actions::ReloadPage));
+        act(&mut cx, Box::new(rt_app::shell::actions::ReloadPage));
         wait_for(&mut cx, "editable again", &|cx| {
             banner(cx).is_none() && cx.update(|cx| grid.read(cx).delegate().is_editable())
         });
@@ -1039,7 +1039,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         cx.update(|cx| {
             let g = w.read(cx).result_grid(0).unwrap();
             rt_app::components::data_grid::select(&g, cx, |s| {
-                s.click_cell(rt_app::grid::Pos { row: 0, col: 1 }, false)
+                s.click_cell(rt_app::model::grid::Pos { row: 0, col: 1 }, false)
             });
         });
         act(&mut cx, Box::new(ViewCell));
@@ -1543,8 +1543,10 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         let State::Failed(e) = state(&mut cx) else {
             unreachable!()
         };
-        match rt_app::connect_result::failed(&e) {
-            rt_app::connect_result::Note::Failed { title: t, .. } => assert_eq!(t, title, "{e:?}"),
+        match rt_app::model::connections::connect_result::failed(&e) {
+            rt_app::model::connections::connect_result::Note::Failed { title: t, .. } => {
+                assert_eq!(t, title, "{e:?}")
+            }
             other => panic!("{other:?}"),
         }
         cx.update_window(handle, |_, window, _| window.remove_window())
@@ -1563,8 +1565,8 @@ pub(super) fn grid_flow() -> Vec<PathBuf> {
         Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, point,
     };
     use rt_app::components::data_grid::DataGrid;
-    use rt_app::grid::Kind;
-    use rt_app::store::AppState;
+    use rt_app::model::grid::Kind;
+    use rt_app::storage::store::AppState;
 
     let dir = std::env::temp_dir().join(format!("rt-grid-flow-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -1779,7 +1781,10 @@ pub(super) fn grid_flow() -> Vec<PathBuf> {
     };
     let all = cx.update(|cx| table.read(cx).delegate().data().columns.len());
     for column in 2..all {
-        act(&mut cx, Box::new(rt_app::actions::HideColumn { column }));
+        act(
+            &mut cx,
+            Box::new(rt_app::shell::actions::HideColumn { column }),
+        );
     }
     assert_eq!(cx.update(|cx| table.read(cx).delegate().shown().len()), 2);
     let (left, w) = edge(&mut cx, 2);
@@ -1797,7 +1802,7 @@ pub(super) fn grid_flow() -> Vec<PathBuf> {
     // A cell's press stays the cell's.
     click(&mut cx, Some(1), Some(2), none);
     assert_eq!(span(&mut cx), (Kind::Cells, (2, 1), (2, 1)));
-    act(&mut cx, Box::new(rt_app::actions::ShowAllColumns));
+    act(&mut cx, Box::new(rt_app::shell::actions::ShowAllColumns));
     // ⌥-click a header selects the column; a plain one doesn't.
     click(&mut cx, Some(2), None, alt);
     assert_eq!(span(&mut cx).0, Kind::Columns);
@@ -1893,7 +1898,7 @@ pub(super) fn grid_flow() -> Vec<PathBuf> {
     let sorts = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     cx.update(|cx| {
         let sorts = sorts.clone();
-        cx.on_action(move |a: &rt_app::actions::SortColumn, _| {
+        cx.on_action(move |a: &rt_app::shell::actions::SortColumn, _| {
             sorts.borrow_mut().push((a.column, a.add))
         });
     });
@@ -1928,7 +1933,10 @@ pub(super) fn grid_flow() -> Vec<PathBuf> {
     );
     // Hide "status" (the header menu's action).
     cx.update_window(handle, |_, window, cx| {
-        window.dispatch_action(Box::new(rt_app::actions::HideColumn { column: 2 }), cx);
+        window.dispatch_action(
+            Box::new(rt_app::shell::actions::HideColumn { column: 2 }),
+            cx,
+        );
     })
     .unwrap();
     cx.run_until_parked();

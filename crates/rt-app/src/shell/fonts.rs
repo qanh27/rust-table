@@ -13,7 +13,7 @@ pub const MONO: &str = "Red Hat Mono";
 
 macro_rules! font_bytes {
     ($file:literal) => {
-        Cow::Borrowed(include_bytes!(concat!("../assets/fonts/", $file)).as_slice())
+        Cow::Borrowed(include_bytes!(concat!("../../assets/fonts/", $file)).as_slice())
     };
 }
 

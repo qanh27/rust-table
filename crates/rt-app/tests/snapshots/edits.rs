@@ -7,17 +7,17 @@ use super::*;
 /// it and the row is as before; Commit closes it and the change stays. On
 /// SQLite, Postgres 17 and MySQL 8.4.
 pub(super) fn transaction_flow() -> Vec<PathBuf> {
-    use rt_app::actions::{Cancel, CloseTab, Confirm, RollBack};
     use rt_app::backend::Backend;
+    use rt_app::model::workspace::{Activity, ObjectKind, State};
+    use rt_app::shell::actions::{Cancel, CloseTab, Confirm, RollBack};
     use rt_app::views::workspace::WorkspaceWindow;
-    use rt_app::workspace::{Activity, ObjectKind, State};
 
     let dir = std::env::temp_dir().join(format!("rt-tx-{}", std::process::id()));
     let configs = flow_configs(&dir, "transaction-flow", SafeMode::Off);
     let mut cx = headless(Appearance::Film);
     cx.update(|cx| {
         Backend::install(cx, rt_service::Drivers::default(), |prompt| {
-            Ok(rt_app::secrets::Secrets::with_store(
+            Ok(rt_app::storage::secrets::Secrets::with_store(
                 keyring_core::mock::Store::new().unwrap(),
                 "rt-test",
                 prompt,
@@ -185,17 +185,17 @@ pub(super) fn transaction_flow() -> Vec<PathBuf> {
 
 /// query log records it. On SQLite, Postgres 17 and MySQL 8.4.
 pub(super) fn confirm_flow() -> Vec<PathBuf> {
-    use rt_app::actions::{Cancel, CloseTab, Confirm, DropObject, Refresh, TruncateTable};
     use rt_app::backend::Backend;
+    use rt_app::model::workspace::{Activity, ObjectKind, State};
+    use rt_app::shell::actions::{Cancel, CloseTab, Confirm, DropObject, Refresh, TruncateTable};
     use rt_app::views::workspace::WorkspaceWindow;
-    use rt_app::workspace::{Activity, ObjectKind, State};
 
     let dir = std::env::temp_dir().join(format!("rt-confirm-{}", std::process::id()));
     let configs = flow_configs(&dir, "confirm-flow", SafeMode::ConfirmWrites);
     let mut cx = headless(Appearance::Film);
     cx.update(|cx| {
         Backend::install(cx, rt_service::Drivers::default(), |prompt| {
-            Ok(rt_app::secrets::Secrets::with_store(
+            Ok(rt_app::storage::secrets::Secrets::with_store(
                 keyring_core::mock::Store::new().unwrap(),
                 "rt-test",
                 prompt,
@@ -275,7 +275,7 @@ pub(super) fn confirm_flow() -> Vec<PathBuf> {
                 matches!(
                     current(cx).activity().clone(),
                     Activity::Running {
-                        phase: rt_app::workspace::Phase::Asking,
+                        phase: rt_app::model::workspace::Phase::Asking,
                         ..
                     }
                 ),
@@ -351,7 +351,7 @@ pub(super) fn confirm_flow() -> Vec<PathBuf> {
                 e.update(cx, |e, cx| e.set_value(text, window, cx))
             })
             .unwrap();
-            act(&mut cx, Box::new(rt_app::actions::RunStatement));
+            act(&mut cx, Box::new(rt_app::shell::actions::RunStatement));
             wait_for(&mut cx, "the editor's sheet", &|cx| asked(cx).is_some());
             act(&mut cx, Box::new(Cancel));
             wait_for(&mut cx, "the editor's cancel", &|cx| {
@@ -393,7 +393,7 @@ pub(super) fn confirm_flow() -> Vec<PathBuf> {
             matches!(
                 current(cx).activity().clone(),
                 Activity::Running {
-                    phase: rt_app::workspace::Phase::Asking,
+                    phase: rt_app::model::workspace::Phase::Asking,
                     ..
                 }
             )
@@ -652,19 +652,20 @@ pub(super) fn edit_flow() -> Vec<PathBuf> {
                     engine_name: "jsonb".into(),
                     category: rt_core::TypeCategory::Json,
                 };
-                page.columns.push(rt_app::grid::GridColumn::from_meta(
-                    &rt_core::ColumnMeta {
-                        name: "meta".into(),
-                        ty: json.clone(),
-                        origin: None,
-                        nullable: None,
-                    },
-                    false,
-                ));
+                page.columns
+                    .push(rt_app::model::grid::GridColumn::from_meta(
+                        &rt_core::ColumnMeta {
+                            name: "meta".into(),
+                            ty: json.clone(),
+                            origin: None,
+                            nullable: None,
+                        },
+                        false,
+                    ));
                 for row in &mut page.rows {
                     row.push(Value::text("{\"rush\": true}"));
                 }
-                let layout = rt_app::grid::Layout {
+                let layout = rt_app::model::grid::Layout {
                     widths: [("notes".to_string(), 240.)].into(),
                     ..Default::default()
                 };
@@ -945,7 +946,7 @@ pub(super) fn edit_flow() -> Vec<PathBuf> {
     let big = dir.join("big.bin");
     std::fs::File::create(&big)
         .unwrap()
-        .set_len(rt_app::cell_edit::MAX_FILE_BYTES + 1)
+        .set_len(rt_app::model::grid::cell_edit::MAX_FILE_BYTES + 1)
         .unwrap();
     // The rows change while the file is read: the
     // bytes go to the row it was chosen on, wherever that is now.
@@ -1018,8 +1019,8 @@ pub(super) fn edit_flow() -> Vec<PathBuf> {
     shots.extend(shot(&mut cx, handle, "edit-staged"));
 
     // Row actions, by key and by action, on the selection.
-    use rt_app::actions::{SetDefault, SetEmptyString};
-    use rt_app::grid::Pos;
+    use rt_app::model::grid::Pos;
+    use rt_app::shell::actions::{SetDefault, SetEmptyString};
     let act = |cx: &mut HeadlessAppContext, a: Box<dyn gpui_kit::Action>| {
         cx.update_window(handle, |_, window, cx| {
             window.refresh();

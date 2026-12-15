@@ -366,7 +366,11 @@ mod tests {
         )
         .unwrap();
         let out = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["secrets::tests::keychain_child", "--exact", "--nocapture"])
+            .args([
+                "storage::secrets::tests::keychain_child",
+                "--exact",
+                "--nocapture",
+            ])
             .env(CHILD, c.id.0.to_string())
             .output()
             .unwrap();

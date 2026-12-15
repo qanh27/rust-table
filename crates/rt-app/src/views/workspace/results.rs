@@ -199,8 +199,8 @@ impl WorkspaceWindow {
             return;
         };
         // Safe mode Read only: no result is editable.
-        let refused =
-            crate::read_only::refused(&c.cfg).then(|| crate::read_only::safe_mode(&c.cfg.name));
+        let refused = crate::model::grid::read_only::refused(&c.cfg)
+            .then(|| crate::model::grid::read_only::safe_mode(&c.cfg.name));
         let Some(meta) = self
             .output_of(editor, run)
             .and_then(|o| o.grids.get(index))
@@ -236,7 +236,10 @@ impl WorkspaceWindow {
             let verdict = match rt_sql::write::result_table(&d, &sql, &origins) {
                 Err(why) => {
                     let table = rt_core::result_table(&origins).map_or("", |t| t.name.as_str());
-                    Err((Some(why), crate::read_only::reason(why, table, &[])))
+                    Err((
+                        Some(why),
+                        crate::model::grid::read_only::reason(why, table, &[]),
+                    ))
                 }
                 Ok(table) => {
                     let request = CatalogRequest::Table(table.clone());
@@ -253,7 +256,11 @@ impl WorkspaceWindow {
                                     .columns()
                                     .map(<[String]>::to_vec)
                                     .unwrap_or_default();
-                                let text = crate::read_only::reason(why, &schema.table.name, &key);
+                                let text = crate::model::grid::read_only::reason(
+                                    why,
+                                    &schema.table.name,
+                                    &key,
+                                );
                                 (Some(why), text)
                             }),
                         _ => return,
@@ -314,8 +321,8 @@ impl WorkspaceWindow {
     pub(super) fn page_read_only(&self, tv: &TableView, cx: &App) -> Option<String> {
         let c = self.ws.current()?;
         let grid = tv.grid.as_ref()?;
-        if crate::read_only::refused(&c.cfg) {
-            return Some(crate::read_only::safe_mode(&c.cfg.name));
+        if crate::model::grid::read_only::refused(&c.cfg) {
+            return Some(crate::model::grid::read_only::safe_mode(&c.cfg.name));
         }
         let schema = tv.schema.as_ref()?;
         if grid.read(cx).delegate().is_editable() {
@@ -323,11 +330,13 @@ impl WorkspaceWindow {
         }
         let name = &schema.table.name;
         Some(match RowKey::for_table(schema) {
-            RowKey::None(why) => crate::read_only::reason(why, name, &[]),
+            RowKey::None(why) => crate::model::grid::read_only::reason(why, name, &[]),
             // Its key isn't all on the page.
-            RowKey::Columns(key) => {
-                crate::read_only::reason(rt_core::ReadOnlyReason::KeyNotSelected, name, &key)
-            }
+            RowKey::Columns(key) => crate::model::grid::read_only::reason(
+                rt_core::ReadOnlyReason::KeyNotSelected,
+                name,
+                &key,
+            ),
         })
     }
 
@@ -351,7 +360,7 @@ impl WorkspaceWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let cap = crate::settings::current(cx).row_cap;
+        let cap = crate::storage::settings::current(cx).row_cap;
         let Some(g) = self
             .output_of(&editor, run)
             .and_then(|o| o.grids.get(index))
@@ -562,10 +571,10 @@ impl WorkspaceWindow {
     pub(crate) fn completion_source(
         &mut self,
         id: ConnectionId,
-    ) -> Option<crate::completion::Source> {
+    ) -> Option<crate::model::completion::Source> {
         let i = self.ws.find(id)?;
         let c = &mut self.ws.connections[i];
-        Some(crate::completion::Source {
+        Some(crate::model::completion::Source {
             dialect: c.dialect()?,
             handle: c.handle()?,
             database: c.catalog.database.clone(),
@@ -597,7 +606,7 @@ fn outcome(kind: StatementKind, t: &Tally) -> String {
 pub(super) fn summary(out: &RunOutput) -> Option<String> {
     let n = out.messages.len();
     (n > 0).then(|| {
-        let statements = crate::text::plural(n as u64, "statement");
+        let statements = crate::model::text::plural(n as u64, "statement");
         if out.messages.iter().any(|m| m.took.is_some()) {
             format!("{statements} · {}", workspace::took(out.took))
         } else {

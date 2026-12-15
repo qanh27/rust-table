@@ -1,6 +1,10 @@
 //! The main window's model, without GPUI: open connections, their object tabs,
 //! tab navigation, and what the title block says.
 
+pub mod picker;
+pub mod sidebar;
+pub mod structure;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,8 +13,8 @@ use rt_core::{ConnectionConfig, ConnectionId, DbError, DbObject, ServerInfo, Tab
 use rt_service::{ConnectionHandle, JobId, SessionId};
 use rt_sql::complete::{IndexTable, SchemaIndex};
 
-use crate::store::{SavedConnection, SavedTab, Session};
-use crate::text::rows_text;
+use crate::model::text::rows_text;
+use crate::storage::store::{SavedConnection, SavedTab, Session};
 
 /// Where an open connection is.
 #[derive(Debug, Clone, PartialEq)]
@@ -140,7 +144,7 @@ pub struct Catalog {
     /// The selected object (an index into the objects).
     pub selected: Option<usize>,
     /// The list as shown, recomputed when objects, schema or filter change.
-    pub rows: Vec<crate::sidebar::Row>,
+    pub rows: Vec<crate::model::workspace::sidebar::Row>,
     /// The server's databases (system ones left out), read for ⌘K.
     pub databases: Vec<String>,
     /// Columns read for SQL completion, by schema and table.
@@ -160,7 +164,11 @@ impl Catalog {
 
     /// Recomputes the rows (after the objects, schema or filter changed).
     pub fn refilter(&mut self) {
-        self.rows = crate::sidebar::rows(self.objects(), self.schema.as_deref(), &self.filter);
+        self.rows = crate::model::workspace::sidebar::rows(
+            self.objects(),
+            self.schema.as_deref(),
+            &self.filter,
+        );
     }
 
     /// The loaded list: picks the schema (once) and keeps the selection by
@@ -172,7 +180,7 @@ impl Catalog {
             .and_then(|i| self.objects().get(i))
             .map(|o| (o.schema.clone(), o.name.clone(), o.kind));
         if self.schema.is_none() {
-            self.schema = crate::sidebar::default_schema(&objects, preferred);
+            self.schema = crate::model::workspace::sidebar::default_schema(&objects, preferred);
         }
         self.selected = selected.and_then(|(schema, name, kind)| {
             objects
@@ -408,7 +416,7 @@ impl OpenConnection {
 
     /// The key [`Self::table_key`] gives the tab of `schema`.`name`.
     pub fn object_key(&self, schema: Option<&str>, name: &str) -> String {
-        crate::store::AppState::table_key(
+        crate::storage::store::AppState::table_key(
             self.cfg.id,
             self.catalog.database.as_deref(),
             schema,
@@ -499,7 +507,7 @@ impl Workspace {
                 .collect(),
             current: self.active,
             bounds: None,
-            panes: crate::panes::Panes::default(),
+            panes: crate::shell::panes::Panes::default(),
         }
     }
 
@@ -747,7 +755,10 @@ pub fn log_line(
         .unwrap_or_default();
     let (what, failed) = match &e.error {
         Some(DbError::Cancelled) => ("Cancelled".to_string(), false),
-        Some(err) => (crate::connect_result::statement_failed(err).0, true),
+        Some(err) => (
+            crate::model::connections::connect_result::statement_failed(err).0,
+            true,
+        ),
         None => (outcome_text(kind, e.rows, e.affected, e.rows > 0), false),
     };
     LogLine {
@@ -943,7 +954,7 @@ mod tests {
             (10_000, "10,000"),
             (1_234_567, "1,234,567"),
         ] {
-            assert_eq!(crate::text::thousands(n), want);
+            assert_eq!(crate::model::text::thousands(n), want);
         }
     }
 
@@ -1359,7 +1370,7 @@ mod tests {
 
     #[test]
     fn a_session_is_saved_and_its_tabs_come_back_in_order() {
-        use crate::store::{SavedConnection, SavedTab};
+        use crate::storage::store::{SavedConnection, SavedTab};
         let mut w = Workspace::default();
         let mut pg = cfg("pg");
         pg.engine = Engine::Postgres;

@@ -8,7 +8,7 @@ impl WorkspaceWindow {
         let Some(key) = self.browsing_key() else {
             return;
         };
-        let size = crate::settings::current(cx).page_size;
+        let size = crate::storage::settings::current(cx).page_size;
         if let Some(tv) = self.tables.get_mut(&key) {
             // Rows per page changed (Settings): the first page again, once
             // nothing is loading and no line is pending.
@@ -200,7 +200,7 @@ impl WorkspaceWindow {
             &sort,
             &order,
             tv.pager.size,
-            crate::pager::offset(page, tv.pager.size),
+            crate::model::grid::pager::offset(page, tv.pager.size),
         );
         self.query(sql, window, cx, move |this, result, _, window, cx| {
             this.page_loaded(&key, page, sort, result, window, cx);
@@ -223,7 +223,7 @@ impl WorkspaceWindow {
             _ => None,
         };
         // Safe mode Read only: the page isn't editable.
-        let refused = owner.is_some_and(|c| crate::read_only::refused(&c.cfg));
+        let refused = owner.is_some_and(|c| crate::model::grid::read_only::refused(&c.cfg));
         let Some(tv) = self.tables.get_mut(key) else {
             return;
         };
@@ -275,7 +275,7 @@ impl WorkspaceWindow {
         match &tv.grid {
             Some(grid) => data_grid::set_data(grid, data, window, cx),
             None => {
-                let store = cx.try_global::<crate::store::Store>().cloned();
+                let store = cx.try_global::<crate::storage::store::Store>().cloned();
                 let layout = store
                     .as_ref()
                     .and_then(|s| s.load_state().ok())
@@ -504,7 +504,7 @@ fn no_rows_match(filters: &rt_sql::filter::Filters, p: &Palette) -> AnyElement {
             let v = match f.op.arity() {
                 rt_sql::filter::Arity::None => String::new(),
                 rt_sql::filter::Arity::Two => format!(" {}", f.values.join(" and ")),
-                _ => format!(" {}", crate::text::short(&f.values.join(", "))),
+                _ => format!(" {}", crate::model::text::short(&f.values.join(", "))),
             };
             format!("{} {}{v}", f.column, f.op.label())
         })
@@ -516,7 +516,10 @@ fn no_rows_match(filters: &rt_sql::filter::Filters, p: &Palette) -> AnyElement {
             format!("WHERE {}", filter_bar::short_raw(raw.text())),
         ),
         None => (
-            format!("No rows match {}", crate::text::plural(n as u64, "filter")),
+            format!(
+                "No rows match {}",
+                crate::model::text::plural(n as u64, "filter")
+            ),
             active.join(if filters.any { " or " } else { " and " }),
         ),
     };

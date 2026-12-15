@@ -151,12 +151,12 @@ impl Choice {
 /// The theme in use: `system` is macOS's appearance.
 pub fn appearance(
     choice: ThemeChoice,
-    system: crate::theme::Appearance,
-) -> crate::theme::Appearance {
+    system: crate::shell::theme::Appearance,
+) -> crate::shell::theme::Appearance {
     match choice {
         ThemeChoice::System => system,
-        ThemeChoice::Light => crate::theme::Appearance::Film,
-        ThemeChoice::Dark => crate::theme::Appearance::Print,
+        ThemeChoice::Light => crate::shell::theme::Appearance::Film,
+        ThemeChoice::Dark => crate::shell::theme::Appearance::Print,
     }
 }
 
@@ -173,12 +173,12 @@ impl Field {
     /// The field's text for the value in use.
     pub fn text(self, s: &Settings) -> String {
         match self {
-            Field::PageSize => crate::text::thousands(s.page_size),
-            Field::RowCap => crate::text::thousands(s.row_cap),
+            Field::PageSize => crate::model::text::thousands(s.page_size),
+            Field::RowCap => crate::model::text::thousands(s.row_cap),
             Field::NullText => s.null_text.clone(),
             Field::QueryTimeout => s
                 .query_timeout
-                .map(crate::text::thousands)
+                .map(crate::model::text::thousands)
                 .unwrap_or_default(),
         }
     }

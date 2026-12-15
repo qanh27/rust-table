@@ -234,14 +234,14 @@ fn main() {
         .unwrap();
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         cx.activate(true);
-        // RT_WARM=1: the app's launch warm-up (`rt_app::warm`), to compare
+        // RT_WARM=1: the app's launch warm-up (`rt_app::shell::warm`), to compare
         // the first keystroke's frame with and without it.
         if std::env::var_os("RT_WARM").is_some() {
             cx.spawn(async |cx| {
                 cx.background_executor()
                     .timer(Duration::from_millis(500))
                     .await;
-                cx.update(|_| rt_app::warm::first_key());
+                cx.update(|_| rt_app::shell::warm::first_key());
             })
             .detach();
         }

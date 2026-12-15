@@ -9,10 +9,12 @@ use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::actions::{CONFIRM, Cancel, Confirm, SHEET};
 use crate::components::{ButtonKind, button, button_off};
-use crate::fonts;
-use crate::theme::{Palette, color, elevation, metrics, radius, shadow, type_scale, with_alpha};
+use crate::shell::actions::{CONFIRM, Cancel, Confirm, SHEET};
+use crate::shell::fonts;
+use crate::shell::theme::{
+    Palette, color, elevation, metrics, radius, shadow, type_scale, with_alpha,
+};
 
 /// The confirm button's state.
 #[derive(Clone, Copy, PartialEq, Eq)]

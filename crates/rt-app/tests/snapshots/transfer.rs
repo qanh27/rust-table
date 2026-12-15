@@ -7,11 +7,11 @@ use super::*;
 /// stopping (nothing stays) then skipped, and a file that isn't text. On
 /// SQLite, Postgres 17 and MySQL 8.4, in Confirm writes.
 pub(super) fn import_flow() -> Vec<PathBuf> {
-    use rt_app::actions::{Cancel, CancelImport, Confirm, ImportChoice, Refresh};
     use rt_app::backend::Backend;
-    use rt_app::import::Choice;
+    use rt_app::model::transfer::import::Choice;
+    use rt_app::model::workspace::{Activity, ObjectKind, State};
+    use rt_app::shell::actions::{Cancel, CancelImport, Confirm, ImportChoice, Refresh};
     use rt_app::views::workspace::WorkspaceWindow;
-    use rt_app::workspace::{Activity, ObjectKind, State};
 
     let dir = std::env::temp_dir().join(format!("rt-import-flow-{}", std::process::id()));
     let configs = flow_configs(&dir, "import-flow", SafeMode::ConfirmWrites);
@@ -35,7 +35,7 @@ pub(super) fn import_flow() -> Vec<PathBuf> {
     let mut cx = headless(Appearance::Film);
     cx.update(|cx| {
         Backend::install(cx, rt_service::Drivers::default(), |prompt| {
-            Ok(rt_app::secrets::Secrets::with_store(
+            Ok(rt_app::storage::secrets::Secrets::with_store(
                 keyring_core::mock::Store::new().unwrap(),
                 "rt-test",
                 prompt,
@@ -388,7 +388,7 @@ pub(super) fn import_flow() -> Vec<PathBuf> {
         in_window(&mut cx, &|w, _, cx| {
             w.open_object(ObjectKind::Sql, None, "q", cx)
         });
-        act(&mut cx, Box::new(rt_app::actions::NewSqlTab));
+        act(&mut cx, Box::new(rt_app::shell::actions::NewSqlTab));
         let editor = cx.update(|cx| w.read(cx).editor()).unwrap();
         let count = format!("SELECT COUNT(*) FROM {}", q("rt_imp"));
         cx.update_window(handle, |_, window, cx| {
@@ -399,7 +399,7 @@ pub(super) fn import_flow() -> Vec<PathBuf> {
         })
         .unwrap();
         cx.run_until_parked();
-        act(&mut cx, Box::new(rt_app::actions::RunStatement));
+        act(&mut cx, Box::new(rt_app::shell::actions::RunStatement));
         wait_for(&mut cx, "the count", &|cx| {
             !cx.update(|cx| w.read(cx).result_rows(0, cx)).is_empty()
         });
@@ -464,11 +464,13 @@ pub(super) fn import_flow() -> Vec<PathBuf> {
 /// an export that fails shows the notice. The save panel is the
 /// platform's: the test calls what follows it (`export_to`).
 pub(super) fn export_flow() -> Vec<PathBuf> {
-    use rt_app::actions::{Cancel, CancelExport, Export, ExportChoice, ExportObject, Refresh};
     use rt_app::backend::Backend;
-    use rt_app::export::{Choice, Kind};
+    use rt_app::model::transfer::export::{Choice, Kind};
+    use rt_app::model::workspace::{Activity, ObjectKind, State};
+    use rt_app::shell::actions::{
+        Cancel, CancelExport, Export, ExportChoice, ExportObject, Refresh,
+    };
     use rt_app::views::workspace::WorkspaceWindow;
-    use rt_app::workspace::{Activity, ObjectKind, State};
     use rt_service::formats::{CsvOptions, Format};
 
     let dir = std::env::temp_dir().join(format!("rt-export-flow-{}", std::process::id()));
@@ -477,7 +479,7 @@ pub(super) fn export_flow() -> Vec<PathBuf> {
     let mut cx = headless(Appearance::Film);
     cx.update(|cx| {
         Backend::install(cx, rt_service::Drivers::default(), |prompt| {
-            Ok(rt_app::secrets::Secrets::with_store(
+            Ok(rt_app::storage::secrets::Secrets::with_store(
                 keyring_core::mock::Store::new().unwrap(),
                 "rt-test",
                 prompt,
@@ -657,7 +659,7 @@ pub(super) fn export_flow() -> Vec<PathBuf> {
 
         // Copy As: the selection as Export writes the same rows.
         {
-            use rt_app::export::CopyFormat as F;
+            use rt_app::model::transfer::export::CopyFormat as F;
             let grid = cx.update(|cx| w.read(cx).active_grid()).unwrap();
             wait_for(&mut cx, "the table's columns", &|cx| {
                 cx.update(|cx| grid.read(cx).delegate().can_insert())
@@ -692,7 +694,7 @@ pub(super) fn export_flow() -> Vec<PathBuf> {
             cx.update_window(handle, |_, window, cx| {
                 let focus = gpui_kit::Focusable::focus_handle(grid.read(cx), cx);
                 focus.focus(window, cx);
-                window.dispatch_action(Box::new(rt_app::actions::CopyAs(F::Json)), cx);
+                window.dispatch_action(Box::new(rt_app::shell::actions::CopyAs(F::Json)), cx);
             })
             .unwrap();
             cx.run_until_parked();
@@ -746,7 +748,7 @@ pub(super) fn export_flow() -> Vec<PathBuf> {
 
         // A result: its statement again. Editable (its key selected), so
         // SQL; one that isn't falls back to CSV.
-        use rt_app::actions::{NewSqlTab, RunStatement};
+        use rt_app::shell::actions::{NewSqlTab, RunStatement};
         act(&mut cx, Box::new(NewSqlTab));
         let sql_editor = cx.update(|cx| w.read(cx).editor()).unwrap();
         let run_sql = |cx: &mut HeadlessAppContext, sql: &str| {

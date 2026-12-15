@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::theme::metrics;
+use crate::shell::theme::metrics;
 
 /// A pane whose edge drags.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

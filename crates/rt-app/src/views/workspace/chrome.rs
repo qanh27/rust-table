@@ -145,7 +145,10 @@ impl WorkspaceWindow {
                 column: i,
             })
             .collect();
-        let null = crate::settings::current(cx).null_text.clone().into();
+        let null = crate::storage::settings::current(cx)
+            .null_text
+            .clone()
+            .into();
         row_detail::panel(title, fields, dg.is_editable(), editor, null, p).into_any_element()
     }
 
@@ -168,7 +171,7 @@ impl WorkspaceWindow {
             cell_view::Body::Null => div()
                 .font(fonts::ui_italic(FontWeight::NORMAL))
                 .text_color(color(p.null))
-                .child(crate::settings::current(cx).null_text.clone()),
+                .child(crate::storage::settings::current(cx).null_text.clone()),
             cell_view::Body::Text(t) => {
                 let (part, note) = cell_view::drawn(t);
                 div()
@@ -325,7 +328,7 @@ impl WorkspaceWindow {
                         .px(px(metrics::SPACE[2]))
                         .font(fonts::ui(FontWeight::BOLD))
                         .text_color(color(p.rev))
-                        .child(crate::text::plural(n as u64, "pending line")),
+                        .child(crate::model::text::plural(n as u64, "pending line")),
                 )
             })
             // A SQL tab's Run buttons, or Cancel while it runs.

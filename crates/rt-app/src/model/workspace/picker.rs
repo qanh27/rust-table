@@ -85,7 +85,9 @@ impl Picker {
             .items
             .iter()
             .enumerate()
-            .filter_map(|(i, item)| crate::sidebar::rank(&item.label, &filter).map(|r| (r, i)))
+            .filter_map(|(i, item)| {
+                crate::model::workspace::sidebar::rank(&item.label, &filter).map(|r| (r, i))
+            })
             .collect();
         ranked.sort_unstable();
         self.rows = ranked.into_iter().map(|(_, i)| i).collect();
@@ -154,26 +156,26 @@ pub fn switcher(
 
 /// ⌘Y: history rows as found, newest first. The statement on one line;
 /// "connection · when · took · rows" (or "failed", "cancelled").
-pub fn history(found: &[crate::history::Found]) -> Vec<Item> {
+pub fn history(found: &[crate::storage::history::Found]) -> Vec<Item> {
     found
         .iter()
         .map(|f| {
             let e = &f.entry;
             let outcome = match e.outcome {
-                crate::history::Outcome::Ran => e
+                crate::storage::history::Outcome::Ran => e
                     .rows
-                    .map_or_else(|| "Done".to_string(), crate::text::rows_text),
-                crate::history::Outcome::Failed => "failed".to_string(),
-                crate::history::Outcome::Cancelled => "cancelled".to_string(),
+                    .map_or_else(|| "Done".to_string(), crate::model::text::rows_text),
+                crate::storage::history::Outcome::Failed => "failed".to_string(),
+                crate::storage::history::Outcome::Cancelled => "cancelled".to_string(),
             };
             Item {
                 pick: Pick::Statement(e.sql.clone()),
-                label: crate::text::one_line(&e.sql),
+                label: crate::model::text::one_line(&e.sql),
                 detail: format!(
                     "{} · {} · {} · {outcome}",
                     e.connection_name,
                     f.when,
-                    crate::workspace::took(e.duration)
+                    crate::model::workspace::took(e.duration)
                 ),
                 current: false,
             }
@@ -182,7 +184,7 @@ pub fn history(found: &[crate::history::Found]) -> Vec<Item> {
 }
 
 /// ⌘P's saved queries: the name, "{folder} · saved query".
-pub fn saved(queries: &[crate::history::SavedQuery]) -> Vec<Item> {
+pub fn saved(queries: &[crate::storage::history::SavedQuery]) -> Vec<Item> {
     queries
         .iter()
         .map(|q| {
@@ -238,7 +240,7 @@ mod tests {
     /// (DDL), "failed", "cancelled".
     #[test]
     fn history_rows_read_as_messages_do() {
-        use crate::history::{Entry, Found, Outcome};
+        use crate::storage::history::{Entry, Found, Outcome};
         let found = |rows, outcome| Found {
             entry: Entry {
                 connection: rt_core::ConnectionId::new(),

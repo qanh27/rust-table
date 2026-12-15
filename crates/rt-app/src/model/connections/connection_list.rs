@@ -5,7 +5,7 @@ use std::path::Path;
 
 use rt_core::{ConnectionConfig, ConnectionId, Endpoint, Engine, EnvTag, SafeMode, SecretRef};
 
-use crate::store::Connections;
+use crate::storage::store::Connections;
 
 /// The section of connections with no group.
 pub const NO_GROUP: &str = "No group";
@@ -123,7 +123,7 @@ pub fn step(
         .iter()
         .flat_map(|s| s.ids.iter().copied())
         .collect();
-    crate::sidebar::step_in(&order, current, delta)
+    crate::model::workspace::sidebar::step_in(&order, current, delta)
 }
 
 /// The path of a `file://` URL's rest (`/Users/me/My%20db.sqlite`):

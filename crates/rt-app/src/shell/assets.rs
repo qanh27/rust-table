@@ -68,7 +68,7 @@ impl AssetSource for AppAssets {
     fn load(&self, path: &str) -> gpui_kit::Result<Option<Cow<'static, [u8]>>> {
         if path == APP_ICON {
             return Ok(Some(Cow::Borrowed(include_bytes!(
-                "../assets/icon/rust-table.png"
+                "../../assets/icon/rust-table.png"
             ))));
         }
         if let Some(bytes) = ExtraIcons.load(path)? {

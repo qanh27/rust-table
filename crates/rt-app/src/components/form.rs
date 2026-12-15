@@ -7,8 +7,8 @@ use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::fonts;
-use crate::theme::{Palette, color, metrics, radius, type_scale};
+use crate::shell::fonts;
+use crate::shell::theme::{Palette, color, metrics, radius, type_scale};
 
 pub const LABEL: f32 = 150.0;
 

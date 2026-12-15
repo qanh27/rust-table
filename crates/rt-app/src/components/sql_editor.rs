@@ -9,7 +9,7 @@ use std::rc::Rc;
 use gpui_kit::component::input::{CompletionProvider, Editor, EditorState, Enter, TabSize};
 use gpui_kit::*;
 
-use crate::actions::AcceptCompletion;
+use crate::shell::actions::AcceptCompletion;
 
 /// The completion list's widest.
 const COMPLETION_WIDTH: f32 = 290.0;
@@ -40,7 +40,7 @@ pub fn state(
 /// Settings → Tab size, in spaces.
 pub fn tab_size(cx: &App) -> TabSize {
     TabSize {
-        tab_size: crate::settings::current(cx).editor.tab_size.into(),
+        tab_size: crate::storage::settings::current(cx).editor.tab_size.into(),
         hard_tabs: false,
     }
 }
@@ -50,7 +50,7 @@ pub fn tab_size(cx: &App) -> TabSize {
 pub fn view(state: &Entity<EditorState>, size: u8) -> impl IntoElement {
     let editor = state.clone();
     div()
-        .key_context(crate::actions::SQL_EDITOR)
+        .key_context(crate::shell::actions::SQL_EDITOR)
         .on_action(move |_: &AcceptCompletion, window, cx| {
             // ⇥ or ↵: the highlighted completion; with the list closed,
             // the editor's own ⇥ or ↵ (the next binding) runs.

@@ -11,7 +11,7 @@ use gpui_kit::component::highlighter::HighlightTheme;
 use gpui_kit::component::{Theme as WidgetTheme, ThemeColor, ThemeMode};
 use gpui_kit::{App, BoxShadow, Global, Hsla, Pixels, Rgba, WindowAppearance, point, px, rgb};
 
-use crate::fonts;
+use crate::shell::fonts;
 
 /// Declares the palette once: the struct, its field list (for the swatch demo
 /// and the tests) and the token name of each field.

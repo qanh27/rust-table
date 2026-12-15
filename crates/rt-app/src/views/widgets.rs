@@ -7,8 +7,8 @@ use gpui_kit::component::table::{Column, DataTable, TableDelegate, TableState};
 use gpui_kit::component::{Sizable as _, Size};
 use gpui_kit::*;
 
-use crate::fonts;
-use crate::theme::{Theme, color, metrics, type_scale};
+use crate::shell::fonts;
+use crate::shell::theme::{Theme, color, metrics, type_scale};
 
 const ROWS: [[Option<&str>; 4]; 5] = [
     [

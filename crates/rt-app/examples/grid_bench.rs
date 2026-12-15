@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use gpui_kit::component::table::TableState;
 use gpui_kit::*;
 use rt_app::components::data_grid::{DataGrid, GridData, table};
-use rt_app::grid::GridColumn;
-use rt_app::theme::{self, Appearance};
+use rt_app::model::grid::GridColumn;
+use rt_app::shell::theme::{self, Appearance};
 use rt_core::{ColumnMeta, ColumnType, TypeCategory, Value};
 
 const ROWS: usize = 10_000;
@@ -182,11 +182,11 @@ impl Render for Root {
 
 fn main() {
     application()
-        .with_assets(rt_app::assets::AppAssets)
+        .with_assets(rt_app::shell::assets::AppAssets)
         .run(|cx| {
             gpui_kit::init(cx);
             theme::install(Appearance::Film, cx);
-            rt_app::fonts::load(cx).unwrap();
+            rt_app::shell::fonts::load(cx).unwrap();
             let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),

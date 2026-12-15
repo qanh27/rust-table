@@ -15,16 +15,18 @@ use std::time::Duration;
 use rt_core::{DbError, Engine, EnvTag, SafeMode, SecretRef, ServerInfo, SshError, TlsMode};
 use rt_service::SecretFor;
 
-use crate::actions::{Cancel, Confirm, Connect, FORM, SaveConnection, TestConnection};
 use crate::backend::Backend;
 use crate::components::confirm_dialog::ConfirmDialog;
 use crate::components::form::{Cell, checkbox, field, grid, section};
 use crate::components::{ButtonKind, button, env_plate, note, popup};
-use crate::connect_result::{self, Note};
-use crate::connection_form::{ConnectionForm, Field, FieldError, Saved, SshLogin};
-use crate::connection_list::safe_mode_label;
-use crate::fonts;
-use crate::theme::{Palette, Theme, color, metrics, radius, type_scale};
+use crate::model::connections::connect_result::{self, Note};
+use crate::model::connections::connection_form::{
+    ConnectionForm, Field, FieldError, Saved, SshLogin,
+};
+use crate::model::connections::connection_list::safe_mode_label;
+use crate::shell::actions::{Cancel, Confirm, Connect, FORM, SaveConnection, TestConnection};
+use crate::shell::fonts;
+use crate::shell::theme::{Palette, Theme, color, metrics, radius, type_scale};
 
 /// What the form tells the window.
 #[derive(Debug, Clone, PartialEq, Eq)]

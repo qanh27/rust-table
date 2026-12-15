@@ -4,11 +4,11 @@
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::actions::ShowRevisionLine;
 use crate::components::{frame, panel_header};
-use crate::fonts;
-use crate::revision::Line;
-use crate::theme::{Palette, color, metrics, type_scale};
+use crate::model::grid::revision::Line;
+use crate::shell::actions::ShowRevisionLine;
+use crate::shell::fonts;
+use crate::shell::theme::{Palette, color, metrics, type_scale};
 
 /// The pending revision as the panel shows it.
 pub struct Pending {

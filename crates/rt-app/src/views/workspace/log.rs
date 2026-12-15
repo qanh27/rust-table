@@ -134,7 +134,7 @@ impl WorkspaceWindow {
                 div()
                     .flex_1()
                     .text_color(color(p.faint))
-                    .child(crate::text::plural(n as u64, "statement")),
+                    .child(crate::model::text::plural(n as u64, "statement")),
             )
             .child(button(
                 "log-app",

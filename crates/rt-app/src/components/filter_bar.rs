@@ -14,18 +14,18 @@ use rt_core::{ColumnType, TableRef};
 use rt_sql::Dialect;
 use rt_sql::filter::{Arity, Filter, Filters, Op, RawRefused, RawWhere};
 
-use crate::actions::{
-    AddFilter, ApplyFilters, ClearFilters, FILTER_BAR, RemoveFilter, ShowFilters, ToggleRawFilter,
-};
 use crate::components::popup::{self, Choice};
 use crate::components::{ButtonKind, button};
-use crate::fonts;
-use crate::theme::{Palette, Theme, color, metrics, radius, type_scale};
+use crate::shell::actions::{
+    AddFilter, ApplyFilters, ClearFilters, FILTER_BAR, RemoveFilter, ShowFilters, ToggleRawFilter,
+};
+use crate::shell::fonts;
+use crate::shell::theme::{Palette, Theme, color, metrics, radius, type_scale};
 
 /// The filters to apply (Apply, ↵, Clear, a quick filter).
 pub struct Applied(pub Filters);
 
-use crate::text::short;
+use crate::model::text::short;
 /// The raw condition's chip is cut to this many.
 const SHOWN_RAW: usize = 60;
 
@@ -679,7 +679,7 @@ fn join_label(any: bool) -> &'static str {
 pub fn quick_label(name: &str, v: &rt_core::Value) -> String {
     match v {
         rt_core::Value::Text(_) => {
-            let start = v.grid_prefix(crate::text::SHOWN).unwrap_or_default();
+            let start = v.grid_prefix(crate::model::text::SHOWN).unwrap_or_default();
             format!(
                 "Filter Rows Where {name} = {}",
                 short(&start.replace('\n', "↵"))
@@ -716,7 +716,7 @@ pub fn refused_text(why: RawRefused) -> &'static str {
 
 /// A raw condition cut to 60 characters with an ellipsis.
 pub fn short_raw(text: &str) -> String {
-    crate::text::cut(text, SHOWN_RAW)
+    crate::model::text::cut(text, SHOWN_RAW)
 }
 
 /// The applied raw condition.

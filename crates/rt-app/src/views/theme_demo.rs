@@ -3,8 +3,8 @@
 
 use gpui_kit::*;
 
-use crate::fonts;
-use crate::theme::{FILM, PRINT, Palette, color, metrics, radius, type_scale};
+use crate::shell::fonts;
+use crate::shell::theme::{FILM, PRINT, Palette, color, metrics, radius, type_scale};
 
 pub struct ThemeDemo;
 

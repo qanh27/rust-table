@@ -5,7 +5,7 @@
 
 use rt_core::{ChangeSet, Value};
 
-use crate::text::short;
+use crate::model::text::short;
 
 /// What a line changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,7 +31,7 @@ pub struct Line {
 /// A value as a line shows it: NULL as the word, text cut to 30 characters.
 fn shown(v: &Value) -> String {
     // Only the start: lines are made every frame the revision shows.
-    match v.grid_prefix(crate::text::SHOWN) {
+    match v.grid_prefix(crate::model::text::SHOWN) {
         None => "NULL".into(),
         Some(t) => short(&t.replace('\n', "↵")),
     }

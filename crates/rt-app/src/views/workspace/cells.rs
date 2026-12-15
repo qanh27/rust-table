@@ -145,7 +145,7 @@ impl WorkspaceWindow {
         self.detail = on;
         if let (Some(g), Some((row, col))) = (self.active_grid(), cell) {
             data_grid::select(&g, cx, |s| {
-                s.click_cell(crate::grid::Pos { row, col }, false)
+                s.click_cell(crate::model::grid::Pos { row, col }, false)
             });
         }
         cx.notify();

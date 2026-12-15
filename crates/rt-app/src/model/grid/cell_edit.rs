@@ -215,7 +215,7 @@ pub fn size_text(len: Option<u64>) -> String {
         None => "NULL".into(),
         Some(0) => "empty".into(),
         Some(1) => "1 byte".into(),
-        Some(n) => format!("{} bytes", crate::text::thousands(n)),
+        Some(n) => format!("{} bytes", crate::model::text::thousands(n)),
     }
 }
 

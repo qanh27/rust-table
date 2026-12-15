@@ -1,11 +1,11 @@
 //! Each editor category stages a value its engine stores as meant.
-//! The edits go through the editor's rules (`rt_app::cell_edit`), the tab's
+//! The edits go through the editor's rules (`rt_app::model::grid::cell_edit`), the tab's
 //! `ChangeSet` and the one `change_set_sql`, guarded by the loaded values,
 //! on Postgres, MySQL, MariaDB and SQLite.
 
 #![allow(clippy::unwrap_used)]
 
-use rt_app::cell_edit::{Editor, Kind, editor, read_file, typed};
+use rt_app::model::grid::cell_edit::{Editor, Kind, editor, read_file, typed};
 use rt_core::{ChangeSet, TableRef, Value};
 use rt_driver::ExecOutcome;
 use rt_sql::Dialect;

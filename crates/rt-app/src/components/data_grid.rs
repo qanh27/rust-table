@@ -24,17 +24,17 @@ use rt_core::{ChangeSet, Value};
 use rt_sql::Dialect;
 use rt_sql::browse::SortKey;
 
-use crate::actions::{
+use crate::components::popup;
+use crate::model::grid::cell_edit::{self, Editor, Invalid, Kind};
+use crate::model::grid::{self, Align, GridColumn, Layout, Move, Pos, Selection, Shown};
+use crate::shell::actions::{
     CELL_EDITOR, CopyAs, CopyCells, DeleteRow, DuplicateRow, EditCell, FilterByCell, GRID,
     HideColumn, InsertRow, MoveSelection, OpenCalendar, ResetColumns, SelectAllCells,
     SelectGridColumn, SelectGridRow, SetDefault, SetEmptyString, SetNull, ShowAllColumns,
     SortColumn, label,
 };
-use crate::cell_edit::{self, Editor, Invalid, Kind};
-use crate::components::popup;
-use crate::fonts;
-use crate::grid::{self, Align, GridColumn, Layout, Move, Pos, Selection, Shown};
-use crate::theme::{Palette, Theme, color, elevation, metrics, radius, shadow, type_scale};
+use crate::shell::fonts;
+use crate::shell::theme::{Palette, Theme, color, elevation, metrics, radius, shadow, type_scale};
 
 mod calendar;
 mod delegate;
@@ -81,7 +81,7 @@ pub struct InsertInto {
 /// The statement a revision failed at: its lines, and why.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Failed {
-    pub lines: Vec<crate::revision::Target>,
+    pub lines: Vec<crate::model::grid::revision::Target>,
     pub note: String,
 }
 
@@ -221,7 +221,7 @@ pub struct DataGrid {
     marks: std::cell::RefCell<Option<Rc<Marks>>>,
     /// `lines`, by table name, until the changes change (with `marks`):
     /// the workspace asks every frame.
-    lines: std::cell::RefCell<Option<(String, Rc<Vec<crate::revision::Line>>)>>,
+    lines: std::cell::RefCell<Option<(String, Rc<Vec<crate::model::grid::revision::Line>>)>>,
     /// The grid's width at the last paint (`grid`).
     width: std::cell::Cell<f32>,
     /// A cell took the press the row sees next: the row leaves it alone.
@@ -369,8 +369,11 @@ impl DataGrid {
     /// with its column names, as Export writes the same rows. `None` when
     /// nothing is selected, or for SQL INSERT when the rows aren't one
     /// table's.
-    pub fn selection_as(&self, format: crate::export::CopyFormat) -> Option<String> {
-        use crate::export::CopyFormat as F;
+    pub fn selection_as(
+        &self,
+        format: crate::model::transfer::export::CopyFormat,
+    ) -> Option<String> {
+        use crate::model::transfer::export::CopyFormat as F;
         use rt_service::formats::{CsvOptions, Format, InsertOptions};
         let (at, rows) = self.selected()?;
         let columns: Vec<rt_core::ColumnMeta> = at
@@ -398,7 +401,7 @@ impl DataGrid {
                 let into = self.insert_into.clone()?;
                 let format = Format::Insert(InsertOptions {
                     table: into.table,
-                    batch: crate::export::INSERT_BATCH,
+                    batch: crate::model::transfer::export::INSERT_BATCH,
                     create_table: false,
                 });
                 (format, Some((into.dialect, into.columns)))
@@ -463,7 +466,7 @@ impl DataGrid {
     /// The tab's pending edits, when the grid is editable.
     /// The pending revision's lines, numbered from 1 in this order,
     /// for `table`.
-    pub fn lines(&self, table: &str) -> Rc<Vec<crate::revision::Line>> {
+    pub fn lines(&self, table: &str) -> Rc<Vec<crate::model::grid::revision::Line>> {
         if let Some((t, lines)) = self.lines.borrow().as_ref()
             && t == table
         {
@@ -472,7 +475,7 @@ impl DataGrid {
         let lines = Rc::new(match &self.editable {
             Some(e) => {
                 let names: Vec<String> = self.data.columns.iter().map(|c| c.name.clone()).collect();
-                crate::revision::lines(&e.changes, &names, table)
+                crate::model::grid::revision::lines(&e.changes, &names, table)
             }
             None => Vec::new(),
         });
@@ -511,8 +514,11 @@ impl DataGrid {
 
     /// Where a line is on this page: (row, Some(column)) for a cell,
     /// (row, None) for a whole row; `None` when it isn't on the page.
-    pub fn line_at(&self, target: &crate::revision::Target) -> Option<(usize, Option<usize>)> {
-        use crate::revision::Target;
+    pub fn line_at(
+        &self,
+        target: &crate::model::grid::revision::Target,
+    ) -> Option<(usize, Option<usize>)> {
+        use crate::model::grid::revision::Target;
         let e = self.editable.as_ref()?;
         let key = e.changes.key();
         let find = |loaded: &[Value]| {
@@ -533,8 +539,12 @@ impl DataGrid {
 
     /// Cell (row, column) as a line would name it: found again by its
     /// key after the rows change (`line_at`).
-    pub(crate) fn cell_target(&self, row: usize, column: usize) -> Option<crate::revision::Target> {
-        use crate::revision::Target;
+    pub(crate) fn cell_target(
+        &self,
+        row: usize,
+        column: usize,
+    ) -> Option<crate::model::grid::revision::Target> {
+        use crate::model::grid::revision::Target;
         Some(match self.row(row)? {
             GridRow::Loaded(r) => Target::Cell {
                 row: r.to_vec(),
@@ -1145,7 +1155,7 @@ pub fn discard(state: &Entity<TableState<DataGrid>>, cx: &mut App) {
 /// Selects revision line `target`'s cell (or row) when it is on the page.
 pub fn select_line(
     state: &Entity<TableState<DataGrid>>,
-    target: &crate::revision::Target,
+    target: &crate::model::grid::revision::Target,
     cx: &mut App,
 ) {
     state.update(cx, |s, cx| {
@@ -1500,7 +1510,10 @@ fn relayout(
 /// How wide each column starts, measured with the grid's own fonts.
 /// The word a NULL value shows as (Settings → NULL shown as).
 fn null_text(cx: &App) -> SharedString {
-    crate::settings::current(cx).null_text.clone().into()
+    crate::storage::settings::current(cx)
+        .null_text
+        .clone()
+        .into()
 }
 
 fn measure(data: &GridData, null: &str, window: &Window) -> Vec<f32> {

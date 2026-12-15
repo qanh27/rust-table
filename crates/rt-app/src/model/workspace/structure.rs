@@ -4,7 +4,7 @@
 use rt_core::{Identity, TableSchema, Value};
 
 use crate::components::data_grid::GridData;
-use crate::grid::GridColumn;
+use crate::model::grid::GridColumn;
 
 /// One section: its group label and its rows.
 #[derive(Debug, Clone, PartialEq)]

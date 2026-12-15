@@ -14,7 +14,7 @@ use rt_core::{ConnectionConfig, ConnectionId};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::grid::Layout;
+use crate::model::grid::Layout;
 
 const CONNECTIONS: &str = "connections.json";
 const STATE: &str = "state.json";
@@ -49,7 +49,7 @@ pub struct Session {
     pub bounds: Option<[f32; 4]>,
     /// The pane sizes the user dragged.
     #[serde(default)]
-    pub panes: crate::panes::Panes,
+    pub panes: crate::shell::panes::Panes,
 }
 
 /// A connection tab: which connection, the database it showed, its tabs.
@@ -68,7 +68,7 @@ pub struct SavedConnection {
 /// An object tab (a SQL tab's text is kept in [`AppState::sql`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedTab {
-    pub kind: crate::workspace::ObjectKind,
+    pub kind: crate::model::workspace::ObjectKind,
     #[serde(default)]
     pub schema: Option<String>,
     pub name: String,
@@ -295,10 +295,10 @@ impl Store {
     }
 
     /// Out-of-range values already replaced by their defaults.
-    pub fn load_settings(&self) -> anyhow::Result<Loaded<crate::settings::Settings>> {
+    pub fn load_settings(&self) -> anyhow::Result<Loaded<crate::storage::settings::Settings>> {
         let loaded = read_with(&self.dir.join(SETTINGS), |b| {
             let text = std::str::from_utf8(b).map_err(|e| e.to_string())?;
-            toml::from_str::<crate::settings::Settings>(text).map_err(|e| e.to_string())
+            toml::from_str::<crate::storage::settings::Settings>(text).map_err(|e| e.to_string())
         })?;
         Ok(Loaded {
             value: loaded.value.checked(),
@@ -306,7 +306,7 @@ impl Store {
         })
     }
 
-    pub fn save_settings(&self, s: &crate::settings::Settings) -> anyhow::Result<()> {
+    pub fn save_settings(&self, s: &crate::storage::settings::Settings) -> anyhow::Result<()> {
         let path = self.dir.join(SETTINGS);
         let text = toml::to_string_pretty(s)?;
         write_atomic(&path, text.as_bytes()).with_context(|| format!("writing {}", path.display()))
@@ -565,7 +565,7 @@ mod tests {
         let d = dir("settings");
         let store = Store::new(&d);
         let fresh = store.load_settings().unwrap();
-        assert_eq!(fresh.value, crate::settings::Settings::default());
+        assert_eq!(fresh.value, crate::storage::settings::Settings::default());
         assert!(fresh.broken.is_none());
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join(SETTINGS), "page_size = 1\nrow_cap = 500\n").unwrap();
@@ -579,7 +579,7 @@ mod tests {
         assert_eq!(store.load_settings().unwrap().value, s);
         fs::write(d.join(SETTINGS), "row_cap = \"many\"\n").unwrap();
         let broken = store.load_settings().unwrap();
-        assert_eq!(broken.value, crate::settings::Settings::default());
+        assert_eq!(broken.value, crate::storage::settings::Settings::default());
         assert_eq!(broken.broken, Some(d.join("settings.toml.broken")));
         fs::remove_dir_all(&d).unwrap();
     }

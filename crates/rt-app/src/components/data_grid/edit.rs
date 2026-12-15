@@ -428,7 +428,7 @@ pub fn load_file(
 /// the bytes are read; nowhere if it has gone.
 fn load_file_into(
     state: &Entity<TableState<DataGrid>>,
-    target: crate::revision::Target,
+    target: crate::model::grid::revision::Target,
     col: usize,
     path: std::path::PathBuf,
     cx: &mut App,

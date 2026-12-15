@@ -6,8 +6,8 @@
 use gpui_kit::component::input;
 use gpui_kit::*;
 
-use crate::actions::*;
-use crate::export::CopyFormat;
+use crate::model::transfer::export::CopyFormat;
+use crate::shell::actions::*;
 
 fn item(name: &'static str, action: impl Action) -> MenuItem {
     MenuItem::action(name, action)

@@ -1,5 +1,11 @@
-//! The data grid's reading of a result, without
-//! GPUI: column headers, alignment, default widths, and what a cell shows.
+//! The data grid's reading of a result, without GPUI: column headers,
+//! alignment, default widths, and what a cell shows.
+
+pub mod cell_edit;
+pub mod cell_view;
+pub mod pager;
+pub mod read_only;
+pub mod revision;
 
 use std::collections::BTreeMap;
 

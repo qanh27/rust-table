@@ -3,7 +3,7 @@
 use gpui_kit::component::resizable::HandleEdge;
 
 use super::*;
-use crate::panes::{self, Pane, PaneDrag};
+use crate::shell::panes::{self, Pane, PaneDrag};
 
 impl WorkspaceWindow {
     pub(super) fn body(
@@ -120,7 +120,7 @@ impl WorkspaceWindow {
                         .flex_col()
                         .bg(color(p.panel))
                         .children(self.editors.get(&sql_key(c.cfg.id, &t.name)).map(|e| {
-                            let size = crate::settings::current(cx).editor.text_size;
+                            let size = crate::storage::settings::current(cx).editor.text_size;
                             // Its height is dragged at its bottom edge, which
                             // draws the rule above the results; a short window
                             // shrinks it before the results' least height.
@@ -295,7 +295,9 @@ impl WorkspaceWindow {
                 d.text_color(color(p.env_prod))
                     .font(fonts::ui(FontWeight::BOLD))
             })
-            .child(crate::connection_list::env_label(c.cfg.env));
+            .child(crate::model::connections::connection_list::env_label(
+                c.cfg.env,
+            ));
         let schema = c
             .current_tab()
             .and_then(|t| t.schema.clone())
@@ -344,7 +346,7 @@ impl WorkspaceWindow {
                     .child(mono(sql.clone(), p.muted))
                     .child(div().flex_none().text_color(color(p.ink)).child(format!(
                         "Showing first {} rows",
-                        crate::text::thousands(*rows)
+                        crate::model::text::thousands(*rows)
                     )))
                     .child(quiet("load-more-rows", "Load more", Box::new(LoadMoreRows)))
                     .child(quiet("load-all-rows", "Load all", Box::new(LoadAllRows)))
@@ -446,7 +448,7 @@ impl WorkspaceWindow {
                             div()
                                 .font(fonts::ui(FontWeight::BOLD))
                                 .text_color(color(p.rev))
-                                .child(crate::text::plural(n as u64, "pending line")),
+                                .child(crate::model::text::plural(n as u64, "pending line")),
                         ),
                     }
                     .into_any_element(),
@@ -467,11 +469,13 @@ impl WorkspaceWindow {
                     ))
                 })
                 .when_some(
-                    self.exports.shown(crate::export::Way::Export, c.cfg.id),
+                    self.exports
+                        .shown(crate::model::transfer::export::Way::Export, c.cfg.id),
                     |d, (e, more)| d.child(cell("EXPORT", export_cell(e, more, p))),
                 )
                 .when_some(
-                    self.exports.shown(crate::export::Way::Import, c.cfg.id),
+                    self.exports
+                        .shown(crate::model::transfer::export::Way::Import, c.cfg.id),
                     |d, (e, more)| d.child(cell("IMPORT", export_cell(e, more, p))),
                 )
                 .child(

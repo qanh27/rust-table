@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::*;
 
-use crate::actions::{ABOUT, CloseAbout, OpenLicences, RevealLog};
 use crate::components::{ButtonKind, button, button_off, form, window_title};
-use crate::fonts;
-use crate::theme::{Theme, color, metrics, type_scale};
+use crate::shell::actions::{ABOUT, CloseAbout, OpenLicences, RevealLog};
+use crate::shell::fonts;
+use crate::shell::theme::{Theme, color, metrics, type_scale};
 
 const LABEL: f32 = 90.;
 
@@ -29,8 +29,10 @@ impl AboutWindow {
         let exe = std::env::current_exe().ok();
         AboutWindow {
             focus,
-            log: crate::store::log_file(),
-            licences: exe.as_deref().and_then(crate::store::licences_file),
+            log: crate::storage::store::log_file(),
+            licences: exe
+                .as_deref()
+                .and_then(crate::storage::store::licences_file),
         }
     }
 
@@ -145,7 +147,7 @@ impl Render for AboutWindow {
                     .items_center()
                     .gap(px(metrics::SPACE[1]))
                     .p(px(metrics::SPACE[6]))
-                    .child(img(crate::assets::APP_ICON).size(px(metrics::ABOUT_ICON)))
+                    .child(img(crate::shell::assets::APP_ICON).size(px(metrics::ABOUT_ICON)))
                     .child(
                         div()
                             .mt(px(metrics::SPACE[2]))

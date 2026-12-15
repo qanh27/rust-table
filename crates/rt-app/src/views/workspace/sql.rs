@@ -233,7 +233,7 @@ impl WorkspaceWindow {
         });
         self.query_with(
             rt_sql::Sql::new(sql.clone(), Vec::new()),
-            Some((crate::settings::current(cx).row_cap, stream)),
+            Some((crate::storage::settings::current(cx).row_cap, stream)),
             window,
             cx,
             move |this, result, took, window, cx| {
@@ -303,7 +303,7 @@ impl WorkspaceWindow {
                 continue;
             };
             let Some(h) = history else { continue };
-            let entry = crate::history::Entry {
+            let entry = crate::storage::history::Entry {
                 connection,
                 connection_name,
                 sql: e.sql.clone(),
@@ -311,9 +311,9 @@ impl WorkspaceWindow {
                 duration: e.duration,
                 rows: history_rows(kind, e.rows, e.affected),
                 outcome: match &e.error {
-                    None => crate::history::Outcome::Ran,
-                    Some(DbError::Cancelled) => crate::history::Outcome::Cancelled,
-                    Some(_) => crate::history::Outcome::Failed,
+                    None => crate::storage::history::Outcome::Ran,
+                    Some(DbError::Cancelled) => crate::storage::history::Outcome::Cancelled,
+                    Some(_) => crate::storage::history::Outcome::Failed,
                 },
             };
             if let Err(err) = h.add(&entry) {
@@ -409,7 +409,7 @@ impl WorkspaceWindow {
             return;
         }
         let text = self.sql_text.remove(&key).unwrap_or_default();
-        let provider = Rc::new(crate::completion::SqlCompletions {
+        let provider = Rc::new(crate::model::completion::SqlCompletions {
             view: cx.weak_entity(),
             connection: c.cfg.id,
         });

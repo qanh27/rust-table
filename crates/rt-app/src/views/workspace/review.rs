@@ -244,7 +244,7 @@ impl WorkspaceWindow {
         let title = format!(
             "Revision {} · {}",
             self.revision_number(),
-            crate::text::plural(n as u64, "line")
+            crate::model::text::plural(n as u64, "line")
         );
         let job = Job::Commit {
             table: table.clone(),
@@ -297,7 +297,7 @@ impl WorkspaceWindow {
         if let Some(e) = failed {
             // Rolled back at a statement: its lines are marked.
             let lines = i.stopped.and_then(|k| {
-                crate::revision::statements(&i.lines)
+                crate::model::grid::revision::statements(&i.lines)
                     .get(k)
                     .map(|g| g.iter().map(|&n| i.lines[n].target.clone()).collect())
             });
@@ -307,7 +307,7 @@ impl WorkspaceWindow {
                     DbError::NotOneRow { affected } => {
                         format!(
                             "{} affected, expected 1",
-                            crate::text::plural(affected, "row")
+                            crate::model::text::plural(affected, "row")
                         )
                     }
                     e => e.to_string(),
@@ -406,7 +406,7 @@ impl WorkspaceWindow {
         let production = conn.cfg.env == rt_core::EnvTag::Production;
         let revision = self.revision_number_of(i.connection);
         let n = i.lines.len();
-        let mut groups = crate::revision::statements(&i.lines);
+        let mut groups = crate::model::grid::revision::statements(&i.lines);
         // Lines that don't match the statements one to one aren't shown.
         if groups.len() != c.statements.len() {
             groups = vec![Vec::new(); c.statements.len()];
@@ -468,7 +468,7 @@ impl WorkspaceWindow {
                 format!(
                     "{} · {} · {} · all or nothing: one failing line rolls the whole revision back",
                     env_label(conn.cfg.env),
-                    crate::text::plural(n as u64, "line"),
+                    crate::model::text::plural(n as u64, "line"),
                     i.table
                 )
                 .into(),
@@ -543,7 +543,7 @@ impl WorkspaceWindow {
                             "{} · {} · {}",
                             env_label(conn.cfg.env),
                             safe_mode_label(conn.cfg.safe_mode),
-                            crate::text::plural(n as u64, "statement")
+                            crate::model::text::plural(n as u64, "statement")
                         )
                     })
                     .into(),

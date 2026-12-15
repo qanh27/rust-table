@@ -311,7 +311,7 @@ impl WorkspaceWindow {
                 bottom_bar(p)
                     .child(view_toggle(true, p))
                     .when(!sv.loading && sv.failed.is_none(), |d| {
-                        d.child(crate::text::plural(sv.columns as u64, "column"))
+                        d.child(crate::model::text::plural(sv.columns as u64, "column"))
                     }),
             )
             .into_any_element()
@@ -326,12 +326,19 @@ fn set_sections(
     cx: &mut App,
 ) {
     sv.columns = schema.columns.len();
-    sv.sections = crate::structure::sections(schema)
+    sv.sections = crate::model::workspace::structure::sections(schema)
         .into_iter()
         .map(|s| {
             let n = s.data.rows.len();
-            let grid = (n > 0)
-                .then(|| DataGrid::state(s.data, crate::grid::Layout::default(), None, window, cx));
+            let grid = (n > 0).then(|| {
+                DataGrid::state(
+                    s.data,
+                    crate::model::grid::Layout::default(),
+                    None,
+                    window,
+                    cx,
+                )
+            });
             (s.title, n, grid)
         })
         .collect();

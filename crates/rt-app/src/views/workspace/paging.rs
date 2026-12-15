@@ -35,7 +35,7 @@ impl WorkspaceWindow {
         };
         let mut tv = self.table_view(
             &key,
-            Pager::new(None, crate::settings::current(cx).page_size),
+            Pager::new(None, crate::storage::settings::current(cx).page_size),
             window,
             cx,
         );
@@ -52,7 +52,7 @@ impl WorkspaceWindow {
         };
         let mut tv = self.table_view(
             &key,
-            Pager::new(None, crate::settings::current(cx).page_size),
+            Pager::new(None, crate::storage::settings::current(cx).page_size),
             window,
             cx,
         );
@@ -232,7 +232,7 @@ impl WorkspaceWindow {
             .children(
                 pager
                     .pages()
-                    .map(|n| format!("of {}", crate::text::thousands(n))),
+                    .map(|n| format!("of {}", crate::model::text::thousands(n))),
             )
             .child(nav(
                 "next-page",

@@ -2,7 +2,7 @@
 
 pub use rt_sql::browse::PAGE_SIZE;
 
-use crate::text::thousands;
+use crate::model::text::thousands;
 
 /// The table's row count: the exact one, once asked for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -138,7 +138,7 @@ mod tests {
         assert_eq!(p.text(), "No rows", "a later page emptied since");
         p.page = 0;
         assert_eq!(p.text(), "No rows");
-        use crate::text::plural;
+        use crate::model::text::plural;
         assert_eq!(plural(1, "line"), "1 line");
         assert_eq!(plural(0, "row"), "0 rows");
         assert_eq!(plural(1_200, "statement"), "1,200 statements");
