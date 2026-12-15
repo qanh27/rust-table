@@ -3,6 +3,14 @@
 A fast, native database client for macOS, written in Rust with [GPUI](https://www.gpui.rs).
 It works with PostgreSQL, MySQL, MariaDB and SQLite.
 
+![Browsing a table with filters and a sort](assets/screenshots/browse-light.png)
+
+| Dark theme | Reviewing an edit before it runs |
+|---|---|
+| ![The same view in the dark theme](assets/screenshots/browse-dark.png) | ![The review sheet: the exact UPDATE, guarded by the loaded values](assets/screenshots/review-revision.png) |
+
+![The SQL editor after Run all: a result tab per query, with row counts and timings](assets/screenshots/sql-editor.png)
+
 ## What it does
 
 - **Connections**: save connections, or paste a URL (`postgres://…`, `mysql://…`, `sqlite:///path`).
