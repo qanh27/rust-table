@@ -1,4 +1,4 @@
-//! The service on a real Postgres (M1-04's done-when for M1-35 and M1-12).
+//! The service on a real Postgres: its sessions and reconnect.
 //! Skips when `RT_TEST_PG17` is unset.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
@@ -133,7 +133,7 @@ fn a_killed_backend_inside_a_transaction_says_so() {
     });
 }
 
-/// Review 2026-12-08: `standard_conforming_strings = off` (a startup or
+/// `standard_conforming_strings = off` (a startup or
 /// server default) is undone at open, so a backslash in `'…'` is plain
 /// text, as the splitter and classifier read it.
 #[test]
@@ -149,7 +149,7 @@ fn the_session_reads_sql_as_the_splitter_does() {
     );
 }
 
-/// Review 2026-12-08: inside a transaction, a statement that can't be
+/// Inside a transaction, a statement that can't be
 /// described fails with its own error, not "current transaction is
 /// aborted" (which its failed description caused).
 #[test]
@@ -173,7 +173,7 @@ fn a_failed_statement_in_a_transaction_says_why() {
 }
 
 /// `SELECT … INTO name` makes a table: the sidebar reads the schema again,
-/// as after `CREATE TABLE` (2026-12-09).
+/// as after `CREATE TABLE`.
 #[test]
 fn select_into_a_new_table_changes_the_schema() {
     on_pg(None, async |service, events, c, db| {

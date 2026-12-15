@@ -422,15 +422,15 @@ impl WorkspaceWindow {
                 self.open_selected(false, false, cx);
             }
         }
-        // Another tab shown: the focus put back above was the old tab's
-        // (2026-12-09); a hidden editor would take the keys from the window.
+        // Another tab shown: the focus put back above was the old tab's;
+        // a hidden editor would take the keys from the window.
         if shown(self) != before {
             self.focus_shown_tab(window, cx);
         }
         cx.notify();
     }
 
-    /// The picker over the window (Board 15).
+    /// The picker over the window.
     pub(super) fn picker_overlay(&self, p: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
         let view = self.sheet.as_ref().and_then(Sheet::picker)?;
         let rows = view.model.rows.len();

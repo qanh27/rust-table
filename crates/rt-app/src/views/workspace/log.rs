@@ -83,7 +83,7 @@ impl WorkspaceWindow {
             l.lines
                 .push(workspace::log_line(&e, kind, &c.cfg.name, &l.tz));
         }
-        // The panel keeps the newest lines only (review 2026-12-08).
+        // The panel keeps the newest lines only.
         if l.lines.len() > LOG_LINES {
             let over = l.lines.len() - LOG_LINES;
             l.lines.drain(..over);
@@ -112,7 +112,7 @@ impl WorkspaceWindow {
         }
     }
 
-    /// The query log panel (`DESIGN.md`, Query log).
+    /// The query log panel.
     pub(super) fn query_log(
         &self,
         p: &Palette,
@@ -174,7 +174,7 @@ impl WorkspaceWindow {
                 cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
                     let p = Theme::get(cx).palette();
                     // The lines in view, found once per frame, not once
-                    // per row (review 2026-12-08).
+                    // per row.
                     let lines: Vec<LogLine> = this
                         .log
                         .as_ref()

@@ -1,5 +1,4 @@
-//! The editable connection form (M1-16; `DESIGN.md`, Connections window →
-//! Viewing and editing). Text lives in inputs; popups and checkboxes write
+//! The editable connection form. Text lives in inputs; popups and checkboxes write
 //! the [`ConnectionForm`] model directly; Save reads the inputs into the
 //! model and asks it to check and build the config.
 
@@ -351,7 +350,7 @@ impl FormView {
         }
     }
 
-    /// Test (M1-36): connects with the form as it is (passwords typed but
+    /// Test: connects with the form as it is (passwords typed but
     /// not saved included), runs the ping and closes; the result is the note.
     fn test(&mut self, _: &TestConnection, window: &mut Window, cx: &mut Context<Self>) {
         if self.testing {

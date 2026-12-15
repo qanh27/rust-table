@@ -1,6 +1,6 @@
-//! CSV import (M4-05, `DESIGN.md` → Import CSV): reading a file as the
+//! CSV import: reading a file as the
 //! export writes it, its preview, and which file column goes in each
-//! table column. The import job (M4-06) reads with the same reader.
+//! table column. The import job reads with the same reader.
 
 use std::fmt;
 use std::io::{self, BufRead};
@@ -310,7 +310,7 @@ impl Plan {
                 let text = row.get(i)?.value(self.csv.null);
                 // A binary column takes bytes (hex decoded, else the text's
                 // own), so every row's INSERT is the one the confirmation
-                // shows (review 2026-12-08). SQLite binds every kind alike,
+                // shows. SQLite binds every kind alike,
                 // and keeps text in a BLOB column as text.
                 Some(match text {
                     None => rt_core::Value::Null,
@@ -449,8 +449,8 @@ mod tests {
         };
         assert_eq!(read(b"a\tb", &tab).unwrap()[0].len(), 2);
         assert!(read(b"", &opts).unwrap().is_empty());
-        // One column: a blank line is a NULL, as export writes one (review
-        // 2026-12-08); a blank line before the first record is still a gap.
+        // One column: a blank line is a NULL, as export writes one; a blank
+        // line before the first record is still a gap.
         let rows = read(b"\nname\na\n\nb\n\n", &opts).unwrap();
         assert_eq!(
             values(&rows, NullAs::Empty),
@@ -553,7 +553,7 @@ mod tests {
         );
     }
 
-    /// Review 2026-12-08: the INSERT the confirmation shows is the one
+    /// The INSERT the confirmation shows is the one
     /// every row runs, hex or not in a binary column, on every engine.
     #[test]
     fn the_template_is_what_each_row_runs() {

@@ -13,7 +13,7 @@ workspace = true
 [dependencies]
 rt-core = { path = "../rt-core" }
 rt-sql = { path = "../rt-sql" }
-# column_decltype and column_metadata: declared type and origin (Spike D2).
+# column_decltype and column_metadata: declared type and origin.
 rusqlite = { workspace = true, features = ["column_metadata", "column_decltype"] }
 async-channel.workspace = true
 async-trait.workspace = true
@@ -26,7 +26,7 @@ tokio-postgres-rustls.workspace = true
 rustls-pki-types = { version = "1", features = ["std"] }
 # The system's trusted roots for verify-ca/verify-full without a CA file (tls.rs).
 rustls-native-certs = "0.8"
-# SSH tunnels (tunnel.rs, ADR-004).
+# SSH tunnels (tunnel.rs).
 russh = "0.66"
 
 [dev-dependencies]

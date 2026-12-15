@@ -1,4 +1,4 @@
-//! A table tab's pages (M1-21; `DESIGN.md`, Grid → Pager). No GPUI.
+//! A table tab's pages. No GPUI.
 
 pub use rt_sql::browse::PAGE_SIZE;
 
@@ -79,7 +79,7 @@ impl Pager {
         let n: u64 = typed.trim().parse().ok()?;
         let page = n.checked_sub(1)?;
         // The offset is bound as a signed 64-bit number: a page past that
-        // is none (review 2026-12-08), not an overflow.
+        // is none, not an overflow.
         if page > Self::LAST_PAGE / self.size.max(1) {
             return None;
         }
@@ -94,7 +94,7 @@ impl Pager {
             return String::new();
         };
         // On any page: a later page emptied since says so too, not "Rows
-        // 301 to 300" (review 2026-12-08).
+        // 301 to 300".
         if rows == 0 {
             return "No rows".into();
         }

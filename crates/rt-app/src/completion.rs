@@ -1,4 +1,4 @@
-//! SQL completion (M2-10; `DESIGN.md`, SQL editor → Autocomplete): the
+//! SQL completion: the
 //! editor's completion list, fed by `rt_sql::complete` over the connection's
 //! catalog. A table's columns are read (through the schema cache) the first
 //! time it is in scope, and the list waits for them.

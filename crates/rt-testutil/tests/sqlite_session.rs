@@ -1,4 +1,4 @@
-//! M1-03: the SQLite session passes the shared suite, plus what only SQLite has.
+//! The SQLite session passes the shared suite, plus what only SQLite has.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]

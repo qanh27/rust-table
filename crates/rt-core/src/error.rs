@@ -37,7 +37,7 @@ pub enum DbError {
     ReadOnly(String),
     /// An edit's UPDATE or DELETE matched `affected` rows, not one: with
     /// none, the row changed or went since it was loaded. Its revision was
-    /// rolled back (M3-05).
+    /// rolled back.
     #[error("{affected} rows matched, not 1; nothing was saved")]
     NotOneRow { affected: u64 },
     /// COMMIT ended a transaction an earlier statement had failed, so the
@@ -47,7 +47,7 @@ pub enum DbError {
     )]
     RolledBack,
     /// The connection was lost while COMMIT ran: the server may have
-    /// committed or not (review 2026-12-08).
+    /// committed or not.
     #[error(
         "The connection was lost during COMMIT, so whether the changes were saved isn't known; reload the table to see."
     )]
@@ -57,7 +57,7 @@ pub enum DbError {
         code: Option<String>,
         message: String,
         /// Where in the statement, when the server says (Postgres reports
-        /// one for an unknown table or column too, 2026-12-09).
+        /// one for an unknown table or column too).
         position: Option<u32>,
     },
 }

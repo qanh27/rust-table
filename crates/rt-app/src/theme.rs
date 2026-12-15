@@ -1,4 +1,4 @@
-//! Design tokens from `DESIGN.md` (direction "Revision Block"). The only place
+//! Design tokens (direction "Revision Block"). The only place
 //! in the app that holds colour values; views read everything from [`Theme`].
 //!
 //! Two themes: `Film` (light, drafting film) and `Print` (dark, blueprint).
@@ -170,7 +170,7 @@ impl Appearance {
     }
 }
 
-/// Layout metrics from `DESIGN.md` § Layout. Pixels, at 1x.
+/// Layout metrics. Pixels, at 1x.
 pub mod metrics {
     pub const RADIUS: f32 = 2.0;
     pub const TITLE_BAR: f32 = 40.0;
@@ -248,7 +248,7 @@ pub mod metrics {
     pub const MAPPING_TARGET: f32 = 180.0;
     pub const MAPPING_SOURCE: f32 = 240.0;
     pub const PREVIEW: f32 = 240.0;
-    /// Shapes (`DESIGN.md`, Shapes): a cloud overhangs its box across and
+    /// Shapes: a cloud overhangs its box across and
     /// down; a delta's triangle; the drafting grid's square.
     pub const CLOUD_OVERHANG: (f32, f32) = (3.0, 4.0);
     pub const DELTA: (f32, f32) = (17.0, 15.0);
@@ -285,7 +285,7 @@ pub mod metrics {
     pub const SPACE: [f32; 7] = [4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 20.0];
 }
 
-/// Type sizes from `DESIGN.md` § Typography.
+/// Type sizes.
 pub mod type_scale {
     pub const SHEET_TITLE: f32 = 19.0;
     pub const EMPTY_TITLE: f32 = 16.0;
@@ -319,7 +319,7 @@ impl Theme {
         cx.global::<Theme>()
     }
 
-    /// The drafting grid's lines (`DESIGN.md`, Layout): `line` at 6% on
+    /// The drafting grid's lines: `line` at 6% on
     /// film, white at 7% on print.
     pub fn grid_line(&self) -> Rgba {
         match self.appearance {
@@ -329,7 +329,7 @@ impl Theme {
     }
 }
 
-/// `DESIGN.md` § Elevation: the only shadows, and the sheet's scrim. The
+/// Elevation: the only shadows, and the sheet's scrim. The
 /// same in both themes.
 pub mod elevation {
     /// (colour, alpha, y offset, blur) of each shadow.
@@ -443,7 +443,7 @@ type Token = fn(&Palette) -> u32;
 
 /// Sets our theme and writes its tokens into gpui-component's, whose
 /// widgets (`DataTable`, `Input`, the editor, menus) colour themselves from
-/// `cx.theme()` (M1-44). Call at startup and when the appearance changes.
+/// `cx.theme()`. Call at startup and when the appearance changes.
 pub fn install(appearance: Appearance, cx: &mut App) {
     cx.set_global(Theme { appearance });
     let p = appearance.palette();
@@ -465,7 +465,7 @@ pub fn install(appearance: Appearance, cx: &mut App) {
         t.radius = radius();
         t.radius_lg = radius();
         // A caret that blinks forever redraws the window twice a second
-        // (1.5% CPU idle in a SQL tab, 2026-12-15): it rests after 10 s.
+        // (1.5% CPU idle in a SQL tab): it rests after 10 s.
         t.cursor_blink =
             gpui_kit::base::input::CursorBlink::blinking(CARET_BLINK).with_idle_timeout(CARET_REST);
         if let Some(h) = highlight {
@@ -475,7 +475,7 @@ pub fn install(appearance: Appearance, cx: &mut App) {
 }
 
 /// The caret's blink: each phase, and how long after the last key, click
-/// or focus it rests, shown (`DESIGN.md`, Caret).
+/// or focus it rests, shown.
 pub const CARET_BLINK: std::time::Duration = std::time::Duration::from_millis(500);
 pub const CARET_REST: std::time::Duration = std::time::Duration::from_secs(10);
 
@@ -684,7 +684,7 @@ mod tests {
         assert!((contrast(0x777777, 0x777777) - 1.0).abs() < 1e-9);
     }
 
-    /// M1-44: gpui-component's widgets get our tokens, fonts, radius and
+    /// Gpui-component's widgets get our tokens, fonts, radius and
     /// syntax colours, in both themes and when switching back and forth.
     #[gpui_kit::test]
     fn widgets_take_our_tokens(cx: &mut gpui_kit::TestAppContext) {

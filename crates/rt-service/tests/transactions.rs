@@ -1,4 +1,4 @@
-//! M2-21: `TxState` follows the user's transaction: once when it opens,
+//! `TxState` follows the user's transaction: once when it opens,
 //! once when it ends, nothing for statements in between. Postgres doesn't
 //! report the state (the service tracks it from `classify`); MySQL's
 //! status flags and SQLite do.
@@ -88,7 +88,7 @@ fn on_each_engine() {
     });
 }
 
-/// The row after each way a user transaction ends (review 2026-12-08):
+/// The row after each way a user transaction ends:
 /// ROLLBACK puts it back, COMMIT keeps it, and COMMIT after a failed
 /// statement keeps it on MySQL and SQLite but is a rollback on Postgres,
 /// which the job reports as `RolledBack` instead of success.
@@ -167,7 +167,7 @@ fn what_each_ending_leaves() {
     });
 }
 
-/// Review 2026-12-08: a script's last BEGIN or COMMIT is what it leaves,
+/// A script's last BEGIN or COMMIT is what it leaves,
 /// not its first statement's: `UPDATE …; COMMIT` closes the transaction.
 #[test]
 fn a_script_ending_a_transaction_ends_it() {
@@ -194,7 +194,7 @@ fn a_script_ending_a_transaction_ends_it() {
 
 /// MySQL and MariaDB commit an open transaction before DDL: the tab must
 /// not still say one is open, so closing it asks nothing, and ROLLBACK
-/// can't take back what came before (2026-12-09). Postgres DDL is
+/// can't take back what came before. Postgres DDL is
 /// transactional: the transaction stays open. A MySQL DDL that doesn't
 /// parse commits nothing, so the transaction stays open after it.
 #[test]
@@ -244,7 +244,7 @@ fn ddl_ends_a_mysql_transaction() {
 
 /// With `autocommit = 0`, MySQL opens a transaction at the first write,
 /// with no BEGIN: the tab must say so, or closing it would throw the write
-/// away without asking (2026-12-09).
+/// away without asking.
 #[test]
 fn autocommit_off_opens_a_mysql_transaction() {
     for db in [rt_testutil::mysql("8.4"), rt_testutil::mariadb("11.4")] {

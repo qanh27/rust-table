@@ -1,7 +1,6 @@
 name: Release
-# M5-11: a tag v* builds the universal app, packs the .dmg and publishes a
-# GitHub Release with it. Builds are ad-hoc signed, not notarized (see
-# docs/implementation/after-v0.1.md, "Signing & notarization").
+# A tag v* builds the universal app, packs the .dmg and publishes a
+# GitHub Release with it. Builds are ad-hoc signed, not notarized.
 on:
   push: { tags: ["v*"] }
 

@@ -8,8 +8,7 @@ impl TableDelegate for DataGrid {
         self.view.len() + 1
     }
 
-    /// No rows: the header alone, nothing under it (`DESIGN.md`, Editor and
-    /// result states → Empty result); table tabs lay their own empty state
+    /// No rows: the header alone, nothing under it; table tabs lay their own empty state
     /// over the grid.
     fn render_empty(
         &mut self,
@@ -192,7 +191,7 @@ impl TableDelegate for DataGrid {
     }
 
     /// A press on the row's number, or past its last column, selects the
-    /// row (`DESIGN.md`, Grid → Mouse). Cells see the press first and mark
+    /// row. Cells see the press first and mark
     /// it theirs.
     fn render_tr(
         &mut self,
@@ -284,8 +283,8 @@ impl TableDelegate for DataGrid {
                     if ev.click_count == 2 && !ev.modifiers.shift {
                         begin(s, None, window, cx);
                         // The table focuses itself on this press after us,
-                        // which took the keys from the editor just opened
-                        // (2026-12-08): it opened, but typing went to the grid.
+                        // which took the keys from the editor just opened:
+                        // it opened, but typing went to the grid.
                         if s.delegate().editing.is_some() {
                             window.prevent_default();
                         }
@@ -317,7 +316,7 @@ impl TableDelegate for DataGrid {
                 .into_any_element();
         }
         let editing = self.editing.as_ref().filter(here);
-        // The quick filter (`DESIGN.md`, Filter bar), for text and NULL: by
+        // The quick filter, for text and NULL: by
         // the value as loaded, which is what it filters on, not an edit
         // staged over it; a new row has none.
         let loaded = if new {
@@ -325,8 +324,8 @@ impl TableDelegate for DataGrid {
         } else {
             self.data.rows.get(row).and_then(|r| r.get(i))
         };
-        // Its label is made when the menu opens, not every frame (review
-        // 2026-12-08); both clones are reference counts.
+        // Its label is made when the menu opens, not every frame;
+        // both clones are reference counts.
         let quick = loaded
             .filter(|v| matches!(v, Value::Null | Value::Text(_)))
             .cloned()
@@ -338,8 +337,7 @@ impl TableDelegate for DataGrid {
         } else {
             FontWeight::NORMAL
         };
-        // Staged: `rev-tint` and the value in `rev` (`DESIGN.md`, Clouded;
-        // the cloud and delta come with M3-09).
+        // Staged: `rev-tint` and the value in `rev`.
         // A row to delete or insert is `rev-tint` throughout (Pending
         // delete, Pending insert); one to delete also struck through.
         let (ink, ground) = match (editing.is_some(), staged || deleted) {
@@ -348,7 +346,7 @@ impl TableDelegate for DataGrid {
             (false, false) if new => (p.ink, Some(p.rev_tint)),
             (false, false) => (p.ink, None),
         };
-        // The row of the statement a revision failed at (M3-11).
+        // The row of the statement a revision failed at.
         let ground = if failed && editing.is_none() {
             Some(p.err_tint)
         } else {
@@ -362,7 +360,7 @@ impl TableDelegate for DataGrid {
             .when(c.align == Align::Right, |d| d.justify_end());
         let cell = cell.when(deleted, |d| d.line_through());
         // A changed cell: its cloud, and its delta at the top right with
-        // room kept for it (`DESIGN.md`, Clouded).
+        // room kept for it.
         let cell = match (cell_line, row_line) {
             (Some(n), _) if editing.is_none() => cell
                 .pr(px(DELTA_ROOM))
@@ -462,7 +460,7 @@ struct CellMenu {
     column: usize,
 }
 
-/// The cell context menu (`DESIGN.md`, Grid → Cell context menu): Copy and
+/// The cell context menu: Copy and
 /// Copy As, the quick filter, then the edits when the table is editable.
 fn cell_menu(
     menu: PopupMenu,

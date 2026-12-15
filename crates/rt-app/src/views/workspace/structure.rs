@@ -40,7 +40,7 @@ impl WorkspaceWindow {
         let table = c.table_ref(t);
         // A table tab (or anything else) that read it since the schema last
         // changed: the service has it, and no statement is sent
-        // (review 2026-12-15: it was always read again).
+        // (it was always read again).
         let request = CatalogRequest::Table(table.clone());
         let cached = match b.service.cached(handle, &request) {
             Some(CatalogData::Table(s)) => Some(s),

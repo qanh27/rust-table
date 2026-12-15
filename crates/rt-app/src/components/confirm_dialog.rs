@@ -1,6 +1,6 @@
-//! A sheet on the scrim (`DESIGN.md`, Connections window → Delete
-//! confirmation, New SSH host, Password prompt): title, a muted line, body,
-//! then Cancel and the choice. A destructive choice needs a click or ⌘⌫ and
+//! A sheet on the scrim (delete confirmation, New SSH host, password
+//! prompt): title, a muted line, body, then Cancel and the choice. A
+//! destructive choice needs a click or ⌘⌫ and
 //! ↵ cancels (`CONFIRM`); a safe one is primary and ↵ chooses it (`SHEET`).
 //! Esc cancels. The owner handles `actions::{Confirm, Cancel}` and gives the
 //! sheet focus while it is open.
@@ -18,9 +18,9 @@ use crate::theme::{Palette, color, elevation, metrics, radius, shadow, type_scal
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
     On,
-    /// Shown, but it does nothing yet (a name to type first, M3-17).
+    /// Shown, but it does nothing yet (a name to type first).
     Off,
-    /// None: a notice, closed with the first button (M3-17).
+    /// None: a notice, closed with the first button.
     Hidden,
 }
 

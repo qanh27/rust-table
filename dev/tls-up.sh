@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# TLS test servers (M1-08), using the certificates in dev/tls (made by
+# TLS test servers, using the certificates in dev/tls (made by
 #   cargo run -p rt-testutil --bin gen-tls -- dev/tls):
 #   rt-pgtls     Postgres 17 on 54399, server.crt (valid for "localhost" only),
 #                plain connections allowed; "certuser" must show client.crt.

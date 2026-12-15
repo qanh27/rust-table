@@ -1,5 +1,5 @@
-//! Pieces shared by views, drawn from `DESIGN.md` § Components. Colours,
-//! type and spacing come from `theme.rs` only.
+//! Pieces shared by views. Colours, type and spacing come from `theme.rs`
+//! only.
 
 pub mod confirm_dialog;
 pub mod data_grid;
@@ -20,8 +20,7 @@ use crate::connection_list::env_label;
 use crate::fonts;
 use crate::theme::{Palette, color, metrics, radius, type_scale};
 
-/// Environment plate: production filled, the others outlined
-/// (`DESIGN.md`, The Production Plate Rule).
+/// Environment plate: production filled, the others outlined.
 pub fn env_plate(env: EnvTag, p: &Palette) -> Div {
     let plate = || {
         div()
@@ -47,7 +46,7 @@ pub fn env_plate(env: EnvTag, p: &Palette) -> Div {
     }
 }
 
-/// A control in the tab order (`DESIGN.md`, Keyboard): the `focus` ring
+/// A control in the tab order: the `focus` ring
 /// after a key moved focus to it; a click leaves focus where it was.
 /// Space (and ↩ where no binding takes it) runs its `on_click`.
 pub fn tab_stop(el: Stateful<Div>, p: &Palette) -> Stateful<Div> {
@@ -134,7 +133,7 @@ pub fn button(
 /// unavailable).
 pub type Segment = (&'static str, bool, Option<Box<dyn Action>>);
 
-/// A segmented control (`DESIGN.md`, Segmented control): 1px `rule`
+/// A segmented control: 1px `rule`
 /// border, 2px corners; the "on" segment is `line` with `on-line` 700, the
 /// others `muted`. Each segment dispatches its action; one without is
 /// unavailable (45% opacity).
@@ -241,9 +240,9 @@ pub fn group_label(label: &str, count: Option<usize>, p: &Palette) -> Div {
         .when_some(count, |d, n| d.child(n.to_string()))
 }
 
-/// Error banner (`DESIGN.md`, Banners): bold lead, detail, actions right.
-/// The outlined note under the form's actions (`DESIGN.md`, Connections
-/// window → Test): `ok` with a check, or `err` with the class in 700, its
+/// Error banner: bold lead, detail, actions right.
+/// The outlined note under the form's actions (Test):
+/// `ok` with a check, or `err` with the class in 700, its
 /// hint, and the driver's message in `muted`.
 pub fn note(note: &crate::connect_result::Note, p: &Palette) -> Div {
     use crate::connect_result::Note;
@@ -306,7 +305,7 @@ pub fn error_banner(
     )
 }
 
-/// The read-only banner (`DESIGN.md`, Read-only banner, M3-13): neutral,
+/// The read-only banner: neutral,
 /// the lock icon, "Read-only." then why.
 pub fn read_only_banner(detail: impl Into<SharedString>, p: &Palette) -> Div {
     banner(
@@ -436,7 +435,7 @@ pub fn window_title(title: &'static str, p: &Palette) -> Div {
         .child(title)
 }
 
-/// Loading skeleton (`DESIGN.md`, Empty, loading and read-only states):
+/// Loading skeleton:
 /// 10px `hair` bars of varied widths.
 pub fn skeleton_bars(p: &Palette) -> Div {
     div()
@@ -479,7 +478,7 @@ pub fn empty_state(
         .child(div().child(detail.into()))
 }
 
-/// A revision cloud round `b` (`DESIGN.md`, Shapes): half circles of
+/// A revision cloud round `b`: half circles of
 /// about 4px radius bulging outward, 1.6px, overhanging by 3px across and
 /// 4px up and down. Clockwise round the box, `sweep = true` bulges out.
 pub fn cloud(b: Bounds<Pixels>) -> Option<Path> {
@@ -511,7 +510,7 @@ pub fn cloud(b: Bounds<Pixels>) -> Option<Path> {
     path.build().ok()
 }
 
-/// A delta (`DESIGN.md`, Shapes): an upward triangle 17 by 15px in `rev`
+/// A delta: an upward triangle 17 by 15px in `rev`
 /// with line `n`'s numeral in `on-rev`.
 pub fn delta(n: usize, p: &Palette) -> impl IntoElement {
     let fill_ink = p.rev;
@@ -552,7 +551,7 @@ pub fn delta(n: usize, p: &Palette) -> impl IntoElement {
         )
 }
 
-/// The drafting grid behind result sets and forms (`DESIGN.md`, Layout):
+/// The drafting grid behind result sets and forms:
 /// 24px squares in 1px lines. Absolutely positioned; put it first.
 pub fn drafting_grid(line: Rgba) -> impl IntoElement {
     canvas(

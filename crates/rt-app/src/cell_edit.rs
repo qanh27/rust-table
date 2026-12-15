@@ -1,7 +1,6 @@
-//! The cell editor's rules without GPUI (`DESIGN.md`, Grid → Starting an
-//! edit, Staging, Not a number, Multi-line value (M3-06); Date and time,
-//! JSON, Binary (M3-21)): which editor a cell gets and the value an edit
-//! stages into the tab's `ChangeSet`.
+//! The cell editor's rules without GPUI (starting an edit, staging, not a
+//! number, multi-line values, date and time, JSON, binary): which editor a
+//! cell gets and the value an edit stages into the tab's `ChangeSet`.
 
 use std::path::Path;
 
@@ -599,7 +598,7 @@ mod tests {
         }
         // An untouched NULL number isn't checked.
         assert_eq!(typed(Kind::Number, &Value::Null, ""), Ok(None));
-        // Only spaces added: nothing changed, nothing staged (review 2026-12-08).
+        // Only spaces added: nothing changed, nothing staged.
         assert_eq!(typed(Kind::Number, &t("5"), " 5 "), Ok(None));
         // Dates: trimmed, the server reads them.
         let date = Kind::Date {

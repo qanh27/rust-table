@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Packs target/app/rust-table.app (scripts/build-app.sh) into
-# target/app/rust-table-<version>.dmg (M5-11): the app and a link to
+# target/app/rust-table-<version>.dmg: the app and a link to
 # /Applications to drag it onto. Prints the image's path and SHA-256.
 set -euo pipefail
 

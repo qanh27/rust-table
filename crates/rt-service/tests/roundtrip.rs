@@ -1,10 +1,10 @@
-//! M4-10: round trips on every engine. Each fixture table (`types`,
+//! Round trips on every engine. Each fixture table (`types`,
 //! `keys`) is exported as CSV and imported into an empty copy, and exported
 //! as SQL INSERTs that are run into another empty copy; both copies must
 //! hold the original's rows, compared as INSERT literals (which tell bytes
 //! from text, as a CSV can't). What
 //! can't come back is listed in `EXCEPTIONS`, and each is checked to fail
-//! as documented (`docs/implementation/M4-import-export.md`, M4-10).
+//! as documented there.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]

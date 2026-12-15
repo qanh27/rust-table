@@ -1,6 +1,5 @@
-//! The connections window's list (M1-15), without GPUI: sections in the
-//! user's group order, search, and the line under each name. Spec:
-//! `DESIGN.md`, Components → Connections window.
+//! The connections window's list, without GPUI: sections in the
+//! user's group order, search, and the line under each name.
 
 use std::path::Path;
 
@@ -153,10 +152,10 @@ pub fn file_url_path(rest: &str) -> std::path::PathBuf {
     std::path::PathBuf::from(String::from_utf8_lossy(&out).into_owned())
 }
 
-/// Names a SQLite file goes by when it can't be read (M5-06).
+/// Names a SQLite file goes by when it can't be read.
 const SQLITE_EXTENSIONS: [&str; 5] = ["sqlite", "sqlite3", "db", "db3", "s3db"];
 
-/// Whether `path` opens as SQLite (`DESIGN.md`, Opening a SQLite file):
+/// Whether `path` opens as SQLite:
 /// SQLite's header, or an empty or unreadable file with a SQLite name.
 pub fn is_sqlite_file(path: &Path) -> bool {
     use std::io::Read;

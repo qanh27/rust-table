@@ -1,4 +1,4 @@
-//! Test-only hooks, built with the `test-hooks` feature (M3-15).
+//! Test-only hooks, built with the `test-hooks` feature.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -23,7 +23,7 @@ pub(crate) fn classified(kind: StatementKind) -> StatementKind {
 }
 
 /// The statement that makes the gate itself panic, outside the job's own
-/// task: the worker must outlive it (review 2026-12-08).
+/// task: the worker must outlive it.
 pub const PANIC_IN_GATE: &str = "SELECT 'test hook: panic in the gate'";
 
 #[allow(clippy::panic)]

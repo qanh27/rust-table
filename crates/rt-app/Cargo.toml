@@ -11,34 +11,34 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-# The query log's local times (M2-15); already built for gpui.
+# The query log's local times; already built for gpui.
 jiff = "1"
-# tree-sitter-sql: SQL highlighting in the editor (Spike C, M0-15).
+# tree-sitter-sql: SQL highlighting in the editor (Spike C).
 gpui-kit = { workspace = true, features = ["tree-sitter-sql"] }
 anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 rt-core = { path = "../rt-core" }
 rt-service = { path = "../rt-service" }
-# The connection test's statement (M1-36).
+# The connection test's statement.
 rt-sql = { path = "../rt-sql" }
 # Routes service events to views; asks secrets of the UI (backend.rs).
 async-channel.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-# Secrets (M1-14; chosen in Spike D3).
+# Secrets (chosen in Spike D3).
 keyring-core = "1"
 apple-native-keyring-store = { version = "1", features = ["keychain"] }
-# The SQL editor's completion items (M2-10): the types gpui-component's
+# The SQL editor's completion items: the types gpui-component's
 # CompletionProvider speaks (same version as gpui-base's).
 lsp-types = "0.97"
-# history.sqlite (M2-12): app storage, not a user database.
+# history.sqlite: app storage, not a user database.
 rusqlite.workspace = true
-# settings.toml (M5-01); already in the tree through gpui.
+# settings.toml; already in the tree through gpui.
 toml = "0.8"
 
-# The first key event's one-time AppKit setup, done at launch (warm.rs,
-# 2026-12-15); the versions gpui-macos already builds, safe calls only.
+# The first key event's one-time AppKit setup, done at launch (warm.rs);
+# the versions gpui-macos already builds, safe calls only.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSGeometry"] }
@@ -63,7 +63,7 @@ harness = false
 [dev-dependencies]
 # Snapshot flows: an SSH setup with its own known_hosts (tests/snapshots.rs).
 rt-driver = { path = "../rt-driver" }
-# Cell edits staged by the editor's rules, committed on each test server (M3-06).
+# Cell edits staged by the editor's rules, committed on each test server.
 rt-testutil = { path = "../rt-testutil" }
 tokio.workspace = true
 # test-support: GPUI's #[gpui_kit::test], TestAppContext and Window::render_to_image

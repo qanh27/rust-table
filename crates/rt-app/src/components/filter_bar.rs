@@ -1,7 +1,7 @@
-//! The filter bar (M1-40; `DESIGN.md`, Filter bar): the editor's lines
+//! The filter bar: the editor's lines
 //! (column · operator · value) and, when it is closed, the applied filters
 //! as chips. The workspace keeps one per table tab, applies what it emits,
-//! and forwards the bar's actions to it. In Raw SQL mode (M2-19) the editor
+//! and forwards the bar's actions to it. In Raw SQL mode the editor
 //! is one WHERE condition, taken only as a checked `RawWhere`.
 
 use gpui_kit::assets::IconName;
@@ -321,7 +321,7 @@ impl FilterBar {
     }
 
     /// Puts back the filters the rows were read with, sending nothing
-    /// (the pending lines guard's Cancel, M3-09).
+    /// (the pending lines guard's Cancel).
     pub fn set_applied(&mut self, filters: Filters, cx: &mut Context<Self>) {
         self.applied = filters;
         cx.notify();
@@ -674,7 +674,7 @@ fn join_label(any: bool) -> &'static str {
     if any { "Any of" } else { "All of" }
 }
 
-/// The cell menu's quick filter (`DESIGN.md`, Filter bar): "Filter Rows
+/// The cell menu's quick filter: "Filter Rows
 /// Where name = value" (its start, one line) or "… Is NULL".
 pub fn quick_label(name: &str, v: &rt_core::Value) -> String {
     match v {
@@ -700,7 +700,7 @@ fn shown(f: &Filter) -> String {
     short(&v)
 }
 
-/// The reason a raw condition wasn't applied (`DESIGN.md`, Raw SQL refused).
+/// The reason a raw condition wasn't applied.
 pub fn refused_text(why: RawRefused) -> &'static str {
     match why {
         RawRefused::Statements => "Not applied: it holds more than one statement.",
@@ -719,7 +719,7 @@ pub fn short_raw(text: &str) -> String {
     crate::text::cut(text, SHOWN_RAW)
 }
 
-/// The applied raw condition (`DESIGN.md`, Raw SQL applied).
+/// The applied raw condition.
 fn raw_chip(text: &str, p: &Palette) -> impl IntoElement {
     let shown = short_raw(text);
     chip_shell("filter-chip-raw", p)
@@ -727,7 +727,7 @@ fn raw_chip(text: &str, p: &Palette) -> impl IntoElement {
         .child(div().font(fonts::mono(FontWeight::NORMAL)).child(shown))
 }
 
-/// A chip's box (`DESIGN.md`, Filter chips); a click opens the editor.
+/// A chip's box; a click opens the editor.
 fn chip_shell(id: impl Into<ElementId>, p: &Palette) -> Stateful<Div> {
     div()
         .id(id)
@@ -744,7 +744,7 @@ fn chip_shell(id: impl Into<ElementId>, p: &Palette) -> Stateful<Div> {
         .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowFilters), cx))
 }
 
-/// One applied filter (`DESIGN.md`, Filter chips); a click opens the editor.
+/// One applied filter; a click opens the editor.
 fn chip(i: usize, f: &Filter, p: &Palette) -> impl IntoElement {
     chip_shell(("filter-chip", i), p)
         .child(

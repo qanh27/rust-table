@@ -1,11 +1,10 @@
-//! MySQL and MariaDB session (Spike D2, docs/driver-notes.md): the text
+//! MySQL and MariaDB session: the text
 //! protocol (`query_iter`), rows read on demand, so a reader that stops
 //! pauses the server ("Sending to client"). Cancel is `KILL QUERY` from a
 //! short-lived second connection with the same options.
 //!
 //! Statements with bound parameters use a prepared statement, whose rows come
-//! back binary-encoded and are printed as text (see [`cell`]; decision in
-//! docs/planning/02-tech-stack.md, 2026-12-07). TLS lands with M1-08.
+//! back binary-encoded and are printed as text (see [`cell`]). TLS: [`crate::tls`].
 
 use std::net::SocketAddr;
 
@@ -27,8 +26,8 @@ pub(crate) struct MySqlSession {
     conn: Conn,
     opts: Opts,
     dialect: Dialect,
-    /// The server's word on the transaction after the last statement
-    /// (2026-12-09): `autocommit = 0`, DDL's implicit commit and a
+    /// The server's word on the transaction after the last statement:
+    /// `autocommit = 0`, DDL's implicit commit and a
     /// deadlock's rollback included, which no classifier can follow.
     in_transaction: bool,
 }
@@ -121,7 +120,7 @@ fn connect_error(e: mysql_async::Error, host: &str) -> DbError {
     crate::errors::as_connect(error(&e))
 }
 
-/// A syntax error with the position MySQL leaves out (M2-07).
+/// A syntax error with the position MySQL leaves out.
 fn located(err: DbError, sql: &str) -> DbError {
     match err {
         DbError::Syntax {
@@ -327,7 +326,7 @@ fn cell(v: Option<&mysql_async::Value>, column: &Column) -> Value {
         Some(My::Bytes(b)) => {
             // BIT is always binary. Other `binary`-charset data (VARBINARY, BLOB)
             // is shown as text when it reads as text: UTF-8 with no control
-            // characters but tab and line breaks (DESIGN.md, Grid → Values).
+            // characters but tab and line breaks.
             let binary = column.character_set() == 63;
             let text = std::str::from_utf8(b).ok().filter(|t| {
                 !binary
@@ -380,7 +379,7 @@ fn zerofill(digits: String, column: &Column) -> String {
 /// A float as the server prints it, from Rust's `{:e}` form (`-1.2345e-16`):
 /// fixed notation while the decimal point is within 14 places left or 15
 /// right of the first digit, exponent notation (`1e15`) beyond (measured on
-/// MySQL 8.4, 2026-12-07; see docs/driver-notes.md).
+/// MySQL 8.4).
 fn float(e_form: &str) -> String {
     let Some((mantissa, exp)) = e_form.split_once('e') else {
         return e_form.to_string();

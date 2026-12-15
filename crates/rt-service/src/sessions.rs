@@ -1,6 +1,6 @@
 //! Opening sessions: secret, tunnel, connect, startup SQL, in that order, on
 //! the service runtime (never the UI thread). Used for a session's first job,
-//! for a reconnecting database switch, and later for reconnect (M1-12).
+//! for a reconnecting database switch, and later for reconnect.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -138,7 +138,7 @@ impl Opener {
             job,
             internal: true,
         };
-        // Safe mode Read only's second layer (M3-15): below the safety
+        // Safe mode Read only's second layer: below the safety
         // gate, the server refuses writes for the whole session, the
         // startup SQL's included (SQLite's file is opened read-only).
         if self.cfg.safe_mode == SafeMode::ReadOnly {
@@ -235,7 +235,7 @@ pub(crate) enum Sink<'a> {
         /// Where it pauses at the row cap.
         rows: &'a RowGate,
     },
-    /// Into an export's file, with `Progress` events of `job` (M4-01). A
+    /// Into an export's file, with `Progress` events of `job`. A
     /// write error stops the statement and is kept in `error`.
     Export {
         to: &'a mut crate::formats::Export,
@@ -276,8 +276,8 @@ pub(crate) async fn execute(
         // Rows sent as events, for the row cap.
         let mut sent = 0u64;
         // Cancelled while paused at the cap: the driver may still end
-        // without an error, but the statement was cancelled (2026-12-09:
-        // the log, and so ⌘Y, recorded it as a success).
+        // without an error, but the statement was cancelled (without
+        // this, the log, and so ⌘Y, recorded it as a success).
         let mut cancelled = false;
         'events: while let Ok(event) = rx.recv().await {
             match &event {
@@ -301,7 +301,7 @@ pub(crate) async fn execute(
                     error,
                 } => {
                     // File writes: the runtime moves its other tasks off
-                    // this thread meanwhile (review 2026-12-08).
+                    // this thread meanwhile.
                     let written = tokio::task::block_in_place(|| match event {
                         ResultEvent::Columns(c) => to.columns(c).map(|()| false),
                         ResultEvent::Rows(batch) => to.rows(&batch),

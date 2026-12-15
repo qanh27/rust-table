@@ -1,4 +1,4 @@
-# cargo-about (M5-09): the licence notices bundled as
+# cargo-about: the licence notices bundled as
 # Contents/Resources/licenses.html. Keep `accepted` equal to deny.toml's
 # `[licenses] allow`.
 accepted = [

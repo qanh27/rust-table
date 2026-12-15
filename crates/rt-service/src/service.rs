@@ -166,7 +166,7 @@ impl SessionService {
         self.cache.forget(connection);
         self.stop_closed(&closed);
         // An export or import of the connection stops (an import rolls
-        // back): its connection is gone (review 2026-12-08).
+        // back): its connection is gone.
         let jobs: Vec<JobId> = (self.shared.jobs().iter())
             .filter(|(_, j)| retired.contains(&j.session))
             .map(|(id, _)| *id)
@@ -226,7 +226,7 @@ impl SessionService {
     }
 
     /// Empties or drops `table` on the connection's metadata session
-    /// (`Job::Destroy`, the sidebar's, M3-17): confirmed first, refused
+    /// (`Job::Destroy`, the sidebar's): confirmed first, refused
     /// under Read only.
     pub fn destroy(
         &self,
@@ -238,8 +238,8 @@ impl SessionService {
         self.submit(self.metadata(connection), Job::Destroy { table, kind, op })
     }
 
-    /// Writes the first result of `sql` to the file at `path` (`Job::Export`,
-    /// M4-01), on a session of its own that closes when it ends, so a long
+    /// Writes the first result of `sql` to the file at `path` (`Job::Export`),
+    /// on a session of its own that closes when it ends, so a long
     /// export never holds up a tab or the sidebar.
     pub fn export(
         &self,
@@ -262,7 +262,7 @@ impl SessionService {
         job
     }
 
-    /// Inserts a CSV file's rows into a table (`Job::Import`, M4-06), on
+    /// Inserts a CSV file's rows into a table (`Job::Import`), on
     /// a session of its own, as [`export`](Self::export) runs.
     pub fn import(&self, connection: ConnectionHandle, plan: crate::import::Plan) -> JobId {
         let session = self.open_session(connection);
@@ -296,7 +296,7 @@ impl SessionService {
 
     /// As `submit`, the job pausing after `cap` rows (`EventKind::Paused`)
     /// with the server read paused, until [`Self::more`]; a cancel drops the
-    /// rest (M2-09).
+    /// rest.
     pub fn submit_capped(&self, session: SessionId, job: Job, cap: u64) -> JobId {
         let id = JobId(self.next());
         let cancelled = Arc::new(AtomicBool::new(false));

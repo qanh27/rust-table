@@ -1,4 +1,4 @@
-//! Certificates for the TLS tests (M1-08): `cargo run -p rt-testutil --bin gen-tls -- dev/tls`.
+//! Certificates for the TLS tests: `cargo run -p rt-testutil --bin gen-tls -- dev/tls`.
 //! Writes:
 //! - `ca.crt`: the test CA; `other-ca.crt`: an unrelated CA (wrong-CA case);
 //! - `server.crt`/`.key`: signed by the CA for the name `localhost` only, so

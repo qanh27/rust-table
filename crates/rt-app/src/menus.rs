@@ -1,4 +1,4 @@
-//! The menu bar (M5-03; `DESIGN.md`, Menu bar): every user action in
+//! The menu bar: every user action in
 //! `actions.rs` has an item, except those listed in [`NOT_IN_MENUS`].
 //! macOS shows each item's shortcut from the keymap and greys out what the
 //! focused view can't take.
@@ -193,7 +193,7 @@ pub fn menus() -> Vec<Menu> {
             "Window",
             vec![item("Minimize", Minimize), item("Zoom", Zoom)],
         ),
-        // M5-12: a debug build's way to try the crash alert.
+        // A debug build's way to try the crash alert.
         #[cfg(debug_assertions)]
         menu("Debug", vec![item("Force Panic", ForcePanic)]),
     ]

@@ -1,7 +1,6 @@
-//! The connections window (M1-15; `DESIGN.md`, Components → Connections
-//! window): search, the list in the user's groups, item menu, delete
+//! The connections window: search, the list in the user's groups, item menu, delete
 //! confirmation, and the selected connection on the right: read-only, or the
-//! editable form (M1-16). Connect goes to the window's owner as a
+//! editable form. Connect goes to the window's owner as a
 //! [`ConnectionsEvent`].
 
 use std::collections::VecDeque;
@@ -798,8 +797,7 @@ impl ConnectionsWindow {
             })
     }
 
-    /// The selected connection on the drafting grid: the form's layout, read
-    /// only until M1-16.
+    /// The selected connection on the drafting grid: the form's layout.
     fn detail(&self, p: &Palette, grid_line: Rgba) -> impl IntoElement {
         let pane = div()
             .relative()
@@ -920,7 +918,7 @@ impl Focusable for ConnectionsWindow {
 }
 
 impl ConnectionsWindow {
-    /// The password prompt (`DESIGN.md`, Connections window → Password prompt).
+    /// The password prompt.
     fn prompt_sheet(&self, p: &Palette) -> Option<ConfirmDialog> {
         let request = self.asking.front()?;
         let (input, ..) = self.prompt.as_ref()?;

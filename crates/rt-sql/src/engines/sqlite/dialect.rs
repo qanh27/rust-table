@@ -13,7 +13,7 @@ pub(crate) fn dialect(server: &ServerInfo) -> Dialect {
         returning: Returning::ALL,
         database_switch: DatabaseSwitch::Attached,
         // No read-only transactions: safe mode Read-only opens the file with
-        // SQLITE_OPEN_READONLY (M1-03).
+        // SQLITE_OPEN_READONLY.
         begin_read_only: None,
         read_only_session: None,
         lexical_session: None,

@@ -2,10 +2,10 @@
 
 use super::*;
 
-/// M2-21: `BEGIN; UPDATE …` in a SQL tab, then closing the tab asks
-/// (`DESIGN.md`, Open transaction on close). Cancel keeps the tab and its
-/// transaction; Roll back closes it and the row is as before; Commit closes
-/// it and the change stays. On SQLite, Postgres 17 and MySQL 8.4.
+/// `BEGIN; UPDATE …` in a SQL tab, then closing the tab asks about the open
+/// transaction. Cancel keeps the tab and its transaction; Roll back closes
+/// it and the row is as before; Commit closes it and the change stays. On
+/// SQLite, Postgres 17 and MySQL 8.4.
 pub(super) fn transaction_flow() -> Vec<PathBuf> {
     use rt_app::actions::{Cancel, CloseTab, Confirm, RollBack};
     use rt_app::backend::Backend;
@@ -127,7 +127,7 @@ pub(super) fn transaction_flow() -> Vec<PathBuf> {
         run(&mut cx, "BEGIN");
         assert!(in_tx(&mut cx), "{engine:?}");
         if engine == Engine::Sqlite {
-            // M2-16: the title block's TRANSACTION cell.
+            // The title block's TRANSACTION cell.
             shots.extend(shot(&mut cx, handle, "transaction-open"));
         }
         run(&mut cx, &format!("UPDATE {t} SET name = 'b'"));
@@ -332,7 +332,7 @@ pub(super) fn confirm_flow() -> Vec<PathBuf> {
         } else {
             submit(&mut cx, &delete, false);
         }
-        // Answered at the sheet: nothing ran, so no time (2026-12-08: it
+        // Answered at the sheet: nothing ran, so no time (it once
         // read "Cancelled after 0 ms").
         assert!(
             matches!(
@@ -344,7 +344,7 @@ pub(super) fn confirm_flow() -> Vec<PathBuf> {
         );
         if engine == Engine::Sqlite {
             // Run from the editor and cancelled at the sheet: its Messages
-            // line and the summary carry no time either (2026-12-09).
+            // line and the summary carry no time either.
             let e = cx.update(|cx| w.read(cx).editor()).unwrap();
             let text = delete.clone();
             cx.update_window(handle, |_, window, cx| {
@@ -371,7 +371,7 @@ pub(super) fn confirm_flow() -> Vec<PathBuf> {
             !log(&mut cx).iter().any(|e| e.sql == delete),
             "{engine:?}: a cancelled statement was sent"
         );
-        // One sheet at a time (DESIGN.md): a question raised while the
+        // One sheet at a time: a question raised while the
         // picker is up waits behind it, then comes up as the picker
         // closes; while it is up, ⌘P opens nothing.
         let picker =
@@ -418,7 +418,7 @@ pub(super) fn confirm_flow() -> Vec<PathBuf> {
             !log(&mut cx).iter().any(|e| e.sql == delete),
             "{engine:?}: a cancelled statement was sent"
         );
-        // Closing the tab while its question is up (review 2026-12-08):
+        // Closing the tab while its question is up:
         // the job is cancelled with the session, its sheet goes, and the
         // statement is never sent.
         cx.update_window(handle, |_, window, cx| {
@@ -452,7 +452,7 @@ pub(super) fn confirm_flow() -> Vec<PathBuf> {
             Some(1),
             "{engine:?}: the row was still there"
         );
-        // M3-17: truncate and drop from the sidebar. This production
+        // Truncate and drop from the sidebar. This production
         // connection under Confirm writes asks for the name.
         let q = |name: &str| {
             if engine == Engine::MySql {
@@ -633,7 +633,7 @@ pub(super) fn confirm_flow() -> Vec<PathBuf> {
     shots
 }
 
-/// M3-06: the cell editor on a real grid, driven by keys and clicks (the
+/// The cell editor on a real grid, driven by keys and clicks (the
 /// rules behind it are tested in `cell_edit`; per engine in `cell_edits`).
 pub(super) fn edit_flow() -> Vec<PathBuf> {
     use gpui_kit::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, point};
@@ -645,7 +645,7 @@ pub(super) fn edit_flow() -> Vec<PathBuf> {
     let handle = cx
         .update(|cx| {
             views::open_window("edit", cx, None, move |window, cx| {
-                // `orders` with a JSON column (M3-21); `notes` narrowed so
+                // `orders` with a JSON column; `notes` narrowed so
                 // it shows.
                 let mut page = orders_page(20);
                 let json = rt_core::ColumnType {
@@ -870,7 +870,7 @@ pub(super) fn edit_flow() -> Vec<PathBuf> {
     keys(&mut cx, "enter");
     assert_eq!(editor(&mut cx), None, "a value cut for the grid");
 
-    // M3-21: a date edits as text, with a calendar: ⌥↓ opens it on the
+    // A date edits as text, with a calendar: ⌥↓ opens it on the
     // text's day; arrows move the day, ↵ picks it and keeps the time.
     click(&mut cx, shipped, 0, 1);
     keys(&mut cx, "enter alt-down");
@@ -947,7 +947,7 @@ pub(super) fn edit_flow() -> Vec<PathBuf> {
         .unwrap()
         .set_len(rt_app::cell_edit::MAX_FILE_BYTES + 1)
         .unwrap();
-    // The rows change while the file is read (review 2026-12-08): the
+    // The rows change while the file is read: the
     // bytes go to the row it was chosen on, wherever that is now.
     let order = cx.update(|cx| table.read(cx).delegate().data().clone());
     let set = |cx: &mut HeadlessAppContext, data: data_grid::GridData| {
@@ -1017,7 +1017,7 @@ pub(super) fn edit_flow() -> Vec<PathBuf> {
     );
     shots.extend(shot(&mut cx, handle, "edit-staged"));
 
-    // M3-08: row actions, by key and by action, on the selection.
+    // Row actions, by key and by action, on the selection.
     use rt_app::actions::{SetDefault, SetEmptyString};
     use rt_app::grid::Pos;
     let act = |cx: &mut HeadlessAppContext, a: Box<dyn gpui_kit::Action>| {

@@ -1,5 +1,5 @@
-//! M0-11/M0-12 demo: every token swatch in both themes, each type role, and a
-//! column of numbers to check tabular figures. Replaced by the workspace in M1.
+//! Demo: every token swatch in both themes, each type role, and a
+//! column of numbers to check tabular figures. Replaced by the workspace.
 
 use gpui_kit::*;
 

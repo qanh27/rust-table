@@ -1,6 +1,6 @@
-//! What a statement does (M2-03): the only classifier. The safety gate,
+//! What a statement does: the only classifier. The safety gate,
 //! result handling, transaction tracking, the schema cache and the raw WHERE
-//! filter all ask it (`docs/planning/03-architecture.md`, One classifier).
+//! filter all ask it.
 //!
 //! Anything not provably read-only is not `Read`: a CTE holding a write,
 //! `SELECT … FOR UPDATE` or `INTO`, a call to a function that isn't known to
@@ -61,7 +61,7 @@ pub fn classify_script(d: &Dialect, sql: &str) -> StatementKind {
         .unwrap_or(Read)
 }
 
-/// ⌘⌥E (M2-14): `sql` behind the dialect's EXPLAIN, which shows its plan
+/// ⌘⌥E: `sql` behind the dialect's EXPLAIN, which shows its plan
 /// without running it; a statement that already is an EXPLAIN is left as
 /// it is (an ANALYZE in it then goes through the safety gate as typed).
 pub fn explain_statement(d: &Dialect, sql: &str) -> String {
@@ -82,7 +82,7 @@ pub fn is_explain(d: &Dialect, sql: &str) -> bool {
         .is_some_and(|t| t.is_any(&["EXPLAIN", "DESCRIBE", "DESC"]))
 }
 
-/// M3-01: the one relation a query reads, if its text shows its result
+/// The one relation a query reads, if its text shows its result
 /// rows are that relation's rows; its name, unquoted.
 ///
 /// Conservative, because origins alone can mislead: SQLite reports a view's
@@ -272,8 +272,7 @@ fn statement(d: &Dialect, toks: &[Tok]) -> StatementKind {
         "EXPLAIN" | "DESCRIBE" | "DESC" => explain(d, &toks[1..]),
         "PRAGMA" => pragma(&toks[1..]),
         // A transaction opened READ WRITE overrides a read-only session
-        // (Read-only's second layer), so it counts as a write (review
-        // 2026-12-08).
+        // (Read-only's second layer), so it counts as a write.
         "START" if second.is_some_and(|t| t.is("TRANSACTION")) => opens(toks),
         // MariaDB's `BEGIN NOT ATOMIC … END` runs a compound statement.
         "BEGIN" if second.is_some_and(|t| t.is("NOT")) => Unknown,
@@ -313,7 +312,7 @@ fn query(d: &Dialect, toks: &[Tok]) -> StatementKind {
             }
             // Postgres's `SELECT … INTO name` (`TEMP`, `UNLOGGED`, `TABLE`)
             // makes a table: schema, as `CREATE TABLE AS`, so the sidebar
-            // reads it (2026-12-09). MySQL's `INTO @v`, `OUTFILE` and
+            // reads it. MySQL's `INTO @v`, `OUTFILE` and
             // `DUMPFILE` make none: a write, below.
             TokenKind::Word
                 if t.is("INTO")
@@ -386,7 +385,7 @@ fn may_write_call(d: &Dialect, toks: &[Tok], i: usize) -> bool {
 fn is_type_position(toks: &[Tok], i: usize) -> bool {
     let at = |back: usize| i.checked_sub(back).map(|p| toks[p]);
     // Both colons of `::`: one alone is an array slice's `[1:f(x)]`, where
-    // a call runs (review 2026-12-08).
+    // a call runs.
     let cast = at(1).is_some_and(|t| t.punct(":")) && at(2).is_some_and(|t| t.punct(":"));
     cast || at(1).is_some_and(|t| t.is("AS"))
 }
@@ -434,8 +433,7 @@ const CLAUSES: &[&str] = &[
     "RETURNING",
 ];
 
-/// Postgres takes an option's name quoted too: `EXPLAIN ("analyze") …`
-/// (review 2026-12-08).
+/// Postgres takes an option's name quoted too: `EXPLAIN ("analyze") …`.
 fn quoted_analyze(t: &Tok) -> bool {
     t.kind == TokenKind::QuotedIdent
         && t.text.len() >= 2
@@ -940,7 +938,7 @@ mod tests {
         Product::Sqlite,
     ];
 
-    /// M3-01: the text shapes whose rows are one relation's rows.
+    /// The text shapes whose rows are one relation's rows.
     #[test]
     fn single_relations() {
         use ReadOnlyReason::*;
@@ -1019,7 +1017,7 @@ mod tests {
         })
     }
 
-    /// M2-14: ⌘⌥E's statement shows a plan and never runs the statement,
+    /// ⌘⌥E's statement shows a plan and never runs the statement,
     /// writes included; one that is already an EXPLAIN is left as typed.
     #[test]
     fn explain_statement_is_a_read_per_engine() {
@@ -1062,8 +1060,8 @@ mod tests {
         assert_eq!(classify(&pg, typed), Write, "as typed, through the gate");
     }
 
-    /// A script is as strict as its strictest statement (review 2026-12-08:
-    /// a driver runs every statement in the text it is given).
+    /// A script is as strict as its strictest statement (a driver
+    /// runs every statement in the text it is given).
     #[test]
     fn scripts() {
         let pg = d(Product::Postgres);
@@ -1080,8 +1078,7 @@ mod tests {
         }
     }
 
-    /// (products, statement, kind): one table for every consumer
-    /// (`docs/planning/07-testing.md`, SQL text handling).
+    /// (products, statement, kind): one table for every consumer.
     const CASES: &[(&[Product], &str, StatementKind)] = &[
         // Reads.
         (ALL, "SELECT 1", Read),
@@ -1170,7 +1167,7 @@ mod tests {
         (PG, "SELECT * INTO TEMP copy FROM t", Ddl),
         (PG, "WITH x AS (SELECT 1) SELECT * INTO copy FROM x", Ddl),
         (MY, "SELECT a INTO DUMPFILE '/tmp/x' FROM t", Write),
-        // `REPLACE INTO` writes rows; it isn't `SELECT … INTO` (2026-12-09).
+        // `REPLACE INTO` writes rows; it isn't `SELECT … INTO`.
         (
             LITE,
             "WITH x AS (SELECT 1) REPLACE INTO t SELECT * FROM x",
@@ -1194,7 +1191,7 @@ mod tests {
         (MY, "/*!40101 SELECT bump_counter(1) */", Write),
         (PG, "EXPLAIN ANALYZE DELETE FROM t", Write),
         (PG, "EXPLAIN (ANALYZE, BUFFERS) UPDATE t SET a = 1", Write),
-        // Review 2026-12-08: a quoted option name, and a call in a slice.
+        // A quoted option name, and a call in a slice.
         (PG, "EXPLAIN (\"analyze\") DELETE FROM t", Write),
         (PG, "EXPLAIN (\"analyze\" false) DELETE FROM t", Read),
         (PG, "SELECT (ARRAY[1,2,3])[1:archive_orders(30)]", Write),
@@ -1202,7 +1199,7 @@ mod tests {
         (PG, "EXPLAIN (ANALYZE true) SELECT nextval('s')", Write),
         (MY, "EXPLAIN ANALYZE SELECT bump_counter(1)", Write),
         (PG, "EXPLAIN ANALYZE CREATE TABLE x AS SELECT 1", Ddl),
-        // Review 2026-12-08: quoted names, British spelling, MariaDB's
+        // Quoted names, British spelling, MariaDB's
         // `/*M!`, keywords Postgres doesn't reserve.
         (PG, "SELECT \"archive_orders\"(30)", Write),
         (PG, "SELECT public.\"archive_orders\"(30)", Write),
@@ -1297,7 +1294,7 @@ mod tests {
         (PG, "END", Transaction),
         (PG, "ABORT", Transaction),
         (LITE, "BEGIN IMMEDIATE", Transaction),
-        // Review 2026-12-08: what a read-only session must not run.
+        // What a read-only session must not run.
         (PG, "BEGIN READ WRITE", Write),
         (PG, "begin isolation level serializable, read write", Write),
         (ALL, "START TRANSACTION READ WRITE", Write),

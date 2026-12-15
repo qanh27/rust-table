@@ -105,7 +105,7 @@ impl WorkspaceWindow {
                         )
                         .into_any_element(),
                 ),
-                // A SQL tab: its editor, results below (M2-08).
+                // A SQL tab: its editor, results below.
                 State::Connected { .. }
                     if let Some(t) = c
                         .active_tab
@@ -161,7 +161,7 @@ impl WorkspaceWindow {
                         )
                         .into_any_element()
                 }
-                // A table's or view's structure (M1-24).
+                // A table's or view's structure.
                 State::Connected { .. }
                     if let Some(sv) =
                         self.structure_key().and_then(|k| self.structures.get(&k)) =>
@@ -226,7 +226,7 @@ impl WorkspaceWindow {
             .min_h_0()
             .flex()
             // Every pane edge's drag lands here: the body's box is what the
-            // sizes are measured from (`DESIGN.md`, Resizing panes).
+            // sizes are measured from.
             .on_drag_move(cx.listener(|this, e: &DragMoveEvent<PaneDrag>, _, cx| {
                 let pane = e.drag(cx).0;
                 if this.panes.drag(pane, e.event.position, e.bounds) {
@@ -258,7 +258,7 @@ impl WorkspaceWindow {
         )
     }
 
-    /// Whether the connection shown is production (its chrome, M3-16).
+    /// Whether the connection shown is production (its chrome).
     pub fn production_shown(&self) -> bool {
         self.ws
             .current()
@@ -351,7 +351,7 @@ impl WorkspaceWindow {
                     .into_any_element()
             }
             // Nothing is sent until the sheet is answered: no clock, and the
-            // sheet's own Cancel answers it (DESIGN.md, Title block).
+            // sheet's own Cancel answers it.
             (
                 _,
                 Activity::Running {
@@ -512,8 +512,7 @@ fn statement_banner(f: &StatementFailure, p: &Palette) -> Div {
     })
 }
 
-/// A SQL tab's Result tabs strip and the tab shown (`DESIGN.md`, SQL editor
-/// → Results).
+/// A SQL tab's Result tabs strip and the tab shown.
 /// `asking`: its job waits at a confirmation sheet, nothing sent yet.
 fn results(out: &RunOutput, asking: bool, focus: &FocusHandle, p: &Palette) -> Div {
     let tab = |id: usize, on: bool, failed: bool| {
@@ -580,7 +579,7 @@ fn results(out: &RunOutput, asking: bool, focus: &FocusHandle, p: &Palette) -> D
                 .on_click(move |_, window, cx| {
                     window.dispatch_action(Box::new(ShowResult { index: Some(i) }), cx)
                 })
-                // Its menu exports it: shown first (M4-04).
+                // Its menu exports it: shown first.
                 .on_mouse_down(MouseButton::Right, move |_, window, cx| {
                     window.dispatch_action(Box::new(ShowResult { index: Some(i) }), cx)
                 })

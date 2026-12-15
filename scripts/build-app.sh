@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds rust-table.app (M5-10; docs/planning/06-platform.md): a universal
+# Builds rust-table.app: a universal
 # release binary, Info.plist (bundle id, SQLite document types), the icon,
 # the licence notices (cargo-about, plus the bundled fonts' and icons'),
 # ad-hoc signed. Run from anywhere; writes target/app/rust-table.app.

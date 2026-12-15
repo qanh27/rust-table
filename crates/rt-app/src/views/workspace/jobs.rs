@@ -22,7 +22,7 @@ impl WorkspaceWindow {
         self.query_with(sql, None, window, cx, done);
     }
 
-    /// As `query`; with `stream`, a SQL tab's run (M2-09): the job pauses
+    /// As `query`; with `stream`, a SQL tab's run: the job pauses
     /// after `cap` rows, and its results go to the stream as they come
     /// rather than into the `Fetched` handed to `done`.
     pub(super) fn query_with(
@@ -161,7 +161,7 @@ impl WorkspaceWindow {
                     this._ticker = None;
                 }
                 // Our own DDL (CREATE, ALTER, DROP…) listed nothing new
-                // until ⌘R (2026-12-08).
+                // until ⌘R.
                 if schema.get() {
                     this.schema_changed(id, cx);
                 }

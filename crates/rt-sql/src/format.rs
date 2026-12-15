@@ -1,8 +1,8 @@
-//! Format SQL (M2-14; `DESIGN.md`, SQL editor → Format and EXPLAIN): each
+//! Format SQL: each
 //! statement through `sqlformat`, kept only when our tokenizer reads the
 //! same tokens after it (whitespace aside; comments, strings, quoted names
-//! and executable comments included). Anything else stays as written (`02-tech-stack.md`, SQL
-//! formatting): a formatter that changed meaning would be worse than none.
+//! and executable comments included). Anything else stays as written: a
+//! formatter that changed meaning would be worse than none.
 
 use sqlformat::{FormatOptions, Indent, QueryParams};
 

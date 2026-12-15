@@ -1,4 +1,4 @@
-//! M1-04: the Postgres session on PG 14 and 17: the shared suite, then what is
+//! The Postgres session on PG 14 and 17: the shared suite, then what is
 //! specific to Postgres (types and origins from `prepare`, text values,
 //! bound writes, error classes). Skips when `RT_TEST_PG*` is unset.
 
@@ -51,7 +51,7 @@ async fn shared_suite() {
     for (v, db) in servers() {
         let mut s = session(&db).await;
         assert_eq!(s.server().version.major, v);
-        // Read from the handshake (2026-12-15): what the server says when asked.
+        // Read from the handshake: what the server says when asked.
         let (_, events) = collect(&mut s, rt_sql::engines::postgres::SERVER_VERSION, &[]).await;
         let asked = rows(&events);
         let num: u32 = text(&asked[0][0]).unwrap().parse().unwrap();
@@ -182,7 +182,7 @@ async fn parameterised_reads_match_the_text_path() {
         assert_eq!(binary.last(), Some(&ResultEvent::Done { affected: None }));
 
         // Every type (numeric, timestamptz, json, arrays, inet …) comes back
-        // as the text path prints it, through a cursor (M1-40), in a
+        // as the text path prints it, through a cursor, in a
         // transaction or not, and leaves no cursor behind.
         let (_, text) = collect(&mut s, "SELECT * FROM types_pg ORDER BY id", &[]).await;
         let all = "SELECT * FROM types_pg WHERE id >= $1::text::int4 ORDER BY id";
@@ -248,7 +248,7 @@ async fn errors_are_classified_without_row_values() {
         );
         let (r, _) = collect(&mut s, "SELECT nope FROM k", &[]).await;
         // An unknown column (or table) carries its position too, for the
-        // editor's underline (2026-12-09).
+        // editor's underline.
         assert!(
             matches!(r, Err(DbError::Other { code: Some(ref c), position: Some(8), .. }) if c == "42703"),
             "{r:?}"
@@ -312,7 +312,7 @@ fn shape(events: &[ResultEvent]) -> Vec<String> {
         .collect()
 }
 
-/// M1-28: notices arrive with their statement, before its `Done`.
+/// Notices arrive with their statement, before its `Done`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn notices_arrive_with_their_statement() {
     for (v, db) in servers() {
@@ -348,7 +348,7 @@ async fn notices_arrive_with_their_statement() {
     }
 }
 
-/// M1-28: a script gives one result per statement, typed; the first error stops it.
+/// A script gives one result per statement, typed; the first error stops it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn scripts_give_one_result_per_statement() {
     for (v, db) in servers() {
@@ -385,7 +385,7 @@ async fn scripts_give_one_result_per_statement() {
     }
 }
 
-/// Session settings run without a description (2026-12-15): they still
+/// Session settings run without a description: they still
 /// take effect, end with no columns, and fail with the server's error.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn session_settings_run_at_once() {

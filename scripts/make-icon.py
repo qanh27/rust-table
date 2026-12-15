@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the app icon (DESIGN.md, App icon) as SVG, then, with
+"""Draws the app icon as SVG, then, with
 rsvg-convert and iconutil, the .icns the bundle uses:
 
     scripts/make-icon.py   # writes crates/rt-app/assets/icon/rust-table.{svg,icns,png}

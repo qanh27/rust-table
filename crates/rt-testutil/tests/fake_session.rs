@@ -1,4 +1,4 @@
-//! M1-02: the fake session passes the shared suite skeleton.
+//! The fake session passes the shared suite skeleton.
 
 use rt_testutil::fake::FakeSession;
 use rt_testutil::session_suite;

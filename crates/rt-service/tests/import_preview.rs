@@ -1,4 +1,4 @@
-//! M4-05: the fixture CSVs (`tests/fixtures/csv`) preview and map as the
+//! The fixture CSVs (`tests/fixtures/csv`) preview and map as the
 //! import sheet shows them.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.

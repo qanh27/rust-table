@@ -1,4 +1,4 @@
-//! M1-11: the schema cache, on a real SQLite file and on the fake.
+//! The schema cache, on a real SQLite file and on the fake.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]

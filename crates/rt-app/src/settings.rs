@@ -1,4 +1,4 @@
-//! Settings (M5-01; `DESIGN.md`, Settings window): what they are, their
+//! Settings: what they are, their
 //! defaults and ranges, as `settings.toml` keeps them. A GPUI global; views
 //! read it through [`current`] and follow changes with `observe_global`.
 //! No GPUI types beyond the global.
@@ -183,8 +183,8 @@ impl Field {
         }
     }
 
-    /// Applies `typed` to `s`, or says why it can't (`DESIGN.md`'s
-    /// wording); `s` is unchanged then.
+    /// Applies `typed` to `s`, or says why it can't; `s` is unchanged
+    /// then.
     pub fn apply(self, s: &mut Settings, typed: &str) -> Result<(), &'static str> {
         match self {
             Field::PageSize => s.page_size = whole(typed, 50, 5_000, PAGE_SIZE_RANGE)?,

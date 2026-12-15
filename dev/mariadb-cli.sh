@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# MariaDB's own `mariadb` client, run inside the dev container (M1-07's value
-# test). Homebrew's mysql 9 client can't log in to MariaDB: it dropped the
+# MariaDB's own `mariadb` client, run inside the dev container (for the CLI
+# value test). Homebrew's mysql 9 client can't log in to MariaDB: it dropped the
 # mysql_native_password plugin. Host and port arguments name the published
 # port, so they're replaced with the container's own; the password comes
 # from MYSQL_PWD.

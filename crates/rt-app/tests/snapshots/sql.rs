@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// M2-06: ⌘↩ in the SQL editor runs the statement at the caret (only that
+/// ⌘↩ in the SQL editor runs the statement at the caret (only that
 /// one), or those selected; ⌘⇧↩ runs them all, stopping at a failure. The
 /// running statement is marked, and ⌘. in the editor cancels a 60 s sleep,
 /// after which the session answers. On SQLite, Postgres 17 and MySQL 8.4.
@@ -127,7 +127,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             ["SELECT 1 AS a", "SELECT 2 AS b", "SELECT 3 AS c"],
             "{engine:?}"
         );
-        // The toolbar's buttons (`DESIGN.md` → SQL editor → Run buttons):
+        // The toolbar's buttons:
         // Run current is the toolbar's last control, Run all just before it.
         let click = |cx: &mut HeadlessAppContext, x: f32| {
             use gpui_kit::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput};
@@ -196,8 +196,8 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             Activity::Failed { .. }
         ));
         let failure = cx.update(|cx| w.read(cx).statement_failure(cx));
-        // Postgres names where the unknown table is, so it is underlined
-        // (2026-12-09); the others give no position.
+        // Postgres names where the unknown table is, so it is underlined;
+        // the others give no position.
         let at = (engine == Engine::Postgres).then_some(24..31);
         assert!(
             matches!(&failure, Some((class, Some(_), a)) if class == "The statement failed." && *a == at),
@@ -212,7 +212,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             "{engine:?}: a failure shows Messages"
         );
 
-        // M2-12: ⌘Y lists what the editor ran, newest first, failures
+        // ⌘Y lists what the editor ran, newest first, failures
         // included; words find by statement and by connection; ↵ opens the
         // statement in a new SQL tab, not run.
         let act = |cx: &mut HeadlessAppContext, a: Box<dyn gpui_kit::Action>| {
@@ -280,7 +280,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
         act(&mut cx, Box::new(rt_app::actions::CloseTab));
         assert_eq!(cx.update(|cx| w.read(cx).editor()), Some(editor.clone()));
 
-        // M2-13: saved queries. Save a tab, save again, rename; no tab
+        // Saved queries. Save a tab, save again, rename; no tab
         // takes a saved query's name; ⌘P opens one, or brings it forward;
         // delete keeps the tab.
         let tab = |cx: &mut HeadlessAppContext| {
@@ -312,8 +312,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
         };
         let is_saved = |cx: &mut HeadlessAppContext| cx.update(|cx| w.read(cx).is_saved_query(cx));
         let (tabs, _) = tab(&mut cx);
-        // A SQL tab shown with Ctrl-Tab gets the caret, as ⌘E's does
-        // (2026-12-09).
+        // A SQL tab shown with Ctrl-Tab gets the caret, as ⌘E's does.
         let editor_focused = |cx: &mut HeadlessAppContext| {
             cx.update_window(handle, |_, window, cx| {
                 use gpui_kit::Focusable as _;
@@ -400,7 +399,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             "{engine:?}"
         );
 
-        // M2-08: SELECT, UPDATE, SELECT: two result tabs and Messages.
+        // SELECT, UPDATE, SELECT: two result tabs and Messages.
         let t = format!("rt_m208_{}", std::process::id());
         // The MySQL connection names no database.
         let pick = match engine {
@@ -465,7 +464,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             );
             shots.extend(shot(&mut cx, handle, "sql-editor-messages-film"));
         }
-        // M2-14: ⌘⌥E shows the plan as text and never runs the statement,
+        // ⌘⌥E shows the plan as text and never runs the statement,
         // a write included; ⌘⌥F formats, ⌘Z undoes it.
         let delete = format!("DELETE FROM {t} WHERE id = 11");
         run(&mut cx, &delete, 0..0, "cmd-alt-e");
@@ -487,7 +486,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             "cmd-enter",
         );
         assert_eq!(texts(&mut cx, 0), ["11", "12"], "{engine:?}: not run");
-        // A write's RETURNING rows get a result tab (2026-12-09).
+        // A write's RETURNING rows get a result tab.
         if engine != Engine::MySql {
             let returning = format!("UPDATE {t} SET id = id WHERE id = 11 RETURNING id");
             run(&mut cx, &returning, 0..0, "cmd-enter");
@@ -529,7 +528,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             "{engine:?}"
         );
 
-        // M2-16: a read with no rows is still a tab; with nothing to run,
+        // A read with no rows is still a tab; with nothing to run,
         // nothing changes.
         run(
             &mut cx,
@@ -559,7 +558,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             );
         }
 
-        // M2-15: ⌘⇧L's query log lists the editor's statements and the
+        // ⌘⇧L's query log lists the editor's statements and the
         // app's own (marked), newest first; the app's hide; Copy copies.
         press(&mut cx, handle, &["cmd-shift-l"]);
         run(&mut cx, "SELECT   42 AS logged", 0..0, "cmd-enter");
@@ -619,7 +618,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             assert!(m[1].contains("rt says hi"), "{m:?}");
         }
 
-        // M2-09: the row cap (1,000 here). The grid fills to the cap and
+        // The row cap (1,000 here). The grid fills to the cap and
         // the run pauses; Load more reads the next 1,000; another run drops
         // the rest; Load all reads to the end; ⌘. while paused cancels.
         const ROWS: &str = "WITH d(n) AS (SELECT 0 UNION ALL SELECT 1 UNION ALL SELECT 2 \
@@ -695,7 +694,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             cx.update(|cx| w.read(cx).run_messages()),
             ["SELECT 7 — 1 row"]
         );
-        // Paused, the toolbar keeps Run current (Run buttons, 2026-12-15):
+        // Paused, the toolbar keeps Run current:
         // a click runs the caret's statement and drops the paused run.
         start_paused(&mut cx);
         cx.update_window(handle, |_, window, cx| {
@@ -737,7 +736,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
         });
         assert_eq!(shown(&mut cx), 100_000, "{engine:?}");
         // Six digits: the gutter widens to fit "100000", which 46px cut
-        // to "00000" (2026-12-08).
+        // to "00000".
         let gutter = cx.update(|cx| {
             let grid = w.read(cx).result_grid(0).unwrap();
             let g = grid.read(cx);
@@ -768,7 +767,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             m.len() == 1 && m[0].ends_with("— Cancelled"),
             "{engine:?}: {m:?}"
         );
-        // ⌘Y lists it as cancelled, not failed (2026-12-09).
+        // ⌘Y lists it as cancelled, not failed.
         let found = cx.update(|cx| {
             cx.global::<rt_app::history::History>()
                 .search(&name)
@@ -782,7 +781,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
         );
         cx.update(|cx| rt_app::settings::update(cx, |s| s.row_cap = 10_000));
 
-        // M2-10: completion. A table in the database the sidebar lists.
+        // Completion. A table in the database the sidebar lists.
         let ac = format!("rt_ac_{}", std::process::id());
         let listed = current(&mut cx).catalog.database.clone();
         let made = match engine {
@@ -874,7 +873,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
         press(&mut cx, handle, &["escape"]);
         assert_eq!(menu(&mut cx), None, "{engine:?}");
         // A run closes the list: it stayed over the editor, and the next ↵
-        // took its name (2026-12-08).
+        // took its name.
         let typed = format!("SELECT * FROM {ac}");
         put(&mut cx, &typed, typed.len());
         press(&mut cx, handle, &["ctrl-space"]);
@@ -907,14 +906,14 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             "cmd-shift-enter",
         );
 
-        // M2-07: a syntax error underlines the token the server points at,
+        // A syntax error underlines the token the server points at,
         // in the editor's text (here on line 3); at the end, the last token.
         let code = match engine {
             Engine::Postgres => "42601",
             Engine::MySql => "1064",
             _ => "SQLITE_ERROR",
         };
-        // M2-14: ⌘⌥E's failure points into the statement as typed, past the
+        // ⌘⌥E's failure points into the statement as typed, past the
         // EXPLAIN put before it.
         for (text, token, keys) in [
             (
@@ -976,7 +975,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
             Some(10..text.len() - 1),
             "{engine:?}"
         );
-        // M2-16 loading: nothing in Messages yet ("Running…"); Messages
+        // Loading: nothing in Messages yet ("Running…"); Messages
         // alone until the server names the result's columns (SQLite does
         // before counting).
         let tabs = cx.update(|cx| w.read(cx).result_tabs());
@@ -1030,7 +1029,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
         let a = current(&mut cx).activity().clone();
         assert!(matches!(a, Activity::Cancelled { .. }), "{engine:?}: {a:?}");
         assert_eq!(cx.update(|cx| w.read(cx).running_range()), None);
-        // M2-16 cancelled: its Messages line says so.
+        // Cancelled: its Messages line says so.
         let m = cx.update(|cx| w.read(cx).run_messages());
         assert!(
             m.len() == 1 && m[0].ends_with("— Cancelled"),
@@ -1058,7 +1057,7 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
     shots
 }
 
-/// M2-05: SQL tabs on a SQLite connection. ⌘E opens "SQL Query 1" with
+/// SQL tabs on a SQLite connection. ⌘E opens "SQL Query 1" with
 /// the caret in its editor; typing, undo and redo, and ⌘F (the editor's own
 /// find) work there. A tab renamed through its name field keeps its new
 /// name; an empty or taken name isn't taken. The text is saved as you type
@@ -1310,7 +1309,7 @@ pub(super) fn sql_editor_flow() -> Vec<PathBuf> {
         "the keys reached the editor"
     );
     // Headless debug builds are slow; this catches a cost that grows with
-    // the text, not a dropped frame (see `docs/gpui-notes.md`).
+    // the text, not a dropped frame.
     assert!(max < std::time::Duration::from_millis(500), "{max:?}");
 
     cx.update_window(handle, |_, window, _| window.remove_window())

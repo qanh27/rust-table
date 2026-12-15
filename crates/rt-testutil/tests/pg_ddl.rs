@@ -1,4 +1,4 @@
-//! M1-32 on PG 14 and 17: `rt_sql::ddl::create_table` for every table of a
+//! On PG 14 and 17: `rt_sql::ddl::create_table` for every table of a
 //! fixture, run in a fresh database, gives the same catalog back.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
@@ -137,7 +137,7 @@ async fn catalog_shapes_round_trip() {
     }
 }
 
-/// Review 2026-12-08: an EXCLUDE constraint is in the generated DDL and
+/// An EXCLUDE constraint is in the generated DDL and
 /// comes back the same; an invalid unique index (a failed `CREATE UNIQUE
 /// INDEX CONCURRENTLY`) is neither listed nor a key.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

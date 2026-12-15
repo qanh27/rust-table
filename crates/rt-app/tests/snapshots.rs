@@ -1,7 +1,7 @@
-//! Offscreen snapshots of views in both themes (M1-44, M1-15): a headless
+//! Offscreen snapshots of views in both themes: a headless
 //! app with the platform's text system and GPUI's Metal headless renderer,
 //! so they need no display and run in CI. `RT_SNAPSHOTS=<dir>` writes
-//! `<name>-film.png` and `<name>-print.png` for comparison with `DESIGN.md`.
+//! `<name>-film.png` and `<name>-print.png`.
 //!
 //! `harness = false`: the Mac platform must be created on the main thread,
 //! and libtest runs tests on threads of its own.
@@ -101,7 +101,7 @@ fn both_themes<V: Render + 'static>(
     written
 }
 
-/// The board's connections (design/boards.html, Board 5).
+/// Sample connections.
 fn sample() -> Connections {
     let conn = |name: &str, group: &str, env, engine, endpoint| ConnectionConfig {
         id: ConnectionId::new(),
@@ -226,7 +226,7 @@ fn wait_for(
     }
 }
 
-/// M1-21: a 700-row table paged through the real app on SQLite, and on
+/// A 700-row table paged through the real app on SQLite, and on
 /// Postgres 17 and MySQL 8.4 when their URLs are set: first page in key
 /// order, next, jump, the exact count, previous.
 /// JSON text without the whitespace between tokens.
@@ -325,7 +325,7 @@ fn press(cx: &mut HeadlessAppContext, handle: gpui_kit::AnyWindowHandle, keys: &
     }
 }
 
-/// The grid alone on its ground (M1-20, Board 6).
+/// The grid alone on its ground.
 struct GridShot {
     table: gpui_kit::Entity<
         gpui_kit::component::table::TableState<rt_app::components::data_grid::DataGrid>,
@@ -523,7 +523,7 @@ fn orders_page(n: usize) -> rt_app::components::data_grid::GridData {
     rt_app::components::data_grid::GridData { columns, rows }
 }
 
-/// A fleet database's objects, as the catalog lists them (Board 1, 14).
+/// A fleet database's objects, as the catalog lists them.
 fn fleet_objects() -> Vec<rt_core::DbObject> {
     use rt_core::ObjectKind::*;
     let o = |schema: &str, name: &str, kind, table: Option<&str>| rt_core::DbObject {
@@ -614,13 +614,13 @@ fn main() {
                     window,
                     cx,
                 );
-                // M1-37: a range of cells (active at the bottom right).
+                // A range of cells (active at the bottom right).
                 table.update(cx, |t, _| {
                     let s = t.delegate_mut().selection_mut();
                     s.click_cell(rt_app::grid::Pos { row: 1, col: 1 }, false);
                     s.click_cell(rt_app::grid::Pos { row: 3, col: 3 }, true);
                 });
-                // M1-22: two sort keys, so each arrow shows its position.
+                // Two sort keys, so each arrow shows its position.
                 let by = |column: &str, descending| rt_sql::browse::SortKey {
                     column: column.into(),
                     descending,
@@ -664,7 +664,7 @@ fn main() {
                     for (i, c) in [staging, local, lite].into_iter().enumerate() {
                         w.insert(c, connected(i as u64 + 2), cx);
                     }
-                    // M3-16: the chrome is production's only while it's shown.
+                    // The chrome is production's only while it's shown.
                     assert!(!w.production_shown());
                     w.insert(prod, connected(1), cx);
                     assert!(w.production_shown());
@@ -692,17 +692,17 @@ fn main() {
                     w
                 })
             });
-            // M1-40: the filter bar editing two filters, the same applied as
+            // The filter bar editing two filters, the same applied as
             // chips with a sort, and a filter nothing matches.
             for (name, state) in [
                 ("workspace-filters", 0),
                 ("workspace-filtered", 1),
                 ("workspace-no-match", 2),
-                // M2-19: Raw SQL refusing two statements, then a condition
+                // Raw SQL refusing two statements, then a condition
                 // applied as its chip.
                 ("workspace-raw-refused", 3),
                 ("workspace-raw-filtered", 4),
-                // M5-05: a raw condition nothing matches.
+                // A raw condition nothing matches.
                 ("workspace-raw-no-match", 5),
             ] {
                 let prod = sample().connections[0].clone();
@@ -777,7 +777,7 @@ fn main() {
                     })
                 });
             }
-            // M1-21: a table's page with its pager (Board 1).
+            // A table's page with its pager.
             let conns = sample().connections;
             let prod = conns[0].clone();
             both_themes("workspace-table", size, move |window, cx| {
@@ -810,7 +810,7 @@ fn main() {
                     w
                 })
             });
-            // M1-23: the row detail panel on the third row, then the cell
+            // The row detail panel on the third row, then the cell
             // viewer on a JSON value and on a binary one.
             for (name, viewer) in [
                 ("workspace-row-detail", None),
@@ -859,7 +859,7 @@ fn main() {
                     })
                 });
             }
-            // M1-24: the Structure view of `orders`, and of a small table
+            // The Structure view of `orders`, and of a small table
             // (its DDL in view).
             for name in ["workspace-structure", "workspace-structure-ddl"] {
                 let prod = sample().connections[0].clone();
@@ -893,12 +893,12 @@ fn main() {
                     })
                 });
             }
-            // M1-25: an empty table, a page that failed, a function's tab.
+            // An empty table, a page that failed, a function's tab.
             for name in [
                 "workspace-empty-table",
                 "workspace-page-failed",
                 "workspace-function",
-                // M5-05: a table whose first page is being read.
+                // A table whose first page is being read.
                 "workspace-loading-table",
             ] {
                 let prod = sample().connections[0].clone();
@@ -985,7 +985,7 @@ fn main() {
                     w
                 })
             });
-            // Board 14: the sidebar's states, in a short window.
+            // The sidebar's states, in a short window.
             let short = gpui_kit::size(px(WINDOW.0), px(520.));
             let sidebar = |name: &str, loaded: fn() -> Loaded, filter: &'static str| {
                 let prod = sample().connections[0].clone();
@@ -1001,7 +1001,7 @@ fn main() {
                     })
                 })
             };
-            // Board 15: the picker.
+            // The picker.
             let pick = |name: &str, open: bool, filter: &'static str| {
                 let prod = sample().connections[0].clone();
                 both_themes(name, short, move |window, cx| {
@@ -1020,7 +1020,7 @@ fn main() {
             pick("picker-switch", false, "");
             pick("picker-open", true, "ordl");
             pick("picker-none", true, "zzq");
-            // M2-12: ⌘Y over a few statements, two connections, one failed.
+            // ⌘Y over a few statements, two connections, one failed.
             let prod = sample().connections[0].clone();
             both_themes("picker-history", short, move |window, cx| {
                 let prod = prod.clone();

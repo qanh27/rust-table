@@ -5,8 +5,8 @@ use crate::quote::quote_ident;
 use crate::tokens::TokenKind;
 
 /// The first `n` words of `sql`, upper-cased, read as `classify` reads
-/// them: comments skipped, MySQL's `/*! … */` read inside (review
-/// 2026-12-15: mysqldump's `/*!40101 SET … */` counted rows here and was a
+/// them: comments skipped, MySQL's `/*! … */` read inside
+/// (mysqldump's `/*!40101 SET … */` counted rows here and was a
 /// SET there).
 fn leading_words(d: &Dialect, sql: &str, n: usize) -> Vec<String> {
     crate::classify::significant(d, sql)
@@ -35,13 +35,13 @@ pub fn failed_transaction_probe() -> &'static str {
     "SELECT 1"
 }
 
-/// The connection test's statement (M1-36): the same on every engine.
+/// The connection test's statement: the same on every engine.
 pub fn ping() -> &'static str {
     "SELECT 1"
 }
 
 /// The effect of a script on the transaction: its last statement that
-/// opens or ends one (review 2026-12-08: `UPDATE …; COMMIT` ends it).
+/// opens or ends one (`UPDATE …; COMMIT` ends it).
 pub fn script_transaction_effect(d: &Dialect, sql: &str) -> Option<TxEffect> {
     crate::split::split(d, sql)
         .into_iter()
@@ -84,7 +84,7 @@ pub fn transaction_effect(d: &Dialect, sql: &str) -> Option<TxEffect> {
 /// Whether `sql` only reads (SELECT, VALUES, TABLE, SHOW, EXPLAIN, FETCH,
 /// and WITH … SELECT): its row count is rows returned, not rows affected.
 /// Postgres's `SELECT … INTO name` returns none: its count is the rows
-/// put in the table it makes, as `CREATE TABLE … AS` (2026-12-09).
+/// put in the table it makes, as `CREATE TABLE … AS`.
 pub fn reads_only(d: &Dialect, sql: &str) -> bool {
     let first = leading_words(d, sql, 1);
     match first.first().map(String::as_str) {
@@ -100,7 +100,7 @@ pub fn reads_only(d: &Dialect, sql: &str) -> bool {
 
 /// Whether `sql`'s affected count is a count of rows. A session setting
 /// (`SET`, `USE`, `RESET`) changes none, though MySQL answers it with 0:
-/// its Messages line reads "Done", as on Postgres (2026-12-09).
+/// its Messages line reads "Done", as on Postgres.
 pub fn counts_rows(d: &Dialect, sql: &str) -> bool {
     let first = leading_words(d, sql, 1);
     !matches!(
@@ -109,18 +109,18 @@ pub fn counts_rows(d: &Dialect, sql: &str) -> bool {
     )
 }
 
-/// Opens the transaction a change set's statements run in (M3-05).
+/// Opens the transaction a change set's statements run in.
 pub fn begin_transaction() -> &'static str {
     "BEGIN"
 }
 
-/// Ends the user's open transaction: closing a tab asks which (M2-21).
+/// Ends the user's open transaction: closing a tab asks which.
 pub fn end_transaction(commit: bool) -> &'static str {
     if commit { "COMMIT" } else { "ROLLBACK" }
 }
 
 /// A savepoint around one imported row, so a row the server refuses can
-/// be skipped without ending the transaction (M4-06; Postgres aborts the
+/// be skipped without ending the transaction (Postgres aborts the
 /// whole transaction on a failed statement otherwise). The same text on
 /// every engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -2,5 +2,5 @@
 channel = "1.100.1"
 components = ["rustfmt", "clippy"]
 profile = "minimal"
-# make app builds a universal binary (M5-10).
+# make app builds a universal binary.
 targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]

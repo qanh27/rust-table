@@ -185,7 +185,7 @@ impl WorkspaceWindow {
         });
     }
 
-    /// The pager row under the grid (`DESIGN.md`, Grid → Pager).
+    /// The pager row under the grid.
     pub(super) fn pager_bar(&self, tv: &TableView, p: &Palette) -> impl IntoElement {
         let pager = &tv.pager;
         let nav = |id: &'static str, icon: IconName, on: bool, action: Box<dyn Action>| {

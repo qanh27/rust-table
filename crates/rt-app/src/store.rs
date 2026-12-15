@@ -1,5 +1,5 @@
-//! App storage in `~/Library/Application Support/rust-table/` (M1-14):
-//! `connections.json`, `state.json` (M1-38) and `settings.toml` (M5-01). Files
+//! App storage in `~/Library/Application Support/rust-table/`:
+//! `connections.json`, `state.json` and `settings.toml`. Files
 //! are written atomically (temp file, fsync, rename). A file that can't be
 //! read as ours is moved aside as `<name>.broken` and the defaults are used,
 //! so the app always starts; the caller tells the user.
@@ -21,8 +21,8 @@ const STATE: &str = "state.json";
 const SETTINGS: &str = "settings.toml";
 
 /// What the app remembers between runs that isn't a connection: each
-/// table's column layout (M1-38), each connection's SQL tabs (M2-05) and
-/// the main window's session (M5-07).
+/// table's column layout, each connection's SQL tabs and
+/// the main window's session.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AppState {
     /// By [`AppState::table_key`].
@@ -35,7 +35,7 @@ pub struct AppState {
     pub session: Session,
 }
 
-/// The main window as it was left (`DESIGN.md`, Session restore).
+/// The main window as it was left.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Session {
     /// Its connection tabs, in order.
@@ -47,7 +47,7 @@ pub struct Session {
     /// The window's place and size: x, y, width, height.
     #[serde(default)]
     pub bounds: Option<[f32; 4]>,
-    /// The pane sizes the user dragged (`DESIGN.md`, Resizing panes).
+    /// The pane sizes the user dragged.
     #[serde(default)]
     pub panes: crate::panes::Panes,
 }
@@ -214,13 +214,13 @@ pub struct Loaded<T> {
     pub broken: Option<PathBuf>,
 }
 
-/// `~/Library/Application Support/rust-table` (chosen with M1-15).
+/// `~/Library/Application Support/rust-table`.
 pub fn app_dir() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
     Some(PathBuf::from(home).join("Library/Application Support/rust-table"))
 }
 
-/// The app's log (`DESIGN.md`, About window): macOS's place for it.
+/// The app's log: macOS's place for it.
 pub fn log_file() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
     Some(PathBuf::from(home).join("Library/Logs/rust-table/rust-table.log"))
@@ -519,8 +519,7 @@ mod tests {
         let store = Store::new(&d);
         fs::create_dir_all(&d).unwrap();
         let path = d.join(CONNECTIONS);
-        // Each broken file is kept: an older copy is never replaced
-        // (review 2026-12-08).
+        // Each broken file is kept: an older copy is never replaced.
         let names = [
             "connections.json.broken",
             "connections.json.broken-2",

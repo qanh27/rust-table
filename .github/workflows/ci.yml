@@ -5,7 +5,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  # M3-04: the change-set property test at full size (local default is smaller).
+  # The change-set property test at full size (local default is smaller).
   RT_CHANGESET_CASES_SQLITE: "10000"
   RT_CHANGESET_CASES: "1000"
   RT_TEST_PG14: postgres://rt:rt@127.0.0.1:54314/postgres
@@ -13,12 +13,12 @@ env:
   RT_TEST_MYSQL80: mysql://root:rt@127.0.0.1:33080
   RT_TEST_MYSQL84: mysql://root:rt@127.0.0.1:33084
   RT_TEST_MARIADB114: mysql://root:rt@127.0.0.1:33114
-  # M1-08 TLS servers, started by dev/tls-up.sh in the linux job.
+  # TLS servers, started by dev/tls-up.sh in the linux job.
   RT_TEST_PGTLS: postgres://rt:rt@localhost:54399/postgres
   RT_TEST_PGTLS_EXPIRED: postgres://rt:rt@localhost:54398/postgres
   RT_TEST_MYTLS: mysql://root:rt@localhost:33099
   RT_TEST_MYTLS_EXPIRED: mysql://root:rt@localhost:33098
-  # M1-09 SSH tunnels: the ssh service reaches pg17 by its service name.
+  # SSH tunnels: the ssh service reaches pg17 by its service name.
   RT_TEST_SSH: ssh://rt:rt@127.0.0.1:2222
   RT_TEST_SSH_DB: postgres://rt:rt@pg17:5432/postgres
 
@@ -73,14 +73,14 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: scripts/check-layers.sh
       - run: cargo clippy --workspace --exclude rt-app --all-targets -- -D warnings
-      # M1-07 compares values with each engine's CLI (the runner image has all three).
+      # The value test compares values with each engine's CLI (the runner image has all three).
       - run: psql --version && mysql --version && sqlite3 --version
       - run: cargo test --workspace --exclude rt-app
       - uses: EmbarkStudios/cargo-deny-action@v2
 
   macos:
     runs-on: macos-15
-    # The app's flows run against real servers (review 2026-12-08): Postgres 17
+    # The app's flows run against real servers: Postgres 17
     # and MySQL 8.4 from Homebrew (no Docker here). The servers this job has
     # not got are empty, which rt_testutil::url reads as unset.
     env:

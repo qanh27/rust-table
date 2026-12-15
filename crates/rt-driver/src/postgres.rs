@@ -1,4 +1,4 @@
-//! Postgres session (Spike D1, docs/driver-notes.md): each statement is
+//! Postgres session: each statement is
 //! described with `prepare` (types, origins), then run as the same text with
 //! `simple_query_raw`, so the server formats every value. The row stream is
 //! fed through a bounded channel from the connection task: when our reader
@@ -7,8 +7,7 @@
 //! Statements with bound parameters (built by `rt-sql`, values as text with
 //! `$n::text::<type>` casts) go through the extended protocol, whose rows are
 //! binary: [`binary_cell`] prints the common types as the server's text
-//! output would and refuses the rest (decision in
-//! docs/planning/02-tech-stack.md, 2026-12-07). TLS: [`crate::tls`].
+//! output would and refuses the rest. TLS: [`crate::tls`].
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -173,8 +172,8 @@ async fn cancel(token: &CancelToken, tls: &Option<PgTls>) -> Result<(), tokio_po
 /// The version the server reported while connecting (`server_version`,
 /// "17.2 (Debian 17.2-1.pgdg120+1)"), as `server_version_num` would give it:
 /// major and minor, Postgres 10 and later. `None` for anything else (a
-/// beta, an older server, a look-alike): then it is asked (2026-12-15: a
-/// round trip saved on every session's connect).
+/// beta, an older server, a look-alike): then it is asked. Reading it here
+/// saves a round trip on every session's connect.
 fn reported_version(text: &str) -> Option<Version> {
     let number = text.split_whitespace().next()?;
     let mut parts = number.split('.');
@@ -254,7 +253,7 @@ impl PgSession {
         out: &ResultTx,
     ) -> Result<ExecOutcome, DbError> {
         // A session setting (`SET`, `RESET`) has no rows to describe: run
-        // it at once, one round trip, not two (2026-12-15: every session's
+        // it at once, one round trip, not two (every session's
         // own `SET standard_conforming_strings` paid for a description).
         if params.is_empty() && !rt_sql::session::counts_rows(&self.dialect, sql) {
             let outcome = self.run_text(sql, None, out).await;
@@ -284,7 +283,7 @@ impl PgSession {
             // Some statements run but can't be described: names only. In a
             // transaction the failed description has already failed it, so
             // the run can only say so: the description's error is the one
-            // that tells why (review 2026-12-08).
+            // that tells why.
             Err(e) => match self.run_text(sql, None, out).await {
                 Err(DbError::Other { code: Some(c), .. })
                     if Some(c.as_str()) == self.dialect.failed_transaction =>
@@ -507,8 +506,8 @@ fn bind(params: &[Value]) -> Result<Vec<Box<dyn ToSql + Sync + Send + '_>>, DbEr
 /// How [`binary_cell`] prints a type's binary form; `None` for a type it
 /// doesn't print. Not floats: Postgres prints them its own way (`1e+20`, a
 /// `real` as `1.1`), and the row key's text must be the server's for
-/// `key_predicate` to find the row (M1-42). One list (review 2026-12-15:
-/// the check and the printer each listed the types).
+/// `key_predicate` to find the row. One list (the check and the printer
+/// each listed the types).
 #[derive(Clone, Copy)]
 enum Bin {
     Utf8,
@@ -637,7 +636,7 @@ impl Session for PgSession {
 
     /// All sent before the first answer, each parsed, bound and run in one
     /// message (`query_typed`, its parameters text), so a table's structure
-    /// costs one round trip, not two per statement (2026-12-15: seven
+    /// costs one round trip, not two per statement (seven
     /// statements, 14 round trips). `None` when a parameter isn't text or a
     /// column has a type [`binary_cell`] doesn't print: one by one then.
     async fn read_all(

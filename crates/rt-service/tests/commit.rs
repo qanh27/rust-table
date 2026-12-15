@@ -1,4 +1,4 @@
-//! M3-05: `Job::Commit` on every engine. A revision is confirmed, runs in
+//! `Job::Commit` on every engine. A revision is confirmed, runs in
 //! one transaction and reads its new rows back; every failure (rejected,
 //! a row changed since it was loaded, a constraint, the connection lost
 //! mid-commit) leaves the table as it was, and names the statement where
@@ -170,7 +170,7 @@ async fn scenarios(cx: &Ctx<'_>, kill: Kill, name: &str) {
         [row("1", "A"), row("3", "c"), row("4", "d")],
         "{name}"
     );
-    // The query log shows the revision as the user's (M2-15), not hidden
+    // The query log shows the revision as the user's, not hidden
     // with the app's own statements.
     let log = service.log_since(0);
     let mine: Vec<&str> = log
@@ -189,8 +189,8 @@ async fn scenarios(cx: &Ctx<'_>, kill: Kill, name: &str) {
         "{name}: {mine:?}"
     );
 
-    // Too long for VARCHAR(20): refused, not cut short (review
-    // 2026-12-08; SQLite doesn't limit lengths).
+    // Too long for VARCHAR(20): refused, not cut short (SQLite
+    // doesn't limit lengths).
     if !matches!(kill, Kill::None) {
         cx.reset().await;
         let mut c = ChangeSet::new(vec![0]);
@@ -317,8 +317,7 @@ async fn scenarios(cx: &Ctx<'_>, kill: Kill, name: &str) {
             break;
         }
     }
-    // Until the server shows the update waiting on the lock (no fixed
-    // sleep: review 2026-12-08).
+    // Until the server shows the update waiting on the lock (no fixed sleep).
     let waiting = match kill {
         Kill::Postgres => format!(
             "SELECT COUNT(*) FROM pg_stat_activity WHERE pid = {id} AND wait_event_type = 'Lock'"
@@ -482,7 +481,7 @@ fn a_failed_rollback_closes_the_session() {
 }
 
 /// A cancel that comes while the revision is finishing doesn't turn a
-/// committed revision into a failed one (review 2026-12-08): the app would
+/// committed revision into a failed one: the app would
 /// keep its lines and issue them again.
 #[test]
 fn a_late_cancel_leaves_a_committed_revision_committed() {
@@ -553,7 +552,7 @@ fn read_only_refuses_a_revision() {
     );
 }
 
-/// Review 2026-12-08: a SQLite key column with no declared type keeps the
+/// A SQLite key column with no declared type keeps the
 /// storage class written (here an integer and a text), while the app
 /// loaded both as text. Editing and deleting each row hits that row; a
 /// rejected revision leaves the table as it was.
@@ -622,7 +621,7 @@ fn an_untyped_sqlite_key_finds_its_row() {
     });
 }
 
-/// Review 2026-12-08: a `char(n)` column reads back padded (Postgres), so
+/// A `char(n)` column reads back padded (Postgres), so
 /// "only if unchanged" must still find the row; and a change to it made
 /// meanwhile still stops the revision. Every engine.
 #[test]
@@ -712,7 +711,7 @@ fn a_padded_char_column_is_unchanged() {
     }
 }
 
-/// Review 2026-12-08: a cancel stops a revision between its statements:
+/// A cancel stops a revision between its statements:
 /// the next one isn't sent, and the transaction is rolled back.
 #[test]
 fn a_cancel_stops_a_revision_between_statements() {
@@ -768,7 +767,7 @@ fn a_cancel_stops_a_revision_between_statements() {
     });
 }
 
-/// Review 2026-12-08: a connection lost at the COMMIT itself leaves the
+/// A connection lost at the COMMIT itself leaves the
 /// outcome unknown, and says so; the session is gone.
 #[test]
 fn a_connection_lost_at_commit_is_an_unknown_outcome() {
@@ -805,7 +804,7 @@ fn a_connection_lost_at_commit_is_an_unknown_outcome() {
     });
 }
 
-/// Review 2026-12-08 (test gap): a new row left to its identity is read
+/// A new row left to its identity is read
 /// back, through the commit job, with the key the server gave it, on every
 /// engine (RETURNING, or the last insert id).
 #[test]
@@ -882,7 +881,7 @@ fn a_new_row_reads_back_its_identity() {
 
 /// A BIT column arrives as bytes: "only if unchanged" still finds the row
 /// (MySQL read the bytes as a number's text and failed in strict mode),
-/// and a change to it made meanwhile still stops the revision (2026-12-09).
+/// and a change to it made meanwhile still stops the revision.
 #[test]
 fn a_bit_column_is_unchanged() {
     let servers: [fn() -> Option<TestDb>; 3] = [

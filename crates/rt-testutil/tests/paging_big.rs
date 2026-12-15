@@ -1,4 +1,4 @@
-//! M1-21's timing check: the first page of a 10-million-row table, and a
+//! A timing check: the first page of a 10-million-row table, and a
 //! page far in, through the real driver with `rt_sql::browse::table_query`.
 //! Slow to set up (it fills the table), so it is ignored by default:
 //! `cargo test -p rt-testutil --test paging_big -- --ignored --nocapture`.

@@ -1,4 +1,4 @@
-//! When rust-table fails (M5-12; `DESIGN.md`, When rust-table fails): every
+//! When rust-table fails: every
 //! panic is written to the log; one on the main thread, which ends the app,
 //! also shows a macOS alert pointing at the log. The alert is `osascript`'s,
 //! shown from the hook itself: a panic in a GPUI callback aborts the

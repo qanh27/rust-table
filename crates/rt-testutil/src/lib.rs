@@ -466,7 +466,7 @@ mod tests {
     }
 }
 
-/// M0-10: every fixture loads on every engine version in the matrix.
+/// Every fixture loads on every engine version in the matrix.
 #[cfg(test)]
 mod fixture_tests {
     use super::*;

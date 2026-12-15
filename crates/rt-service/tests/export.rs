@@ -1,4 +1,4 @@
-//! M4-01: `Job::Export` as CSV on every engine. The file holds exactly the
+//! `Job::Export` as CSV on every engine. The file holds exactly the
 //! first result, quoted as Postgres's own `COPY … CSV` quotes it (checked
 //! byte for byte against `psql`); it goes through the gate as the same
 //! statement would; a cancel or a failure leaves no file; and a 1M-row
@@ -137,7 +137,7 @@ fn csv_on_every_engine() {
                             .any(|e| e.sql == select && !e.internal && e.rows == 5),
                         "{at}"
                     );
-                    // JSON (M4-02): the same rows; numbers as the server wrote them.
+                    // JSON: the same rows; numbers as the server wrote them.
                     let path = file(&format!("{label}-{mode:?}-json"));
                     let job = service.export(c.connection, sql(select), path.clone(), Format::Json);
                     let kinds = until_end(events, job).await;
@@ -169,7 +169,7 @@ fn csv_on_every_engine() {
                             else {
                                 panic!("{at}: {kinds:?}");
                             };
-                            // The gate's refusal, not the server's (M3-15).
+                            // The gate's refusal, not the server's.
                             assert!(
                                 why.starts_with("this connection is read-only"),
                                 "{at}: {why}"
@@ -264,7 +264,7 @@ fn a_million_rows_in_flat_memory_and_cancel_leaves_no_file() {
             // (macOS compresses idle pages, so less than the file's size).
             assert!(grew < 16 << 10, "memory grew {grew} KiB");
 
-            // JSON across many batches is still one array (M4-02).
+            // JSON across many batches is still one array.
             let path = file("many-json");
             let many = sql("SELECT g FROM generate_series(1, 20000) g");
             let job = service.export(c.connection, many, path.clone(), Format::Json);
@@ -288,7 +288,7 @@ fn a_million_rows_in_flat_memory_and_cancel_leaves_no_file() {
             assert!(!path.exists());
 
             // Over a file already there: cancelled, the old one is left as
-            // it was, and no partial file stays beside it (review 2026-12-08).
+            // it was, and no partial file stays beside it.
             std::fs::write(&path, "kept").unwrap();
             let job = service.export(c.connection, sql(MILLION), path.clone(), csv());
             let (end, _) = big(service, events, job, Some(10_000)).await;
@@ -332,7 +332,7 @@ async fn all_rows(
         .collect()
 }
 
-/// M4-03: a table exported as INSERTs, with its CREATE TABLE, and run in
+/// A table exported as INSERTs, with its CREATE TABLE, and run in
 /// an empty database is the same table again, generated columns included.
 #[test]
 fn inserts_reproduce_the_table_on_every_engine() {
@@ -368,7 +368,7 @@ fn inserts_reproduce_the_table_on_every_engine() {
         )
         .unwrap();
         // Ids the server makes: after the load, the next row's must be new
-        // (Postgres's sequences are set past the rows, 2026-12-09).
+        // (Postgres's sequences are set past the rows).
         from.exec(if label.starts_with("pg") {
             "CREATE TABLE rt_auto (id serial PRIMARY KEY, \
              n bigint GENERATED ALWAYS AS IDENTITY UNIQUE, v int)"

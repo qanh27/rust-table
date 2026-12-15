@@ -1,4 +1,4 @@
-//! Text-first values (ADR-006): the client shows what the server sends as
+//! Text-first values: the client shows what the server sends as
 //! text, so nothing is ever rounded or reformatted.
 
 use std::borrow::Cow;
@@ -17,20 +17,20 @@ pub enum Value {
         prefix: Arc<str>,
         /// In characters. `u32` holds any value a server sends (MySQL's
         /// LONGTEXT is 4 GiB, Postgres's 1 GB) and keeps a `Value` 24
-        /// bytes, not 32: a 100k × 50 result holds 38 MB less (2026-12-15).
+        /// bytes, not 32: a 100k × 50 result holds 38 MB less.
         total_len: u32,
     },
 }
 
-/// Text over this many bytes is cut when a page or a query result is read
-/// (02-tech-stack: "values over 1 MB"); the cell viewer fetches the rest.
+/// Text over this many bytes (1 MiB) is cut when a page or a query result is
+/// read; the cell viewer fetches the rest.
 pub const CUT_OVER: usize = 1 << 20;
 /// How much of a cut value is kept, in bytes (on a character boundary).
 pub const CUT_KEEP: usize = 4096;
 
 /// A bool as servers print it: Postgres `t`/`f`, MySQL and SQLite 1/0,
 /// `true`/`false`. The one reader of a server's bools (the editor and JSON
-/// export each had one, and differed on case, 2026-12-15); a filter reads
+/// export each had one, and differed on case); a filter reads
 /// what the user types, which allows more.
 pub fn server_bool(text: &str) -> Option<bool> {
     match text.trim().to_ascii_lowercase().as_str() {
@@ -67,7 +67,7 @@ impl Value {
         Value::Text(Arc::from(text))
     }
 
-    /// What the grid shows (DESIGN.md, Grid → Values): the server's text,
+    /// What the grid shows: the server's text,
     /// binary as `0x` + uppercase hex, a cut value with `…`. `None` is NULL,
     /// which the grid draws as a styled word, never as text.
     pub fn grid_text(&self) -> Option<Cow<'_, str>> {
@@ -82,7 +82,7 @@ impl Value {
     /// The start of [`Self::grid_text`]: its first `chars` characters and
     /// one more when there are more, so a caller cutting at `chars` still
     /// sees that it cuts. Only that much is made: a 4 MiB value's hex
-    /// isn't written to show 400 characters of it (2026-12-08).
+    /// isn't written to show 400 characters of it.
     pub fn grid_prefix(&self, chars: usize) -> Option<Cow<'_, str>> {
         let keep = chars.saturating_add(1);
         let cut = |s: &str| s.char_indices().nth(keep).map_or(s.len(), |(at, _)| at);

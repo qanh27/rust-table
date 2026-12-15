@@ -1,4 +1,4 @@
-//! Spike D2 follow-up: affected rows for an UPDATE that sets the same value.
+//! Spike follow-up: affected rows for an UPDATE that sets the same value.
 //! MySQL counts changed rows unless the client asks for found (matched) rows.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use mysql_async::prelude::Queryable;

@@ -1,4 +1,4 @@
-//! The Settings window (M5-01; `DESIGN.md`, Settings window). Each change
+//! The Settings window. Each change
 //! applies at once (the settings global; views follow it) and is saved to
 //! `settings.toml`.
 

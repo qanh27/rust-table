@@ -1,5 +1,5 @@
-//! M1-12: reconnect after a lost connection, on the fake. The real "kill the
-//! backend" twin runs on Postgres with M1-04 (`pg_terminate_backend`).
+//! Reconnect after a lost connection, on the fake. The real "kill the
+//! backend" twin runs on Postgres (`pg_terminate_backend`).
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]

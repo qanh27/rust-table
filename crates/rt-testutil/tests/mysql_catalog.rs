@@ -1,8 +1,8 @@
-//! M1-31 on MySQL 8.0, 8.4 and MariaDB 11.4: `rt_sql`'s MySQL catalog
+//! On MySQL 8.0, 8.4 and MariaDB 11.4: `rt_sql`'s MySQL catalog
 //! queries run through the real driver session and parse into the schema
 //! model. MySQL 8.0 and 8.4 share one snapshot per fixture; MariaDB has its
 //! own (JSON is `longtext`, defaults are spelled as SQL). Reviewed against
-//! `SHOW CREATE TABLE` / `SHOW INDEX` (see the task note).
+//! `SHOW CREATE TABLE` / `SHOW INDEX`.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -46,7 +46,7 @@ async fn catalog_shapes() {
     check("mysql/catalog.sql", "catalog_shapes").await;
 }
 
-/// M3-06: enum labels as the cell editor's menu lists them, read back from
+/// Enum labels as the cell editor's menu lists them, read back from
 /// `COLUMN_TYPE` however the server spells awkward ones.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn enum_labels_survive_awkward_text() {

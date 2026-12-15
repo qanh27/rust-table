@@ -1,4 +1,4 @@
-//! The data grid's reading of a result (M1-20; `DESIGN.md`, Grid), without
+//! The data grid's reading of a result, without
 //! GPUI: column headers, alignment, default widths, and what a cell shows.
 
 use std::collections::BTreeMap;
@@ -82,7 +82,7 @@ pub enum Shown {
 /// tabs become `faint` `↵` and `→` (`\r\n` is one break), cut to
 /// [`SHOWN_CHARS`] with `…`.
 pub fn shown(value: &Value) -> Shown {
-    // Only the start: a cell is drawn every frame (2026-12-08).
+    // Only the start: a cell is drawn every frame.
     let Some(text) = value.grid_prefix(SHOWN_CHARS) else {
         return Shown::Null;
     };
@@ -144,7 +144,7 @@ pub fn shown_lines(value: &Value, lines: usize) -> Option<String> {
     Some(out)
 }
 
-/// Narrowest and widest a measured column starts (`DESIGN.md`, Grid → Columns).
+/// Narrowest and widest a measured column starts.
 pub const MEASURED_MIN: f32 = 60.0;
 pub const MEASURED_MAX: f32 = 320.0;
 /// Narrowest a column can be dragged.
@@ -181,7 +181,7 @@ pub fn widest(
         .fold(header(column), f32::max)
 }
 
-/// How wide each column starts (`DESIGN.md`, Grid → Columns): its widest
+/// How wide each column starts: its widest
 /// content on the first page plus padding, kept within
 /// [`MEASURED_MIN`]..=[`MEASURED_MAX`].
 pub fn measure(
@@ -325,7 +325,7 @@ pub enum Kind {
     All,
 }
 
-/// Where a key moves the active cell (`DESIGN.md`, Grid → Keys).
+/// Where a key moves the active cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 pub enum Move {
     Up,
@@ -549,7 +549,7 @@ impl Selection {
     }
 }
 
-/// A header click (`DESIGN.md`, Grid → Sort). Plain: `column` alone,
+/// A header click. Plain: `column` alone,
 /// stepping ascending → descending → unsorted when it was the whole sort.
 /// With ⇧ (`add`): the same steps for `column`'s key, others kept, a new
 /// column joining at the end.
@@ -611,7 +611,7 @@ mod tests {
         s.select_all();
         assert_eq!(s.bounds(10, 4), Some((0..=9, 0..=3)));
         // A page with fewer rows than the selection reached: what still
-        // fits, and nothing where none of it does (review 2026-12-08).
+        // fits, and nothing where none of it does.
         s.click_cell(Pos { row: 1, col: 0 }, false);
         s.click_cell(Pos { row: 8, col: 0 }, true);
         assert_eq!(s.bounds(3, 4), Some((1..=2, 0..=0)));
@@ -840,7 +840,7 @@ mod tests {
         assert!(!empty.any, "an empty grid selects nothing");
     }
 
-    /// Review 2026-12-08: rows 250–260 selected, then a page of 12 rows.
+    /// Rows 250–260 selected, then a page of 12 rows.
     #[test]
     fn a_selection_past_the_rows_selects_nothing() {
         let mut s = Selection::default();

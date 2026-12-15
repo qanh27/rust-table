@@ -1,4 +1,4 @@
-//! Spike D3 (M0-22), TLS: one rustls stack (ring) for Postgres and MySQL, verifying
+//! Spike for TLS: one rustls stack (ring) for Postgres and MySQL, verifying
 //! the server against a CA we generate. Steps:
 //!   cargo run -p rt-driver --example spike_tls -- gen dev/tls
 //!   dev/tls-up.sh

@@ -1,4 +1,4 @@
-//! Truncate and drop (M3-17): sending them through the safety gate and
+//! Truncate and drop: sending them through the safety gate and
 //! what follows once they ran.
 
 use super::*;
@@ -22,7 +22,7 @@ impl WorkspaceWindow {
         self.destroy(Destroy::Drop, window, cx);
     }
 
-    /// Truncate or drop the sidebar's selected object (M3-17): its pending
+    /// Truncate or drop the sidebar's selected object: its pending
     /// lines are asked about first; then the service asks (the SQL preview
     /// sheet, or refuses under Read only). After a drop its tabs close
     /// and the sidebar reads the catalog again; after a truncate its page

@@ -42,7 +42,7 @@ const TABLE: &str = "JOIN pg_class c ON c.oid = {} \
      JOIN pg_namespace n ON n.oid = c.relnamespace";
 const NAMED: &str = "n.nspname = $1::text AND c.relname = $2::text";
 
-/// The columns of the tables `oids` (M3-01: what a result column's
+/// The columns of the tables `oids` (what a result column's
 /// `PgAttribute` origin names). The OIDs are bound, as one array.
 pub fn origins(oids: &[u32]) -> Sql {
     let list: Vec<String> = oids.iter().map(u32::to_string).collect();
@@ -356,7 +356,7 @@ pub fn parse_table_schema(
         action,
     )?;
 
-    // Checks, then EXCLUDE constraints (review 2026-12-08: these were
+    // Checks, then EXCLUDE constraints (these were
     // left out of the DDL).
     let (mut checks, mut exclusions) = (Vec::new(), Vec::new());
     for r in check_rows {

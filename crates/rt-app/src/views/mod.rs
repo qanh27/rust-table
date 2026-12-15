@@ -24,14 +24,14 @@ impl Render for Main {
         if let Some(f) = self.on_first_render.take() {
             f(window);
         }
-        // ⇥ / ⇧⇥ (M5-04): the window's tab order; a sheet keeps its own.
+        // ⇥ / ⇧⇥: the window's tab order; a sheet keeps its own.
         let ring = crate::theme::color(crate::theme::Theme::get(cx).palette().focus);
         div()
             .id("window-root")
             .size_full()
             .relative()
             .key_context(crate::actions::ROOT)
-            // M5-06: SQLite files dropped on any window open.
+            // SQLite files dropped on any window open.
             .on_drop(|paths: &ExternalPaths, _, cx| open_files(paths.paths(), cx))
             .on_action(|_: &crate::actions::FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &crate::actions::FocusPrevious, window, cx| window.focus_prev(cx))
@@ -61,7 +61,7 @@ struct Windows {
 impl Global for Windows {}
 
 /// Opens a window holding `view` (the native title bar hidden, traffic
-/// lights inset as `DESIGN.md` places them).
+/// lights inset).
 pub fn open_window(
     title: &str,
     cx: &mut App,
@@ -254,7 +254,7 @@ pub fn show_settings(cx: &mut App) {
     );
 }
 
-/// rust-table › About rust-table, brought forward or opened (M5-09).
+/// rust-table › About rust-table, brought forward or opened.
 pub fn show_about(cx: &mut App) {
     show_one(
         "About rust-table",
@@ -314,7 +314,7 @@ fn main_window(bounds: Option<Bounds<Pixels>>, cx: &mut App) -> Option<MainWindo
     Some((handle, w))
 }
 
-/// Reopens the main window as it was left (`DESIGN.md`, Session restore);
+/// Reopens the main window as it was left;
 /// `false` with nothing to reopen.
 fn restore_session(cx: &mut App) -> bool {
     let Some(store) = cx.try_global::<crate::store::Store>().cloned() else {
@@ -371,8 +371,8 @@ fn restore_session(cx: &mut App) -> bool {
     true
 }
 
-/// Opens each SQLite file in `paths` as a connection (`DESIGN.md`, Opening
-/// a SQLite file); other files are ignored.
+/// Opens each SQLite file in `paths` as a connection; other files
+/// are ignored.
 pub fn open_files(paths: &[std::path::PathBuf], cx: &mut App) {
     let saved = cx
         .try_global::<crate::store::Store>()
@@ -436,7 +436,7 @@ fn in_connections(
 /// For a window's root, which takes the focus when nothing in it has it:
 /// a click on blank space (nothing there takes the focus itself) leaves
 /// the focus where it is, as on macOS, rather than moving it from the
-/// grid or the editor to the root (`DESIGN.md`, Keyboard; 2026-12-08). GPUI
+/// grid or the editor to the root. GPUI
 /// runs the root's own focus-on-click after this, and skips it here.
 pub(crate) fn blank_click_keeps_focus(
     root: &FocusHandle,

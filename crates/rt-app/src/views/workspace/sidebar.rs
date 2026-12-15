@@ -4,7 +4,7 @@
 use super::*;
 
 impl WorkspaceWindow {
-    /// The object sidebar (`DESIGN.md`, Sidebar; Board 14).
+    /// The object sidebar.
     pub(super) fn sidebar(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         // "fleet / public" at the bottom, once there is a list.
         let switcher = self
@@ -250,7 +250,7 @@ impl WorkspaceWindow {
                             .menu(label::OPEN_STRUCTURE, Box::new(OpenStructure))
                             .separator()
                             .menu(label::COPY_NAME, Box::new(CopyObjectName));
-                        // M4-04: what has rows to export.
+                        // What has rows to export.
                         let menu = match kind {
                             rt_core::ObjectKind::Table
                             | rt_core::ObjectKind::View
@@ -259,13 +259,13 @@ impl WorkspaceWindow {
                             }
                             _ => menu,
                         };
-                        // M4-05: rows go into a table only.
+                        // Rows go into a table only.
                         let menu = if kind == rt_core::ObjectKind::Table {
                             menu.menu("Import CSV…", Box::new(ImportCsv))
                         } else {
                             menu
                         };
-                        // M3-17: what can be emptied or dropped.
+                        // What can be emptied or dropped.
                         match kind {
                             rt_core::ObjectKind::Table => menu
                                 .separator()
@@ -485,8 +485,8 @@ impl WorkspaceWindow {
     pub(super) fn schema_changed(&mut self, id: ConnectionId, cx: &mut Context<Self>) {
         self.load_catalog(id, cx);
         self.structures.clear();
-        // Its open tables' pages too, with their row keys, when next shown
-        // (2026-12-09): they kept columns that were gone, or a failure from
+        // Its open tables' pages too, with their row keys, when next shown:
+        // they kept columns that were gone, or a failure from
         // before the table existed. One with staged changes keeps them.
         let keys: Vec<String> = self
             .ws

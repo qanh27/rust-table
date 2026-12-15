@@ -1,4 +1,4 @@
-//! M3-04: random table + random change set → `change_set_sql` → run in one
+//! Random table + random change set → `change_set_sql` → run in one
 //! transaction on a real engine → the table must equal an independent
 //! in-memory model of the edits. Every UPDATE and DELETE must change
 //! exactly one row. With "only if unchanged", a row changed by someone else

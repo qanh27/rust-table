@@ -51,7 +51,7 @@ pub(crate) fn dialect(server: &ServerInfo) -> Dialect {
     }
 }
 
-/// Text is cast to the column type on the server (Spike D1: binding `&str` to a
+/// Text is cast to the column type on the server (binding `&str` to a
 /// non-text parameter fails without `::text::<type>`). Binary values are bound
 /// as bytes, so they need no cast. `ty.engine_name` must be the catalog's
 /// `format_type` spelling (schema-qualified where needed), not the driver's
@@ -59,8 +59,7 @@ pub(crate) fn dialect(server: &ServerInfo) -> Dialect {
 /// The server's own text for the value (what the text protocol sent), in
 /// byte order: json, arrays and citext included.
 /// `char(n)` reads back padded to `n`, but its cast to text drops the
-/// trailing spaces: the loaded value is compared without them too
-/// (review 2026-12-08).
+/// trailing spaces: the loaded value is compared without them too.
 fn same_text(column: &str, ty: &ColumnType, param: &str) -> String {
     let base = crate::engines::base_name(&ty.engine_name);
     if matches!(base.as_str(), "character" | "char" | "bpchar") {
@@ -113,7 +112,7 @@ fn unbounded(engine_name: &str) -> String {
 
 /// One statement per serial or identity column of `columns`: the sequence
 /// moves up to the table's highest value, never back, and only where the
-/// user may move it (otherwise it is left as it was, as before 2026-12-09).
+/// user may move it (otherwise it is left as it was).
 /// The privilege checks sit in a `CASE`, which Postgres evaluates in order.
 fn sequence_catch_up(
     d: &Dialect,

@@ -42,7 +42,7 @@ pub struct EngineInfo {
 impl Engine {
     pub const ALL: [Engine; 3] = [Engine::Postgres, Engine::MySql, Engine::Sqlite];
 
-    /// The one place for per-engine static facts (decided 2026-12-07, M1-15);
+    /// The one place for per-engine static facts;
     /// engine behaviour stays in `Dialect::for_server` and `rt_driver::connect`.
     pub fn info(self) -> EngineInfo {
         match self {

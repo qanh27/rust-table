@@ -1,9 +1,9 @@
-//! M1-22: sorted pages, as `rt_sql::browse::table_query` builds them, equal a
+//! Sorted pages, as `rt_sql::browse::table_query` builds them, equal a
 //! hand-written `ORDER BY` on each engine, NULLs included. Each sort is read
 //! in pages of 4, so the key's tie-break is what keeps pages from
 //! overlapping. Filtered (a bound value, a raw condition) they still equal
 //! the hand-written query: their WHERE goes into the key-first page's
-//! subquery (2026-12-08). Servers whose `RT_TEST_*` URL is unset are skipped.
+//! subquery. Servers whose `RT_TEST_*` URL is unset are skipped.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]

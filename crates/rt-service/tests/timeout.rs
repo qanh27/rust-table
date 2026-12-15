@@ -1,4 +1,4 @@
-//! M2-18: the query timeout. A user statement still running past it is
+//! The query timeout. A user statement still running past it is
 //! cancelled and fails `Timeout`; the session goes on. On fake sessions,
 //! then a 60 s sleep with a 2 s timeout on each engine.
 

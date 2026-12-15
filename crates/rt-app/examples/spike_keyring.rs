@@ -1,4 +1,4 @@
-//! Spike D3 (M0-22), keychain: a secret written by one process is read by the next.
+//! Spike D3, keychain: a secret written by one process is read by the next.
 //! Run twice: `cargo run -p rt-app --example spike_keyring -- set`, then `-- get` (which deletes it).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

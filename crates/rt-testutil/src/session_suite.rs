@@ -1,6 +1,6 @@
 //! The shared session suite: the behaviour every [`Session`] must have,
-//! written once and run against the fake and each engine (M1-03, M1-04,
-//! M1-05). Each check takes the session and gives it back, so one session
+//! written once and run against the fake and each engine. Each
+//! check takes the session and gives it back, so one session
 //! goes through all of them and must stay usable after a cancel or an error.
 
 use std::time::Duration;
@@ -18,7 +18,7 @@ pub struct SuiteSql {
     pub slow: &'static str,
     pub syntax_error: &'static str,
     /// A cancelled statement may complete instead of failing (MySQL `SLEEP()`
-    /// returns 1, Spike D); the check then only requires that it stops promptly.
+    /// returns 1); the check then only requires that it stops promptly.
     pub cancel_may_complete: bool,
 }
 
@@ -92,7 +92,7 @@ pub async fn backpressure(s: Boxed, sql: &SuiteSql) -> Boxed {
         timeout(DEADLINE, rx.recv()).await,
         Ok(Ok(ResultEvent::Columns(_)))
     ));
-    // Waits for the channel to fill (no fixed sleep: review 2026-12-08).
+    // Waits for the channel to fill (no fixed sleep).
     let full = timeout(DEADLINE, async {
         while Some(rx.len()) != rx.capacity() && !task.is_finished() {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -155,7 +155,7 @@ pub async fn cancel(s: Boxed, sql: &SuiteSql) -> Boxed {
     // Read whatever comes: a statement that completes on cancel still sends rows.
     let reader = tokio::spawn(async move { drain(&rx).await });
     // A cancel that reaches the server before the statement does is lost:
-    // cancel again until it stops (no fixed sleep: review 2026-12-08).
+    // cancel again until it stops (no fixed sleep).
     let stopped = timeout(Duration::from_secs(3), async {
         while !task.is_finished() {
             assert_eq!(handle.cancel().await, Ok(()));

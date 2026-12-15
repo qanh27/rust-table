@@ -1,5 +1,5 @@
-//! The ⌘K switcher and ⌘P palette's list (M1-19; `DESIGN.md`, Switcher and
-//! palette), without GPUI: what can be picked, the filter, the selection.
+//! The ⌘K switcher and ⌘P palette's list, without GPUI: what can be picked,
+//! the filter, the selection.
 
 use rt_core::{DbObject, ObjectKind};
 
@@ -235,7 +235,7 @@ mod tests {
     use super::*;
 
     /// A history row's outcome: its rows, "Done" for what counted none
-    /// (DDL), "failed", "cancelled" (2026-12-09).
+    /// (DDL), "failed", "cancelled".
     #[test]
     fn history_rows_read_as_messages_do() {
         use crate::history::{Entry, Found, Outcome};

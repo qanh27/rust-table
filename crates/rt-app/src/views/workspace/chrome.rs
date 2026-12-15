@@ -4,7 +4,7 @@ use super::*;
 
 impl WorkspaceWindow {
     pub(super) fn title_bar(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        // Production chrome (`DESIGN.md`, M3-16): a 2px `env-prod` rule.
+        // Production chrome: a 2px `env-prod` rule.
         let prod = self.production_shown();
         let edge = if prod { 2. } else { 1. };
         let mut bar = div()
@@ -75,7 +75,7 @@ impl WorkspaceWindow {
         bar
     }
 
-    /// The row detail field's editor, when one is open there (M3-07): the
+    /// The row detail field's editor, when one is open there: the
     /// grid draws it, as it draws its cells' editors.
     pub(super) fn detail_editor(
         &self,
@@ -94,7 +94,7 @@ impl WorkspaceWindow {
         })
     }
 
-    /// `DESIGN.md`, Row detail panel: the active cell's row.
+    /// The row detail panel: the active cell's row.
     pub(super) fn row_detail(
         &self,
         tv: &TableView,
@@ -149,7 +149,7 @@ impl WorkspaceWindow {
         row_detail::panel(title, fields, dg.is_editable(), editor, null, p).into_any_element()
     }
 
-    /// `DESIGN.md`, Cell viewer: a sheet over the window.
+    /// The cell viewer: a sheet over the window.
     pub(super) fn viewer_overlay(
         &self,
         window: &Window,
@@ -307,7 +307,7 @@ impl WorkspaceWindow {
             .border_b_1()
             .border_color(color(p.rule))
             .children(crumb)
-            // `DESIGN.md` → Toolbar: the ghost SQL button opens a SQL tab (⌘E).
+            // Toolbar: the ghost SQL button opens a SQL tab (⌘E).
             .when(self.ws.current().is_some_and(|c| c.is_connected()), |d| {
                 d.child(div().w(px(metrics::SPACE[2]))).child(button(
                     "new-sql-tab",
@@ -328,8 +328,7 @@ impl WorkspaceWindow {
                         .child(crate::text::plural(n as u64, "pending line")),
                 )
             })
-            // A SQL tab's Run buttons, or Cancel while it runs
-            // (`DESIGN.md` → SQL editor → Run buttons).
+            // A SQL tab's Run buttons, or Cancel while it runs.
             .when_some(sql_tab, |d, run| {
                 let d = d.when(run != SqlRun::Idle, |d| {
                     d.child(button(
@@ -387,7 +386,7 @@ impl WorkspaceWindow {
                         p,
                     ),
                     // In a SQL tab Run current is the one primary until
-                    // lines wait (2026-12-15).
+                    // lines wait.
                     None => button_off(
                         "issue-revision",
                         "Issue revision",
@@ -534,7 +533,7 @@ impl WorkspaceWindow {
                         cx.notify();
                     }))
                     .map(|d| {
-                        // A table tab's menu: Export… (M4-04).
+                        // A table tab's menu: Export…
                         if matches!(t.kind, ObjectKind::Table | ObjectKind::View) {
                             let focus = self.focus.clone();
                             return d

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Enforces the crate stack rt-core <- rt-sql <- rt-driver <- rt-service <- rt-app
-# and which crates may import GPUI, drivers and tokio (docs/planning/03-architecture.md).
+# and which crates may import GPUI, drivers and tokio.
 # Reads [dependencies] only; dev-dependencies (tests) may reach further down.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,8 +22,7 @@ rule_for() {
   case "$1" in
     gpui-kit|gpui|gpui-component) echo "rt-app" ;;
     tokio-postgres|postgres-native-tls|tokio-postgres-rustls|mysql_async|russh|russh-keys|rustls|tokio-rustls|rustls-platform-verifier) echo "rt-driver rt-testutil" ;;
-    # rt-app: its own history.sqlite, app storage, never a user database
-    # (02-tech-stack.md, App storage; decided 2026-12-07, M2-12).
+    # rt-app: its own history.sqlite, app storage, never a user database.
     rusqlite) echo "rt-driver rt-testutil rt-app" ;;
     tokio) echo "rt-driver rt-service rt-testutil" ;;
     *) echo "*" ;;

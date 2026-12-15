@@ -1,8 +1,8 @@
-//! The SQL editor (`DESIGN.md`, SQL editor): gpui-component's code editor
-//! with SQL highlighting and line numbers (Spike C, `docs/gpui-notes.md`).
+//! The SQL editor: gpui-component's code editor
+//! with SQL highlighting and line numbers.
 //! Its font, colours and syntax theme come from `theme.rs` through the
 //! component theme. Find (⌘F), undo and redo are the editor's own; so is the
-//! completion list (M2-10), fed by `provider`.
+//! completion list, fed by `provider`.
 
 use std::rc::Rc;
 
@@ -11,7 +11,7 @@ use gpui_kit::*;
 
 use crate::actions::AcceptCompletion;
 
-/// The completion list's widest (`DESIGN.md`, Autocomplete look).
+/// The completion list's widest.
 const COMPLETION_WIDTH: f32 = 290.0;
 
 pub fn state(

@@ -16,8 +16,8 @@ impl WorkspaceWindow {
     }
 
     /// A result event of the statement running in `editor`'s run `run`, as
-    /// it comes (M2-09): every result set fills a grid, a write's RETURNING
-    /// or a procedure's rows too (2026-12-09).
+    /// it comes: every result set fills a grid, a write's RETURNING
+    /// or a procedure's rows too.
     pub(super) fn streamed(
         &mut self,
         editor: &Entity<EditorState>,
@@ -112,7 +112,7 @@ impl WorkspaceWindow {
         let read = kind.is_read();
         let tally = std::mem::take(&mut out.tally);
         out.open_grid = None;
-        // Its results, as a read that ended, are checked for editing (M3-12).
+        // Its results, as a read that ended, are checked for editing.
         let ended: Vec<usize> = out
             .grids
             .iter()
@@ -159,7 +159,7 @@ impl WorkspaceWindow {
     }
 
     /// The result of `editor`'s run `run` paused at the row cap is checked
-    /// for editing, as one that ended (M3-12).
+    /// for editing, as one that ended.
     pub(super) fn paused_result(
         &mut self,
         editor: &Entity<EditorState>,
@@ -180,9 +180,9 @@ impl WorkspaceWindow {
         self.check_result(editor, run, i, sql, cx);
     }
 
-    /// Whether result `index` of `editor`'s run `run` can be edited
-    /// (`DESIGN.md`, Editing results, M3-12): the row-key rule over its
-    /// columns' origins and its table's structure, read in the background.
+    /// Whether result `index` of `editor`'s run `run` can be edited:
+    /// the row-key rule over its columns' origins and its table's structure,
+    /// read in the background.
     pub(super) fn check_result(
         &mut self,
         editor: &Entity<EditorState>,
@@ -198,7 +198,7 @@ impl WorkspaceWindow {
         let (Some(handle), Some(d)) = (c.handle(), c.dialect()) else {
             return;
         };
-        // Safe mode Read only: no result is editable (M3-13).
+        // Safe mode Read only: no result is editable.
         let refused =
             crate::read_only::refused(&c.cfg).then(|| crate::read_only::safe_mode(&c.cfg.name));
         let Some(meta) = self
@@ -294,13 +294,13 @@ impl WorkspaceWindow {
         .detach();
     }
 
-    /// The shown result's read-only reason, once checked (tests, M3-13).
+    /// The shown result's read-only reason, once checked (tests).
     pub fn result_read_only(&self) -> Option<rt_core::ReadOnlyReason> {
         let out = self.current_sql()?.output.as_ref()?;
         out.shown_grid()?.1.read_only.as_ref()?.0
     }
 
-    /// The read-only banner's sentence over the grid shown, if any (M3-13).
+    /// The read-only banner's sentence over the grid shown, if any.
     pub fn read_only_banner(&self, cx: &App) -> Option<String> {
         if let Some(key) = self.browsing_key() {
             return self.page_read_only(self.tables.get(&key)?, cx);
@@ -310,7 +310,7 @@ impl WorkspaceWindow {
     }
 
     /// Why the table page shown can't be edited, once its structure is
-    /// read (`DESIGN.md`, Read-only banner).
+    /// read.
     pub(super) fn page_read_only(&self, tv: &TableView, cx: &App) -> Option<String> {
         let c = self.ws.current()?;
         let grid = tv.grid.as_ref()?;
@@ -340,8 +340,8 @@ impl WorkspaceWindow {
         cx.notify();
     }
 
-    /// Runs result `index`'s statement again after its revision committed
-    /// (M3-12): its rows replace the result's, up to those it showed or the
+    /// Runs result `index`'s statement again after its revision committed:
+    /// its rows replace the result's, up to those it showed or the
     /// row cap, whichever is more.
     pub(super) fn rerun_result(
         &mut self,
@@ -557,7 +557,7 @@ impl WorkspaceWindow {
             .clone()
     }
 
-    /// What SQL completion needs of connection `id` (M2-10): none until it
+    /// What SQL completion needs of connection `id`: none until it
     /// is connected.
     pub(crate) fn completion_source(
         &mut self,
@@ -593,7 +593,7 @@ fn outcome(kind: StatementKind, t: &Tally) -> String {
 }
 
 /// The strip's right, once a statement has ended: "3 statements · 14 ms",
-/// with no time when none was sent (cancelled at the sheet, 2026-12-09).
+/// with no time when none was sent (cancelled at the sheet).
 pub(super) fn summary(out: &RunOutput) -> Option<String> {
     let n = out.messages.len();
     (n > 0).then(|| {
@@ -620,7 +620,7 @@ mod tests {
     }
 
     /// The Messages line: DDL and transaction control, which the drivers
-    /// report as 0 affected, read "Done" (2026-12-09).
+    /// report as 0 affected, read "Done".
     #[test]
     fn outcome_reads_done_for_what_counted_nothing() {
         use StatementKind::{Ddl, Read, Transaction, Write};

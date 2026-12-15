@@ -81,7 +81,7 @@ impl WorkspaceWindow {
             .clone()
     }
 
-    /// Whether the sheet's name, if it asks for one, is typed (M3-17).
+    /// Whether the sheet's name, if it asks for one, is typed.
     pub(super) fn typed_ok(c: &Confirming, cx: &App) -> bool {
         c.typed
             .as_ref()
@@ -116,7 +116,7 @@ impl WorkspaceWindow {
 
     /// The sheet's answer: Run sends the statements, Cancel nothing.
     pub(super) fn answer(&mut self, run: bool, window: &mut Window, cx: &mut Context<Self>) {
-        // Run waits for the name (M3-17).
+        // Run waits for the name.
         if run
             && !self
                 .sheet
@@ -146,7 +146,7 @@ impl WorkspaceWindow {
         cx.notify();
     }
 
-    /// ⌥⌘Z or the toolbar's Discard: asks first (M3-11).
+    /// ⌥⌘Z or the toolbar's Discard: asks first.
     pub(super) fn discard_revision(
         &mut self,
         _: &DiscardRevision,
@@ -295,7 +295,7 @@ impl WorkspaceWindow {
             return;
         };
         if let Some(e) = failed {
-            // Rolled back at a statement: its lines are marked (M3-11).
+            // Rolled back at a statement: its lines are marked.
             let lines = i.stopped.and_then(|k| {
                 crate::revision::statements(&i.lines)
                     .get(k)
@@ -381,7 +381,7 @@ impl WorkspaceWindow {
         }
     }
 
-    /// Whether focus is in the open confirmation sheet (tests, M5-04).
+    /// Whether focus is in the open confirmation sheet (tests).
     pub fn focus_in_sheet(&self, window: &Window, cx: &App) -> bool {
         self.sheet
             .as_ref()
@@ -389,7 +389,7 @@ impl WorkspaceWindow {
             .is_some_and(|c| c.focus.contains_focused(window, cx))
     }
 
-    /// The review sheet (`DESIGN.md`, Review sheet, M3-10).
+    /// The review sheet.
     pub(super) fn review_overlay(
         &self,
         c: &Confirming,

@@ -1,4 +1,4 @@
-//! The app's side of `rt-service` (M1-36): one `SessionService` for the app,
+//! The app's side of `rt-service`: one `SessionService` for the app,
 //! its events routed to whoever submitted the job, and "ask every time"
 //! secrets asked for in a sheet.
 
@@ -149,7 +149,7 @@ impl Backend {
         self.prompts.clone()
     }
 
-    /// Test (M1-36): connects as Connect would, runs the ping and closes.
+    /// Test: connects as Connect would, runs the ping and closes.
     /// The future runs on the UI thread (`cx.spawn`).
     pub fn check(
         &self,
@@ -222,7 +222,7 @@ pub async fn table_schema(
     }
 }
 
-/// A query's results, in order, and the server's notices (M2-08).
+/// A query's results, in order, and the server's notices.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Fetched {
     pub results: Vec<ResultSet>,
@@ -268,7 +268,7 @@ pub async fn fetch_with(
 
 /// As `fetch_with`; unless `keep`, the results (columns, rows, each
 /// result's end, notices) go to `on` as they come instead of into the
-/// `Fetched`, which stays empty: a SQL tab's streamed run (M2-09). A pause
+/// `Fetched`, which stays empty: a SQL tab's streamed run. A pause
 /// at the row cap always goes to `on`.
 pub async fn fetch_events(
     events: &async_channel::Receiver<EventKind>,

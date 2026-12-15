@@ -1,4 +1,4 @@
-//! Connection secrets (M1-14): the macOS Keychain through `keyring-core`
+//! Connection secrets: the macOS Keychain through `keyring-core`
 //! (generic password items, service `rust-table`, account = connection id,
 //! plus `/ssh` for the SSH password or key passphrase), and "ask every time"
 //! secrets kept in memory for the app session only. Read at connect, never
@@ -57,8 +57,8 @@ impl Secrets {
     pub fn delete(&self, id: ConnectionId) -> Result<(), DbError> {
         self.forget(id);
         // Both tried, whatever the first does: a failure leaves no item
-        // behind that the other removal could have taken (review
-        // 2026-12-08). The first error is the one reported.
+        // behind that the other removal could have taken. The first error
+        // is the one reported.
         let db = self.remove(id, SecretFor::Database);
         let ssh = self.remove(id, SecretFor::Ssh);
         db.and(ssh)
@@ -402,7 +402,7 @@ mod tests {
         }
     }
 
-    /// Review 2026-12-08: a Keychain error removing one item still removes
+    /// A Keychain error removing one item still removes
     /// the other, and the error is reported.
     #[test]
     fn a_failed_removal_still_removes_the_other() {

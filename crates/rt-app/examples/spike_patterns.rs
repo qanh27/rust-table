@@ -1,6 +1,6 @@
-//! GPUI patterns for docs/gpui-notes.md (M0-18), each one run here:
+//! GPUI patterns, each one run here:
 //! - an action bound to a key in a key context (⌘S issues the revision),
-//! - a revision cloud drawn with `canvas` + `PathBuilder` (DESIGN.md geometry),
+//! - a revision cloud drawn with `canvas` + `PathBuilder`,
 //! - events from a non-GPUI thread over `async-channel`, awaited with `cx.spawn`,
 //! - an offscreen snapshot: `RT_SNAPSHOT=<png>` saves the window once the
 //!   events have arrived, then quits (`Window::render_to_image`, test-support).

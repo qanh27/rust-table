@@ -1,7 +1,6 @@
-//! The main window (M1-17; `DESIGN.md` Layout, Connection tabs, Toolbar,
-//! Object tabs, Title block; Board 13): connection tabs in the title bar,
+//! The main window: connection tabs in the title bar,
 //! the toolbar, object tabs, the body and the title block. The sidebar
-//! (M1-18) and a table's pages (M1-20, M1-21) fill the body.
+//! and a table's pages fill the body.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -90,19 +89,19 @@ pub struct WorkspaceWindow {
     home: Option<PathBuf>,
     focus: FocusHandle,
     _ticker: Option<Task<()>>,
-    /// A SQL tab's run pauses after this many rows (M2-09).
+    /// A SQL tab's run pauses after this many rows.
     /// The last SQL tab run's id.
     next_run: u64,
     filter: Entity<InputState>,
     sidebar_focus: FocusHandle,
     list: UniformListScrollHandle,
     _filter_events: Subscription,
-    /// The one sheet up (DESIGN.md, One sheet at a time).
+    /// The one sheet up.
     sheet: Option<Sheet>,
     /// Sheets jobs raised while another was up, in the order they came.
     queued: VecDeque<Waiting>,
     /// Editor statements not yet in the history: their connection and its
-    /// name (M2-12).
+    /// name.
     /// An editor job's connection, its name, and its statement's kind.
     history_jobs:
         HashMap<rt_service::JobId, (ConnectionId, String, rt_sql::classify::StatementKind)>,
@@ -110,7 +109,7 @@ pub struct WorkspaceWindow {
     history_seq: u64,
     /// Table tabs' rows, by `OpenConnection::table_key`.
     tables: HashMap<String, TableView>,
-    /// The row detail panel is open (M1-23); it stays across tabs.
+    /// The row detail panel is open; it stays across tabs.
     detail: bool,
     /// The sheet's choices, kept until the app quits.
     export_draft: crate::export::Draft,
@@ -120,17 +119,17 @@ pub struct WorkspaceWindow {
     export_dir: Option<PathBuf>,
     /// Its options, kept until the app quits.
     import_draft: crate::import::Draft,
-    /// Tab sessions with a transaction open (`EventKind::TxState`, M2-21).
+    /// Tab sessions with a transaction open (`EventKind::TxState`).
     open_tx: HashSet<rt_service::SessionId>,
-    /// The revision sent to the service and not yet ended (M3-10).
+    /// The revision sent to the service and not yet ended.
     issuing: Option<Issuing>,
     /// The review sheet's "Only if rows are unchanged since loaded".
     only_if_unchanged: bool,
     /// Revisions sent, so one sent again (the checkbox) ignores how the
     /// old job ends.
     sent: u64,
-    /// Revisions issued per connection since it was opened (M3-10 counts
-    /// them); the pending one is the next.
+    /// Revisions issued per connection since it was opened; the pending
+    /// one is the next.
     issued: HashMap<ConnectionId, u32>,
     /// SQL tabs' editors, by `sql_key`.
     editors: HashMap<String, SqlTab>,
@@ -140,14 +139,14 @@ pub struct WorkspaceWindow {
     sql_restored: HashSet<ConnectionId>,
     _sql_save: Option<Task<()>>,
     /// Saved connection tabs reopened, waiting to connect before their
-    /// tabs come back (M5-07).
+    /// tabs come back.
     waiting: HashMap<ConnectionId, crate::store::SavedConnection>,
     /// The session last written to `state.json`, and the write to come.
     session: Option<crate::store::Session>,
     _session_save: Option<Task<()>>,
     /// The window's place and size, as the session keeps them.
     bounds: Option<[f32; 4]>,
-    /// The pane sizes the user dragged (`DESIGN.md`, Resizing panes).
+    /// The pane sizes the user dragged.
     panes: crate::panes::Panes,
     _quit: Subscription,
     _bounds: Subscription,
@@ -157,23 +156,23 @@ pub struct WorkspaceWindow {
     /// is no longer drawn reach nothing).
     closed_focus: Vec<FocusHandle>,
     /// Where the focus was when the first sheet opened: it goes back
-    /// there when the last closes (`DESIGN.md`, One sheet at a time).
+    /// there when the last closes.
     sheet_return: Option<FocusHandle>,
     /// The revision panel's lines in view, and what they were laid out
     /// for: the lines, the line being edited, the failed lines.
     revision_list: ListState,
     revision_shown: Option<RevisionShown>,
-    /// ⌘⇧L's panel, while shown (M2-15).
+    /// ⌘⇧L's panel, while shown.
     log: Option<LogPanel>,
     renaming: Option<Renaming>,
-    /// Table tabs' structure (M1-24), by `OpenConnection::table_key`.
+    /// Table tabs' structure, by `OpenConnection::table_key`.
     _settings: Subscription,
     structures: HashMap<String, StructureView>,
 }
 
 type Grid = Entity<TableState<DataGrid>>;
 
-/// A table tab's Structure view (`DESIGN.md`, Structure view).
+/// A table tab's Structure view.
 #[derive(Default)]
 struct StructureView {
     /// Each section's label, row count and grid (none when empty).
@@ -185,15 +184,15 @@ struct StructureView {
     failed: Option<DbError>,
 }
 
-/// The cell viewer's contents, read when it opens (`DESIGN.md`, Cell viewer).
-/// The SQL preview sheet (`DESIGN.md`, SQL preview sheet): a job the
+/// The cell viewer's contents, read when it opens.
+/// The SQL preview sheet: a job the
 /// safety gate holds until the user answers.
 struct Confirming {
     job: rt_service::JobId,
     statements: Vec<String>,
     focus: FocusHandle,
     /// The name to type first, and its field (truncate or drop on
-    /// production, M3-17).
+    /// production).
     typed: Option<(String, Entity<InputState>)>,
     _typing: Option<Subscription>,
     /// The `muted` line, where the job says more than its statements (an
@@ -201,7 +200,7 @@ struct Confirming {
     note: Option<String>,
 }
 
-/// A truncate or drop that failed (`DESIGN.md`, Truncate and drop).
+/// A truncate or drop that failed.
 struct Failure {
     title: String,
     connection: String,
@@ -226,7 +225,7 @@ impl Failure {
     }
 }
 
-/// What closing waits for (`DESIGN.md`, Open transaction on close).
+/// What closing waits for.
 #[derive(Clone, Copy, PartialEq)]
 enum Closing {
     /// The object tab on this session.
@@ -238,7 +237,7 @@ enum Closing {
 /// What the pending lines guard does after Discard.
 type Then = Box<dyn FnOnce(&mut WorkspaceWindow, &mut Window, &mut Context<WorkspaceWindow>)>;
 
-/// The pending lines guard (`DESIGN.md`, Grid → Pending lines guard, M3-09):
+/// The pending lines guard:
 /// the tables whose lines going on drops, and what going on is.
 struct Guard {
     tables: Vec<String>,
@@ -247,7 +246,7 @@ struct Guard {
     /// What Cancel puts back (the filter bar's applied filters).
     cancel: Option<Then>,
     focus: FocusHandle,
-    /// The Discard sheet (⌥⌘Z, M3-11) rather than the guard.
+    /// The Discard sheet (⌥⌘Z) rather than the guard.
     discard: bool,
 }
 
@@ -354,7 +353,7 @@ fn close_sheet<T>(
     taken
 }
 
-/// A revision sent to the service (M3-10): its review sheet's lines, and
+/// A revision sent to the service: its review sheet's lines, and
 /// what goes on once it commits (the guard's Issue revision).
 struct Issuing {
     sent: u64,
@@ -367,11 +366,11 @@ struct Issuing {
     /// The change set sent: once committed, only it leaves the grid.
     changes: rt_core::ChangeSet,
     then: Option<Then>,
-    /// The statement it stopped at, from `CommitStopped` (M3-11).
+    /// The statement it stopped at, from `CommitStopped`.
     stopped: Option<usize>,
 }
 
-/// The pending revision of the table tab shown (M3-09).
+/// The pending revision of the table tab shown.
 /// What the revision panel's rows were measured for: another value means
 /// they are measured again.
 type RevisionShown = (
@@ -390,20 +389,20 @@ struct Ending {
     focus: FocusHandle,
 }
 
-/// A SQL tab's editor (M2-05).
+/// A SQL tab's editor.
 struct SqlTab {
     editor: Entity<EditorState>,
-    /// The running statement's background (M2-06).
+    /// The running statement's background.
     running: RangeDecorationCollection,
     /// Its range, while one runs.
     running_range: Option<std::ops::Range<usize>>,
-    /// The last run's failure, until the next run (M2-07).
+    /// The last run's failure, until the next run.
     failure: Option<StatementFailure>,
     /// The wavy underline on the token the failure points at.
     error_mark: TextDecorationCollection,
-    /// The last run's results (M2-08); `None` before the first run.
+    /// The last run's results; `None` before the first run.
     output: Option<RunOutput>,
-    /// That run's id: a dropped run's late events are ignored (M2-09).
+    /// That run's id: a dropped run's late events are ignored.
     run: u64,
     _events: Subscription,
 }
@@ -412,7 +411,7 @@ struct SqlTab {
 /// footer stay on a 800pt-tall window.
 const IMPORT_BODY_MAX: f32 = 520.;
 
-/// The import sheet (M4-05; `DESIGN.md`, Import CSV).
+/// The import sheet.
 struct ImportSheet {
     table: rt_core::TableRef,
     /// Its table page's key, read again after the import.
@@ -469,7 +468,7 @@ struct ExportTarget {
     table: Option<rt_core::TableRef>,
 }
 
-/// The export sheet (M4-04; `DESIGN.md`, Export).
+/// The export sheet.
 struct ExportSheet {
     target: ExportTarget,
     /// Rows per INSERT, read when the format is.
@@ -479,11 +478,11 @@ struct ExportSheet {
     _typing: Subscription,
 }
 
-/// Where a SQL tab's run sends its results as they come (M2-09).
+/// Where a SQL tab's run sends its results as they come.
 type Stream =
     Box<dyn FnMut(&mut WorkspaceWindow, EventKind, &mut Window, &mut Context<WorkspaceWindow>)>;
 
-/// `DESIGN.md`, SQL editor → Results.
+/// A SQL tab's results.
 #[derive(Default)]
 struct RunOutput {
     grids: Vec<ResultGrid>,
@@ -495,7 +494,7 @@ struct RunOutput {
     /// The running statement's: what it has streamed, its open grid.
     tally: Tally,
     open_grid: Option<usize>,
-    /// ⌘⌥E's run: its results are plans, shown as text (M2-14).
+    /// ⌘⌥E's run: its results are plans, shown as text.
     plan: bool,
 }
 
@@ -516,20 +515,20 @@ struct ResultGrid {
     measured: bool,
     /// A plan's column names and rows, kept to show it as text.
     plan: Option<(Vec<String>, Vec<Vec<Value>>)>,
-    /// Its columns as the server named them (their origins, M3-12).
+    /// Its columns as the server named them (their origins).
     meta: std::sync::Arc<[rt_core::ColumnMeta]>,
     /// Its statement, once it ended as a read (run again after a commit).
     sql: Option<String>,
-    /// The table its rows are edited in, once checked editable (M3-12).
+    /// The table its rows are edited in, once checked editable.
     table: Option<rt_core::TableRef>,
-    /// Why it can't be edited, once checked, and the banner's sentence
-    /// (M3-13); safe mode Read only has no reason, only the sentence.
+    /// Why it can't be edited, once checked, and the banner's sentence;
+    /// safe mode Read only has no reason, only the sentence.
     read_only: Option<(Option<rt_core::ReadOnlyReason>, String)>,
     /// Repaints the toolbar and title block as its lines change.
     _watch: Option<Subscription>,
 }
 
-/// Where a revision's rows came from (M3-12): a table tab's page, or a
+/// Where a revision's rows came from: a table tab's page, or a
 /// SQL tab's result.
 enum Source {
     Page(String),
@@ -562,7 +561,7 @@ struct Tally {
     notices: Vec<String>,
 }
 
-/// The query log panel (`DESIGN.md`, Query log): this window's
+/// The query log panel: this window's
 /// connections' statements, read from the service's log as they come.
 /// The query log panel keeps this many lines, the newest.
 pub(super) const LOG_LINES: usize = 10_000;
@@ -591,7 +590,7 @@ impl LogPanel {
     }
 }
 
-/// `DESIGN.md`, SQL editor → Statement failed.
+/// A statement that failed.
 struct StatementFailure {
     class: SharedString,
     message: SharedString,
@@ -614,7 +613,7 @@ fn sql_key(connection: ConnectionId, name: &str) -> String {
     format!("{}/sql/{name}", connection.0)
 }
 
-/// A tab's guard key (M3-09, M3-12): its table's page, or its SQL tab.
+/// A tab's guard key: its table's page, or its SQL tab.
 fn tab_key(c: &workspace::OpenConnection, t: &ObjectTab) -> String {
     match t.kind {
         ObjectKind::Sql => sql_key(c.cfg.id, &t.name),
@@ -634,7 +633,7 @@ struct CellViewer {
     /// What Copy puts on the clipboard.
     stored: Option<String>,
     focus: FocusHandle,
-    /// A cut value's full-value query, by the row's key (M1-42).
+    /// A cut value's full-value query, by the row's key.
     load: Option<rt_sql::Sql>,
     loading: bool,
     /// The key didn't find exactly one row.
@@ -642,20 +641,20 @@ struct CellViewer {
     category: rt_core::TypeCategory,
 }
 
-/// A table tab's rows (M1-21): its grid, pager and page field.
+/// A table tab's rows: its grid, pager and page field.
 struct TableView {
     grid: Option<Entity<TableState<DataGrid>>>,
     pager: Pager,
     /// The row key, read from the table's structure before the first page.
     order: Option<Vec<String>>,
-    /// The user's sort (M1-22), kept while the tab is open.
+    /// The user's sort, kept while the tab is open.
     sort: Vec<SortKey>,
     /// The columns and their types as the catalog spells them (filters
     /// cast to these); the page's own types when the structure can't be read.
     columns: Vec<(String, ColumnType)>,
     /// The catalog's row estimate, shown while nothing is filtered.
     estimate: Option<u64>,
-    /// The filter bar (M1-40), made the first time it is needed.
+    /// The filter bar, made the first time it is needed.
     bar: Option<Entity<FilterBar>>,
     _bar_events: Option<Subscription>,
     /// The filters the rows shown were read with (the guard's Cancel puts
@@ -664,7 +663,7 @@ struct TableView {
     /// Columns that can't be NULL (the row detail panel says so).
     not_null: Vec<String>,
     /// The table's structure, once read: its cells are editable when it
-    /// is a table with a row key (M3-06).
+    /// is a table with a row key.
     schema: Option<std::sync::Arc<rt_core::TableSchema>>,
     /// Redraws the row detail panel as the grid's selection moves.
     _grid_events: Option<Subscription>,
@@ -684,7 +683,7 @@ enum Which {
     History,
 }
 
-/// The open ⌘K/⌘P picker (`DESIGN.md`, Switcher and palette).
+/// The open ⌘K/⌘P picker.
 struct PickerView {
     which: Which,
     model: Picker,
@@ -809,7 +808,7 @@ impl WorkspaceWindow {
         &self.ws
     }
 
-    /// The pane sizes as dragged (`DESIGN.md`, Resizing panes).
+    /// The pane sizes as dragged.
     pub fn panes(&self) -> crate::panes::Panes {
         self.panes
     }
@@ -835,7 +834,7 @@ impl WorkspaceWindow {
         cx.notify();
     }
 
-    /// Opens an object tab on the current connection (the sidebar, M1-18).
+    /// Opens an object tab on the current connection (the sidebar).
     pub fn open_object(
         &mut self,
         kind: ObjectKind,

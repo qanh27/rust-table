@@ -1,7 +1,7 @@
-//! Browsing a table a page at a time (M1-21): the page query and the exact
+//! Browsing a table a page at a time: the page query and the exact
 //! count. `SELECT *` always carries the row key; ordering by it keeps pages
 //! from overlapping or skipping rows between requests. A sort the user
-//! chose (M1-22) goes first; the key breaks its ties.
+//! chose goes first; the key breaks its ties.
 
 use rt_core::TableRef;
 
@@ -12,7 +12,7 @@ use crate::{Dialect, Sql, quote_ident, quote_table};
 pub const PAGE_SIZE: u64 = 300;
 
 /// One key of a sort the user chose: a column, ascending or descending.
-/// NULLs go where the server puts them (`DESIGN.md`, Grid → Sort).
+/// NULLs go where the server puts them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SortKey {
     pub column: String,
@@ -29,7 +29,7 @@ pub struct SortKey {
 /// key's columns, then reads the page's rows by key: the server's sorter
 /// otherwise carries every column of every row it skips, and a far page
 /// of a big table with wide rows took seconds (5.2 s → 0.1 s on SQLite,
-/// 200,000 rows, page 500 by an unindexed column; 2026-12-08). The key's
+/// 200,000 rows, page 500 by an unindexed column). The key's
 /// columns are never NULL (`RowKey::for_table`), so the join loses no row.
 pub fn table_query(
     d: &Dialect,
@@ -67,7 +67,7 @@ pub fn table_query(
 }
 
 /// Every row `filters` lets through, in [`table_query`]'s order: an
-/// export of a (filtered) table (M4-04).
+/// export of a (filtered) table.
 pub fn table_rows(
     d: &Dialect,
     table: &TableRef,
@@ -174,7 +174,7 @@ mod tests {
                 .params
                 .is_empty()
         );
-        // An export's: every row, in the page's order (M4-04).
+        // An export's: every row, in the page's order.
         assert_eq!(
             table_rows(&pg, &t, &none, &[], &key).text,
             r#"SELECT * FROM "sales"."order ""items""" ORDER BY "region", "id""#

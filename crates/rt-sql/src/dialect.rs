@@ -19,17 +19,17 @@ pub struct Dialect {
     pub begin_read_only: Option<&'static str>,
     /// Makes every later transaction of the session read-only, so the
     /// server refuses a write the classifier let through (safe mode Read
-    /// only's second layer, M3-15); `None` for SQLite, opened read-only.
+    /// only's second layer); `None` for SQLite, opened read-only.
     pub read_only_session: Option<&'static str>,
     /// Puts the session back in the modes `lexical` reads SQL in, run at
-    /// open after the startup SQL (review 2026-12-08): MySQL without
+    /// open after the startup SQL: MySQL without
     /// `ANSI_QUOTES` and `NO_BACKSLASH_ESCAPES`, Postgres with
     /// `standard_conforming_strings` on. Otherwise a server or startup
     /// default could make the splitter and classifier read a statement
     /// differently from the server.
     pub lexical_session: Option<&'static str>,
     /// What ⌘⌥E puts before a statement to show its plan as text, never
-    /// running it (M2-14): `EXPLAIN`, MySQL 8.0.16+'s `EXPLAIN FORMAT=TREE`,
+    /// running it: `EXPLAIN`, MySQL 8.0.16+'s `EXPLAIN FORMAT=TREE`,
     /// `EXPLAIN FORMAT=JSON` on older MySQL and MariaDB, SQLite's
     /// `EXPLAIN QUERY PLAN`.
     pub explain: &'static str,
@@ -37,7 +37,7 @@ pub struct Dialect {
     /// can't show an UPDATE or DELETE (8.4: "not executable by iterator
     /// executor"), so JSON there.
     pub explain_write: &'static str,
-    /// How a bool cell's editor writes false and true (M3-06): Postgres
+    /// How a bool cell's editor writes false and true: Postgres
     /// takes `false`/`true`; MySQL and SQLite store 0 and 1.
     pub bool_text: [&'static str; 2],
     /// Binary values come back as `\x…` hex text (Postgres prints `bytea`
@@ -49,10 +49,10 @@ pub struct Dialect {
     /// What follows `INSERT INTO t` for a row of only defaults: ` DEFAULT
     /// VALUES` (Postgres, SQLite), ` () VALUES ()` (MySQL, MariaDB).
     pub all_defaults: &'static str,
-    /// What empties a table, before its name (M3-14): `TRUNCATE TABLE`;
+    /// What empties a table, before its name: `TRUNCATE TABLE`;
     /// SQLite has no TRUNCATE, so `DELETE FROM`.
     pub truncate: &'static str,
-    /// The first and last lines of an INSERT export (M4-03), as
+    /// The first and last lines of an INSERT export, as
     /// `mysqldump` writes them: MySQL's strict mode would refuse values its
     /// own tables hold (a zero date), and an explicit 0 must stay 0 in an
     /// AUTO_INCREMENT column; the session's mode is put back after.
@@ -77,22 +77,21 @@ pub struct Dialect {
     /// A column keeps whatever storage class was written to it where its
     /// declared type gives no affinity (SQLite: none or `ANY`; a BLOB
     /// column holding text): a key part there compares as text, the form
-    /// the app loaded, since bound text never equals a stored integer
-    /// (review 2026-12-08).
+    /// the app loaded, since bound text never equals a stored integer.
     pub loose_affinity: bool,
     pub(crate) type_category: fn(&str) -> TypeCategory,
     /// (n, the column's type, whether the value is bytes rather than text).
     pub(crate) write_param: fn(usize, &ColumnType, bool) -> String,
     /// As `write_param`, for the right of `column = …` against a loaded
     /// value: MySQL's BIT arrives as bytes, which `=` would read as a
-    /// number's text (2026-12-09).
+    /// number's text.
     pub(crate) compare_param: fn(usize, &ColumnType, bool) -> String,
     /// `column`'s text equals `param`'s exactly: no collation folding, no
     /// padding. "Only if unchanged" compares text columns with it, since
     /// `=` on MySQL's usual collations ignores case and trailing spaces.
     pub(crate) same_text: fn(column: &str, ty: &ColumnType, param: &str) -> String,
     /// A column as a `RETURNING` list names it, so the driver can read it
-    /// back (M3-20).
+    /// back.
     pub(crate) returned: fn(column: &str) -> String,
     /// After an import wrote its own ids: statements that move each of
     /// `columns`' sequences past them (Postgres, where an explicit id
@@ -212,7 +211,7 @@ impl Dialect {
         (self.compare_param)(n, ty, matches!(value, Value::Bytes(_)))
     }
 
-    /// How many bytes a binary column's `value` holds (M3-21); `None` for
+    /// How many bytes a binary column's `value` holds; `None` for
     /// NULL.
     pub fn binary_len(&self, value: &Value) -> Option<u64> {
         match value {

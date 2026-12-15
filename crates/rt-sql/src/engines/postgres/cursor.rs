@@ -1,6 +1,6 @@
 //! A bound query's rows as text. The extended protocol (the only one that
 //! binds parameters) returns binary values, which the driver can print only
-//! for a few types (`docs/driver-notes.md`). So the driver binds the values
+//! for a few types. So the driver binds the values
 //! into a cursor and reads it with the simple protocol, which returns the
 //! server's own text output for every type.
 //!

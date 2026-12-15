@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 rt-core = { path = "../rt-core" }
-# Format SQL (M2-14); only where our tokenizer finds the same tokens after.
+# Format SQL; only where our tokenizer finds the same tokens after.
 sqlformat = "0.5"
 
 [dev-dependencies]

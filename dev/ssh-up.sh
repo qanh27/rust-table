@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SSH test keys (M1-09) in dev/ssh, authorised for user rt in the SSH server
+# SSH test keys in dev/ssh, authorised for user rt in the SSH server
 # container (default: the compose service; pass another container's name;
 # run it for rust-table-dev-ssh2-1 too, the jump-host test's second server).
 #   id_plain   no passphrase

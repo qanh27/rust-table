@@ -1,6 +1,6 @@
-//! The row detail panel (`DESIGN.md`, Row detail panel): the active row as
+//! The row detail panel: the active row as
 //! one field per column, in the right panel. A click on a value edits it
-//! when the table is editable (`EditRowValue`, M3-07), else opens it in the
+//! when the table is editable (`EditRowValue`), else opens it in the
 //! cell viewer; the expand icon always opens the viewer (`ViewRowValue`).
 
 use gpui_kit::assets::IconName;

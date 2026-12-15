@@ -1,4 +1,4 @@
-//! M1-42: `rt_sql::write::key_predicate` finds exactly the row it was built
+//! `rt_sql::write::key_predicate` finds exactly the row it was built
 //! from, on each engine, for keys made of floats, timestamps with
 //! microseconds and integers past 2^53, next to rows that differ by one
 //! step in each. The rows are read as the app reads them, plain and through

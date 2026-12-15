@@ -1,8 +1,8 @@
-//! Editing a cell (M3-06): starting, typing, pasting, finishing, cancelling, picking; loading a file; the row detail panel's editor.
+//! Editing a cell: starting, typing, pasting, finishing, cancelling, picking; loading a file; the row detail panel's editor.
 
 use super::*;
 
-/// Copy As SQL INSERT writes the grid's rows into `into` (M4-07).
+/// Copy As SQL INSERT writes the grid's rows into `into`.
 pub fn set_insert_into(
     state: &Entity<TableState<DataGrid>>,
     into: Option<InsertInto>,
@@ -38,7 +38,7 @@ pub fn set_editable(
 }
 
 /// ↵, a double-click or a typed character (`first`): edits the active
-/// cell (`DESIGN.md`, Grid → Starting an edit).
+/// cell.
 pub(super) fn begin(
     s: &mut TableState<DataGrid>,
     first: Option<String>,
@@ -80,7 +80,7 @@ fn begin_at(
     let editor = cell_edit::editor(&e.dialect, column, &value, was);
     if first.is_none() && matches!(editor, Some(Editor::Menu(_) | Editor::Binary { .. })) {
         // A menu takes its keys through the grid: give it focus, which a
-        // field's editor (M3-07) may have had.
+        // field's editor may have had.
         s.focus_handle(cx).focus(window, cx);
     }
     match editor {
@@ -208,7 +208,7 @@ fn typed_event(
 }
 
 /// A paste holding a line break moves the edit into the box, the paste
-/// where the selection was (`DESIGN.md`, Multi-line value).
+/// where the selection was.
 pub(super) fn paste_to_box(
     s: &mut TableState<DataGrid>,
     pasted: &str,
@@ -395,7 +395,7 @@ pub(super) fn pick_binary(
         prompt: Some("Load".into()),
     });
     // The row is held by its key: the page can change while the panel is
-    // open (review 2026-12-08).
+    // open.
     let target = s.delegate().cell_target(row, col);
     cx.spawn(async move |this, cx| {
         if let Ok(Ok(Some(paths))) = chosen.await
@@ -411,7 +411,7 @@ pub(super) fn pick_binary(
 
 /// Reads the file at `path` off the UI thread and stages its bytes into
 /// the cell (row, index into `data().columns`), or says under the cell why
-/// it can't (`DESIGN.md`, Binary).
+/// it can't.
 pub fn load_file(
     state: &Entity<TableState<DataGrid>>,
     row: usize,
@@ -453,7 +453,7 @@ fn load_file_into(
     .detach();
 }
 
-/// A click on a row detail field (M3-07): stages any open edit, then
+/// A click on a row detail field: stages any open edit, then
 /// edits the active row's column `i` in the panel. `false` when it can't
 /// be edited (the panel opens the viewer instead).
 pub fn edit_in_detail(
@@ -485,7 +485,7 @@ pub fn edit_in_detail(
 }
 
 /// The editor of the row detail field for column `i`, `width` wide, when
-/// it is open there (M3-07): the grid's own editors, drawn in the box.
+/// it is open there: the grid's own editors, drawn in the box.
 pub fn detail_editor(
     s: &mut TableState<DataGrid>,
     i: usize,

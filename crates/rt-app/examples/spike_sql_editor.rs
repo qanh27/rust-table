@@ -1,4 +1,4 @@
-//! Spike C (M0-15): gpui-component's code editor on a 10k-line SQL file with
+//! Spike C: gpui-component's code editor on a 10k-line SQL file with
 //! tree-sitter SQL highlighting and a completion provider over 50k identifiers.
 //!
 //! `cargo run -p rt-app --example spike_sql_editor --release` (`RT_LINES=n`

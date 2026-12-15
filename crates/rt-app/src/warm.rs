@@ -1,6 +1,6 @@
 //! The first key event a process gets makes AppKit build the Apple menu (to
 //! match key equivalents) and start text input: 18–50 ms in one frame,
-//! measured with Time Profiler on 2026-12-15. A key nothing binds (F19),
+//! measured with Time Profiler. A key nothing binds (F19),
 //! posted to the app's own queue once its first window is key, pays that
 //! at launch instead of on the user's first key. In-process: no
 //! permission is asked, and the event goes nowhere outside the app.

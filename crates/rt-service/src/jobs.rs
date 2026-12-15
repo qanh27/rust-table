@@ -39,9 +39,9 @@ pub enum Job {
     /// cached for the connection.
     Catalog(CatalogRequest),
     /// One statement whose values come whole: `Query` cuts text over
-    /// `Value::CUT_OVER` bytes, this doesn't (a cut cell's full value, M1-42).
+    /// `Value::CUT_OVER` bytes, this doesn't (a cut cell's full value).
     FetchValue { sql: String, params: Vec<Value> },
-    /// A table's pending edits, issued as one revision (M3-05): their
+    /// A table's pending edits, issued as one revision: their
     /// statements (`change_set_sql`; `columns` are the table's, in the
     /// change set's order) are confirmed, then run in one transaction,
     /// each UPDATE and DELETE changing exactly one row, new rows read back
@@ -53,7 +53,7 @@ pub enum Job {
         changes: ChangeSet,
         only_if_unchanged: bool,
     },
-    /// Empties or drops `table`, a `kind` (M3-14; the sidebar's, M3-17):
+    /// Empties or drops `table`, a `kind` (the sidebar's):
     /// always confirmed, refused under Read only. A drop reads the catalog
     /// afresh (`SchemaChanged`).
     Destroy {
@@ -62,7 +62,7 @@ pub enum Job {
         op: Destroy,
     },
     /// The first result of `sql` written to the file at `path` as
-    /// `format` (M4-01), row batch by row batch, with `Progress` events.
+    /// `format`, row batch by row batch, with `Progress` events.
     /// Gated as the same statement in `Query` would be; not under the
     /// query timeout. On failure or cancel the partial file is removed.
     Export {
@@ -71,7 +71,7 @@ pub enum Job {
         path: PathBuf,
         format: crate::formats::Format,
     },
-    /// A CSV file's rows inserted into a table (M4-06), one bound INSERT
+    /// A CSV file's rows inserted into a table, one bound INSERT
     /// per row, on the job's own session: in one transaction, or committed
     /// every `batch` rows. Gated as `Gated::Import`: under Confirm writes
     /// the INSERT is shown with its placeholders after `Counted`. Sends
@@ -95,7 +95,7 @@ pub(crate) struct Queued {
     pub cancelled: Arc<AtomicBool>,
 }
 
-/// How many rows a job may send before it pauses (M2-09). While it waits,
+/// How many rows a job may send before it pauses. While it waits,
 /// it doesn't read the driver's bounded channel, so the driver blocks and
 /// the server read pauses.
 pub(crate) struct RowGate {
@@ -165,7 +165,7 @@ impl RowGate {
 pub(crate) struct JobState {
     pub cancelled: Arc<AtomicBool>,
     pub rows: Arc<RowGate>,
-    /// Submitted with a row cap: closing its session drops it (M2-09).
+    /// Submitted with a row cap: closing its session drops it.
     pub capped: bool,
     pub session: crate::events::SessionId,
     /// Set while the job waits for the user's answer to `ConfirmRequired`;
@@ -304,8 +304,8 @@ impl Worker {
                 emit(&self.events, id, EventKind::Started).await;
                 let written = written_when_ok(&job);
                 // A panic here, outside the job's own task, would end the
-                // worker and leave every later job of the session waiting
-                // (review 2026-12-08): it fails the job and closes the
+                // worker and leave every later job of the session waiting:
+                // it fails the job and closes the
                 // session instead.
                 let stepped = CatchPanic(Box::pin(self.step(job, id, &cancelled))).await;
                 let stepped = match stepped {
@@ -360,7 +360,7 @@ impl Worker {
             }
             // Built by `rt_sql::write::value_query`: a read, never gated.
             // Anything else is refused, so no write gets past the gate
-            // this way (review 2026-12-08).
+            // this way.
             Job::FetchValue { sql, params } => {
                 if classify_script(&d, &sql) != StatementKind::Read {
                     return Err(DbError::other(
@@ -436,7 +436,7 @@ impl Worker {
                 emit(&self.events, id, EventKind::Counted { rows }).await;
                 if matches!(decision, Decision::Confirm | Decision::ConfirmTyped) {
                     // Then, before the COMMIT, the sequences it moves
-                    // (Postgres, 2026-12-09): every statement it runs, shown.
+                    // (Postgres): every statement it runs, shown.
                     let mut shown = vec![crate::import::template(&d, &plan)?];
                     shown.extend(rt_sql::write::sequence_catch_up(
                         &d,
@@ -492,7 +492,7 @@ impl Worker {
                 }
                 DatabaseSwitch::Reconnect => {
                     // Connecting again would end the user's transaction
-                    // unasked: refused, as a revision is (review 2026-12-08).
+                    // unasked: refused, as a revision is.
                     if self.in_transaction(session.as_ref()) {
                         return Err(DbError::other(
                             "a transaction is open on this tab: commit or roll it back \
@@ -667,7 +667,7 @@ impl Worker {
                     if deadline.is_some() && !timed_out =>
                 {
                     // Paused at the row cap, the statement isn't running:
-                    // the timeout no longer applies (M2-09).
+                    // the timeout no longer applies.
                     if rows.is_paused() {
                         deadline = None;
                     } else {
@@ -700,7 +700,7 @@ impl Worker {
                     Some(TxEffect::Commit | TxEffect::Rollback) => self.tracked_transaction = false,
                     _ => {}
                 }
-                // The tab shows whether a transaction is open (M2-21).
+                // The tab shows whether a transaction is open.
                 let open = self.in_transaction(session.as_ref());
                 self.slot = Slot::Open { session, _tunnel };
                 if open != in_transaction_before && !internal {
@@ -725,7 +725,7 @@ impl Worker {
 
 /// The safety gate's answer for `gated` on this connection; a refusal is
 /// the read-only failure, so `Refuse` never comes back (every gated job
-/// starts here, review 2026-12-15).
+/// starts here).
 fn decided(cfg: &ConnectionConfig, gated: Gated) -> Result<Decision, DbError> {
     match safety::decide(gated, cfg.safe_mode, cfg.env) {
         Decision::Refuse => Err(DbError::ReadOnly(safety::refused(gated))),
@@ -855,8 +855,7 @@ async fn perform(
             .await;
             close = c;
             // An exported statement that changed the schema (a function
-            // creating a table, say): read the schema again (review
-            // 2026-12-08).
+            // creating a table, say): read the schema again.
             schema_may_have_changed(&out, &d, &sql).await;
             r
         }
@@ -876,7 +875,7 @@ async fn perform(
     (session, result, close)
 }
 
-/// A revision's statements in one transaction (M3-05): each UPDATE and
+/// A revision's statements in one transaction: each UPDATE and
 /// DELETE must change exactly one row; new rows are read back. On any
 /// failure, `CommitStopped` names where, and everything is rolled back.
 async fn commit(
@@ -893,8 +892,8 @@ async fn commit(
     let mut inserted = Vec::new();
     let mut failed = None;
     for (i, statement) in statements.iter().enumerate() {
-        // A cancel stops the revision between statements (review
-        // 2026-12-08); one in flight is the server's to stop.
+        // A cancel stops the revision between statements; one
+        // in flight is the server's to stop.
         if out.rows.is_cancelled() {
             failed = Some((Some(i), DbError::Cancelled));
             break;
@@ -971,7 +970,7 @@ async fn import(
         DbError::other(format!("couldn't read {}: {e}", plan.path.display()))
     };
     // The file is read on this thread: the runtime moves its other tasks
-    // off it while it does (review 2026-12-08).
+    // off it while it does.
     let mut reader = match tokio::task::block_in_place(|| plan.open()) {
         Ok(r) => r,
         Err(e) => return (Err(unreadable(e)), Close::No),
@@ -1094,7 +1093,7 @@ async fn import(
 }
 
 /// Moves the table's sequences past the ids the import wrote (Postgres),
-/// in the transaction about to commit (2026-12-09): otherwise the next row
+/// in the transaction about to commit: otherwise the next row
 /// added without an id would take one of them.
 async fn catch_up(
     session: &mut dyn Session,
@@ -1108,8 +1107,7 @@ async fn catch_up(
     Ok(())
 }
 
-/// A COMMIT that lost the connection may or may not have committed
-/// (review 2026-12-08).
+/// A COMMIT that lost the connection may or may not have committed.
 fn commit_lost(e: DbError) -> DbError {
     match e {
         DbError::ConnectionLost => DbError::CommitUnknown,
@@ -1161,7 +1159,7 @@ async fn read_catalog(
     let started = std::time::SystemTime::now();
     let clock = std::time::Instant::now();
     // Sent together where the engine can (one round trip, not one or two per
-    // statement); each is still logged, with the batch's time (2026-12-15).
+    // statement); each is still logged, with the batch's time.
     let results = match session.read_all(&queries).await {
         Some(all) => {
             let duration = clock.elapsed();
@@ -1236,7 +1234,7 @@ async fn read_only_stream(
         Ok(_) => (r, Close::No),
         // Its ROLLBACK failed (after a cancel, say): the transaction would
         // stay open, aborted, and every later read fail. Closing the
-        // session ends it (review 2026-12-08: this was never reached).
+        // session ends it.
         Err(DbError::ConnectionLost) => (r.and(Err(DbError::ConnectionLost)), Close::No),
         Err(e) => (r.and(Err(e)), Close::Yes),
     }
@@ -1348,7 +1346,7 @@ async fn export_into(
     };
     // Written beside it under another name, and put in its place only once
     // whole: a failed or cancelled export leaves a file already there as
-    // it was (review 2026-12-08).
+    // it was.
     let partial = partial_path(path);
     let file = std::fs::File::create(&partial).map_err(unwritable)?;
     let out_file = Box::new(std::io::BufWriter::new(file));

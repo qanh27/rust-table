@@ -1,6 +1,6 @@
-//! M1-44 check: gpui-component's grid, single-line input and SQL editor in
-//! our theme, side by side (`RT_VIEW=widgets`). Compared with `DESIGN.md`
-//! by snapshot in both themes; replaced by the real views as they land.
+//! A check: gpui-component's grid, single-line input and SQL editor in
+//! our theme, side by side (`RT_VIEW=widgets`). Compared by
+//! snapshot in both themes; replaced by the real views as they land.
 
 use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
 use gpui_kit::component::table::{Column, DataTable, TableDelegate, TableState};
@@ -116,8 +116,8 @@ impl Render for Widgets {
                 ),
             )
             .child(
-                // The cell editor as the grid will host it (DESIGN.md, Grid →
-                // Editing): panel ground, 2px inset focus ring, value 600.
+                // The cell editor as the grid will host it: panel ground, 2px
+                // inset focus ring, value 600.
                 div()
                     .w(px(180.))
                     .h(px(metrics::ROW))

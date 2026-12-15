@@ -222,7 +222,7 @@ impl WorkspaceWindow {
             Some(State::Connected { server, .. }) => Some(*server),
             _ => None,
         };
-        // Safe mode Read only: the page isn't editable (M3-13).
+        // Safe mode Read only: the page isn't editable.
         let refused = owner.is_some_and(|c| crate::read_only::refused(&c.cfg));
         let Some(tv) = self.tables.get_mut(key) else {
             return;
@@ -388,7 +388,7 @@ impl WorkspaceWindow {
 /// Tells the workspace of the grid's changes while the row detail panel
 /// is open, so it follows the selection.
 /// A table's page is editable when the table is a table (not a view) with
-/// a row key whose columns are all on the page (M3-06).
+/// a row key whose columns are all on the page.
 fn editable(
     grid: &Entity<TableState<DataGrid>>,
     schema: &rt_core::TableSchema,
@@ -477,7 +477,7 @@ pub(super) fn over_grid(tv: &TableView, filters: &rt_sql::filter::Filters) -> Op
     }
 }
 
-/// `DESIGN.md`, Empty states → Empty table.
+/// The empty state of an empty table.
 fn empty_table(name: &str, p: &Palette) -> AnyElement {
     div()
         .absolute()
@@ -495,7 +495,7 @@ fn empty_table(name: &str, p: &Palette) -> AnyElement {
         .into_any_element()
 }
 
-/// `DESIGN.md`, Empty states → No rows match: the count, the filters
+/// The empty state when no rows match: the count, the filters
 /// restated, Edit filters and Clear filters.
 fn no_rows_match(filters: &rt_sql::filter::Filters, p: &Palette) -> AnyElement {
     let active: Vec<String> = filters
@@ -559,7 +559,7 @@ fn no_rows_match(filters: &rt_sql::filter::Filters, p: &Palette) -> AnyElement {
         .into_any_element()
 }
 
-/// The bar under a table tab (`DESIGN.md`, Structure view → Toggle): 34px of
+/// The bar under a table tab: 34px of
 /// `ground` with a `rule` top edge.
 pub(super) fn bottom_bar(p: &Palette) -> Div {
     div()

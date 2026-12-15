@@ -6,7 +6,7 @@ use rt_app::theme::{self, Appearance};
 use rt_app::{actions, fonts, views};
 
 fn main() {
-    // M5-09: the log goes to stderr and to ~/Library/Logs (About shows where);
+    // The log goes to stderr and to ~/Library/Logs (About shows where);
     // info and above unless RUST_LOG says otherwise.
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
@@ -30,7 +30,7 @@ fn main() {
     }
     rt_app::crash::install(rt_app::store::log_file());
     tracing::info!("rust-table {} starting", env!("CARGO_PKG_VERSION"));
-    // M5-06: files opened from Finder or the Dock arrive as file URLs,
+    // Files opened from Finder or the Dock arrive as file URLs,
     // off the app context (and before it, at launch); they are opened on
     // it once it runs.
     let (opened, urls) = async_channel::unbounded::<Vec<String>>();

@@ -1,4 +1,4 @@
-//! M1-27 against real servers: `rt-sql` literals read back exactly (whatever the
+//! Against real servers: `rt-sql` literals read back exactly (whatever the
 //! session's escaping settings), quoted names create exactly those names, and
 //! `type_category` covers every column type in each `types.sql` as the catalog
 //! spells it. Servers come from dev/test-env.sh; unset ones are skipped.
@@ -52,7 +52,7 @@ fn literal_round_trip(db: &TestDb, d: &Dialect, setups: &[&str], extra: &[&str])
     }
 }
 
-/// M2-14: ⌘⌥E's statement for a read and for writes gives the plan as one
+/// ⌘⌥E's statement for a read and for writes gives the plan as one
 /// text column naming the table, and runs nothing: the row is unchanged.
 /// (SQLite's four-column plan is covered by the app's run flow.)
 fn explain_plans(db: &TestDb, d: &Dialect) {
@@ -306,7 +306,7 @@ fn mysql_84() {
 #[test]
 fn mariadb_114() {
     // MariaDB's JSON is LONGTEXT with a json_valid check: Text by name; the
-    // catalog (M1-31) marks it Json from the check.
+    // catalog marks it Json from the check.
     mysql(
         rt_testutil::mariadb("11.4"),
         Product::MariaDb,

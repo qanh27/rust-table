@@ -1,5 +1,4 @@
-//! What Test and Connect say (M1-36; `DESIGN.md`, Connections window →
-//! Test, Hints by error class), without GPUI.
+//! What Test and Connect say, with hints by error class, without GPUI.
 
 use std::time::Duration;
 
@@ -101,8 +100,7 @@ pub fn failed(e: &DbError) -> Note {
     }
 }
 
-/// A statement's failure for its error banner (`DESIGN.md`, SQL editor →
-/// Statement failed): the class, the server's message, the server's code.
+/// A statement's failure for its error banner: the class, the server's message, the server's code.
 pub fn statement_failed(e: &DbError) -> (String, String, Option<String>) {
     let class = |c: &str, m: &str| (c.to_string(), m.to_string(), None);
     match e {

@@ -239,7 +239,7 @@ fn number_end(b: &[u8], i: usize) -> usize {
     j
 }
 
-/// The token a server's error points at (M2-07): `position` is 1-based in
+/// The token a server's error points at: `position` is 1-based in
 /// characters, as `DbError::Syntax` carries it. In whitespace or a comment,
 /// the next token; past the end, the last one. A byte range in `sql`.
 pub fn error_token(d: &Dialect, sql: &str, position: u32) -> Option<std::ops::Range<usize>> {

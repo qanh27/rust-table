@@ -1,4 +1,4 @@
-//! SSH tunnels with russh (ADR-004, Spike D3): a free local port whose
+//! SSH tunnels with russh: a free local port whose
 //! connections are forwarded through the SSH server (`direct-tcpip`) to the
 //! database's host and port. The driver then connects to the local port
 //! (and TLS still checks the database's own name, see `tls.rs`).
@@ -53,8 +53,8 @@ pub struct SshEnv {
 
 impl SshEnv {
     /// `known_hosts` (ours), `~/.ssh/known_hosts`, `$SSH_AUTH_SOCK` and `~/.ssh/config`.
-    /// The process environment is read here only (review 2026-12-15:
-    /// `hops` read `HOME` and `USER` itself, out of tests' reach).
+    /// The process environment is read here only (`hops` read `HOME`
+    /// and `USER` itself, out of tests' reach).
     pub fn from_system(known_hosts: PathBuf) -> SshEnv {
         let home = std::env::var_os("HOME").map(PathBuf::from);
         SshEnv {
@@ -475,7 +475,7 @@ impl client::Handler for HostCheck {
 /// Whether `key` is recorded for `host:port` in `files`. Any other key
 /// recorded for it, of any type, is a changed key, never a new host: a
 /// server offering an RSA key where an Ed25519 one is known is refused as
-/// one offering another Ed25519 key is (review 2026-12-08). So is a
+/// one offering another Ed25519 key is. So is a
 /// recorded line that can't be read.
 fn recorded(host: &str, port: u16, key: &PublicKey, files: &[PathBuf]) -> Recorded {
     // A server has a key of each type: another type's key on record is a
@@ -530,7 +530,7 @@ mod tests {
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINkQJQATqdfh3mEyhWo9e+w+mVLHHYA6ujDgCAlohrPz";
     const ECDSA: &str = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBNRfAorM6Yf457/QPhNpUTKxcYCfkom9LYa5e3vp2huNAtP+MUyakf0WvbcvjsNKryvM9fwy4MTwRiYYwXA0Img=";
 
-    /// Review 2026-12-08: another key on record for the host, of any type,
+    /// Another key on record for the host, of any type,
     /// is a changed key; a key recorded in either file is known.
     #[test]
     fn another_recorded_key_is_a_change() {

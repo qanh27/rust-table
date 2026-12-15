@@ -1,7 +1,7 @@
 //! Short text for one line: chips, revision lines, history and log rows,
 //! and counts ("1,200 rows").
-//! Plain functions, no GPUI (review 2026-12-15: the revision model took
-//! these from the filter bar, and the workspace cut statements its own way).
+//! Plain functions, no GPUI (the revision model once took these from the
+//! filter bar, and the workspace cut statements its own way).
 
 /// A chip's value is cut to this many characters.
 pub const SHOWN: usize = 30;

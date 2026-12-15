@@ -1,4 +1,4 @@
-//! M1-20: the app's `DataGrid` on a 300-column fixture (10,000 rows of
+//! The app's `DataGrid` on a 300-column fixture (10,000 rows of
 //! mixed types, NULLs, long and multi-line text).
 //!
 //! Interactive: `cargo run -p rt-app --example grid_bench --release`

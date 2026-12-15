@@ -1,7 +1,6 @@
-//! The connection form's values (M1-16; F1 in `04-feature-specs.md`),
-//! without GPUI: one form for every engine, filled from a saved connection or
-//! a pasted URL, checked and turned back into a [`ConnectionConfig`]. The view
-//! binds its fields to these values.
+//! The connection form's values, without GPUI: one form for every engine,
+//! filled from a saved connection or a pasted URL, checked and turned back
+//! into a [`ConnectionConfig`]. The view binds its fields to these values.
 //!
 //! Secrets never enter the config: a typed password is handed back beside it
 //! for the Keychain (`Secrets::save`).

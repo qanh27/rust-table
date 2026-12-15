@@ -1,4 +1,4 @@
-//! M3-18: the destructive-operations matrix. Every operation that can
+//! The destructive-operations matrix. Every operation that can
 //! remove data (a revision's delete, a revision that fails partway, the
 //! editor's DELETE, truncate, drop) under every safe mode, on every engine.
 //! For each case, what the gate does (refuse, ask, or run unasked with
@@ -173,7 +173,7 @@ async fn matrix(service: &SessionService, events: &EventRx, watcher: SessionId, 
                     answered(service, events, service.submit(s, job(op, &name)), true).await;
                 assert!(!asked, "{at}: asked under Read only");
                 // Refused by the gate, before anything reaches the server
-                // (whose own read-only layer, M3-15, is the second line).
+                // (whose own read-only layer is the second line).
                 let Some(EventKind::Failed(DbError::ReadOnly(why))) = kinds.last() else {
                     panic!("{at}: {kinds:?}");
                 };

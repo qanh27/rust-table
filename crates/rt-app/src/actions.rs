@@ -1,4 +1,4 @@
-//! Every user action, defined once (CLAUDE.md): menus, toolbar buttons,
+//! Every user action, defined once: menus, toolbar buttons,
 //! context menus and shortcuts all bind to these. Key bindings are scoped by
 //! key context, so the same keys can mean different things in the list and
 //! in the grid.
@@ -20,9 +20,9 @@ pub const PICKER: &str = "Picker";
 /// Key context of a data grid.
 pub const GRID: &str = "Grid";
 /// The grid's keys, off while a cell editor (an `Input`) inside it has
-/// focus: Space, ⌘A, arrows and ↵ then belong to the editor (M3-06).
+/// focus: Space, ⌘A, arrows and ↵ then belong to the editor.
 const GRID_KEYS: &str = "Grid && !Input";
-/// Key context of the cell editor inside a grid's cell (M3-21).
+/// Key context of the cell editor inside a grid's cell.
 pub const CELL_EDITOR: &str = "CellEditor";
 /// Key context of the filter bar.
 pub const FILTER_BAR: &str = "FilterBar";
@@ -30,13 +30,13 @@ pub const FILTER_BAR: &str = "FilterBar";
 pub const CONFIRM: &str = "Confirm";
 /// Key context of a sheet whose choice is safe (↵ chooses it).
 pub const SHEET: &str = "Sheet";
-/// The Settings window (M5-01).
+/// The Settings window.
 pub const SETTINGS: &str = "Settings";
-/// The About window (M5-09).
+/// The About window.
 pub const ABOUT: &str = "About";
-/// A tab's name being edited (M2-05).
+/// A tab's name being edited.
 pub const RENAME: &str = "Rename";
-/// Around the SQL editor (M2-06): its own bindings are under it.
+/// Around the SQL editor: its own bindings are under it.
 pub const SQL_EDITOR: &str = "SqlEditor";
 /// Every window's root (`views::Main`).
 pub const ROOT: &str = "Window";
@@ -64,7 +64,7 @@ gpui_kit::actions!(
         RevealBrokenFile,
         /// Save the connection being edited.
         SaveConnection,
-        /// Connect with the form as it is, run a ping and close (M1-36).
+        /// Connect with the form as it is, run a ping and close.
         TestConnection,
     ]
 );
@@ -72,32 +72,32 @@ gpui_kit::actions!(
 gpui_kit::actions!(
     workspace,
     [
-        /// ⌘S: the shown table's pending revision, to the service (M3-10).
+        /// ⌘S: the shown table's pending revision, to the service.
         IssueRevision,
-        /// ⌥⌘Z: drop the shown table's pending lines, after asking (M3-11).
+        /// ⌥⌘Z: drop the shown table's pending lines, after asking.
         DiscardRevision,
-        /// The review sheet's Copy SQL (M3-10).
+        /// The review sheet's Copy SQL.
         CopyRevisionSql,
         /// The review sheet's "Only if rows are unchanged since loaded".
         ToggleOnlyIfUnchanged,
         /// ⌘W: the object tab, or with none, the connection.
         CloseTab,
-        /// ⌘E: a new SQL tab, "SQL Query N" (M2-05).
+        /// ⌘E: a new SQL tab, "SQL Query N".
         NewSqlTab,
-        /// ⌘↩: the statement at the caret, or those selected (M2-06).
+        /// ⌘↩: the statement at the caret, or those selected.
         RunStatement,
         /// ⌘⇧↩: every statement in the SQL tab.
         RunAll,
-        /// ⌘⌥F: the SQL tab's text, or the selection's statements, formatted (M2-14).
+        /// ⌘⌥F: the SQL tab's text, or the selection's statements, formatted.
         FormatSql,
         /// ⌘⌥E: the plan of the statement at the caret, or those selected.
         ExplainStatement,
-        /// A run paused at the row cap: the next rows up to the cap (M2-09).
+        /// A run paused at the row cap: the next rows up to the cap.
         LoadMoreRows,
         /// A run paused at the row cap: all the rest.
         LoadAllRows,
         /// ⇥ or ↵ in the SQL editor: the highlighted completion with the
-        /// list open, else the editor's own ⇥ or ↵ (M2-10).
+        /// list open, else the editor's own ⇥ or ↵.
         AcceptCompletion,
         /// ⌃Tab, wrapping.
         NextTab,
@@ -116,12 +116,12 @@ gpui_kit::actions!(
         OpenStructure,
         /// The selected object's plain name, to the clipboard.
         CopyObjectName,
-        /// The selected table, emptied, after the service asks (M3-17).
+        /// The selected table, emptied, after the service asks.
         TruncateTable,
         /// The selected table or view, dropped, after the service asks.
         DropObject,
         /// The export sheet for the sidebar's selected table or view: all
-        /// its rows (M4-04).
+        /// its rows.
         ExportObject,
         /// ⌘⇧E: the export sheet for what the tab shows: a table under its
         /// filters and sort, or a SQL tab's shown result.
@@ -133,7 +133,7 @@ gpui_kit::actions!(
         /// The finished export's file, in Finder.
         RevealExport,
         /// Sidebar Import CSV…: the open panel, then the import sheet for
-        /// the selected table (M4-05).
+        /// the selected table.
         ImportCsv,
         /// The title block's Cancel on the running import shown.
         CancelImport,
@@ -159,20 +159,20 @@ gpui_kit::actions!(
         ApplyFilters,
         /// Remove every filter and show all rows.
         ClearFilters,
-        /// ⌘Y: the statements run from SQL editors, searchable (M2-12).
+        /// ⌘Y: the statements run from SQL editors, searchable.
         ShowHistory,
-        /// ⌘⇧S: the SQL tab's text as a saved query named as the tab (M2-13).
+        /// ⌘⇧S: the SQL tab's text as a saved query named as the tab.
         SaveQuery,
         /// The SQL tab's saved query removed; the tab stays.
         DeleteSavedQuery,
         /// Edit the SQL tab's name (as a double-click on it does).
         RenameSqlTab,
         /// "Raw SQL" / "Filter rows": the editor's WHERE condition or its
-        /// column · operator · value lines (M2-19).
+        /// column · operator · value lines.
         ToggleRawFilter,
         /// ⌘⌥R: the row detail panel, on or off.
         ToggleRowDetail,
-        /// ⌘⇧L: the query log panel, on or off (M2-15).
+        /// ⌘⇧L: the query log panel, on or off.
         ToggleQueryLog,
         /// The query log's own statements (catalog reads, `USE`, …), shown or hidden.
         ToggleAppStatements,
@@ -186,13 +186,13 @@ gpui_kit::actions!(
         CopyDdl,
         /// The cell viewer's Copy: the value as stored.
         CopyCellValue,
-        /// The cell viewer's "Load full value" for a cut value (M1-42).
+        /// The cell viewer's "Load full value" for a cut value.
         LoadFullValue,
     ]
 );
 
 /// A SQL tab's result tab: a result's grid (its index), or `None` for
-/// Messages (M2-08).
+/// Messages.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = workspace, no_json)]
 pub struct ShowResult {
@@ -212,7 +212,7 @@ gpui_kit::actions!(
         /// ⌘M: the focused window.
         Minimize,
         Zoom,
-        /// ⇥: the next control (M5-04).
+        /// ⇥: the next control.
         FocusNext,
         /// ⇧⇥: the previous control.
         FocusPrevious,
@@ -222,7 +222,7 @@ gpui_kit::actions!(
 gpui_kit::actions!(
     settings,
     [
-        /// ⌘,: the Settings window, opened or brought forward (M5-01).
+        /// ⌘,: the Settings window, opened or brought forward.
         OpenSettings,
         /// Every setting back to its default.
         RestoreDefaults,
@@ -236,7 +236,7 @@ gpui_kit::actions!(
 gpui_kit::actions!(
     about,
     [
-        /// rust-table › About rust-table (M5-09).
+        /// rust-table › About rust-table.
         ShowAbout,
         /// The About window's Show in Finder: the log file.
         RevealLog,
@@ -247,7 +247,7 @@ gpui_kit::actions!(
     ]
 );
 
-// M5-12: a debug build's Debug menu.
+// A debug build's Debug menu.
 #[cfg(debug_assertions)]
 gpui_kit::actions!(
     debug,
@@ -257,22 +257,22 @@ gpui_kit::actions!(
     ]
 );
 
-/// A segment or checkbox of the Settings window (M5-01).
+/// A segment or checkbox of the Settings window.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = settings, no_json)]
 pub struct SettingChoice(pub crate::settings::Choice);
 
-/// A segment or checkbox of the export sheet (M4-04).
+/// A segment or checkbox of the export sheet.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = workspace, no_json)]
 pub struct ExportChoice(pub crate::export::Choice);
 
-/// A grid cell's Copy As ›: the selection in this format (M4-07).
+/// A grid cell's Copy As ›: the selection in this format.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = grid, no_json)]
 pub struct CopyAs(pub crate::export::CopyFormat);
 
-/// A segment or checkbox of the import sheet (M4-05).
+/// A segment or checkbox of the import sheet.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = workspace, no_json)]
 pub struct ImportChoice(pub crate::import::Choice);
@@ -297,11 +297,11 @@ gpui_kit::actions!(
         CopyCells,
         /// Space: the active cell in the cell viewer.
         ViewCell,
-        /// ↵: edit the active cell, or pick from its open editor menu (M3-06).
+        /// ↵: edit the active cell, or pick from its open editor menu.
         EditCell,
-        /// ⌥↓ in a date cell's editor: its calendar (M3-21).
+        /// ⌥↓ in a date cell's editor: its calendar.
         OpenCalendar,
-        /// ⌘I: a new row (M3-08).
+        /// ⌘I: a new row.
         InsertRow,
         /// ⌘D: a new row per selected row, holding its values.
         DuplicateRow,
@@ -328,7 +328,7 @@ pub struct HideColumn {
 }
 
 /// A header click: sort by the column (its index in the table's own
-/// columns); `add` (⇧) makes it the next key (`DESIGN.md`, Grid → Sort).
+/// columns); `add` (⇧) makes it the next key.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = grid, no_json)]
 pub struct SortColumn {
@@ -353,7 +353,7 @@ pub struct ViewRowValue {
     pub column: usize,
 }
 
-/// A click on a row detail value box (M3-07): edits the active row's
+/// A click on a row detail value box: edits the active row's
 /// `column` in the panel, or opens the viewer when it can't be edited.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = grid, no_json)]
@@ -361,7 +361,7 @@ pub struct EditRowValue {
     pub column: usize,
 }
 
-/// A click on a revision table line (M3-09): selects its cell or row
+/// A click on a revision table line: selects its cell or row
 /// when it is on the page shown. `line` counts from 1.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = grid, no_json)]
@@ -369,7 +369,7 @@ pub struct ShowRevisionLine {
     pub line: usize,
 }
 
-/// A grid key with ⇧ or ⌘ (`DESIGN.md`, Grid → Keys). The plain arrows,
+/// A grid key with ⇧ or ⌘. The plain arrows,
 /// Page Up/Down and Home/End are the table's own actions, which the grid
 /// takes over.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
@@ -424,8 +424,8 @@ fn grid_moves() -> Vec<KeyBinding> {
 }
 
 /// The words of actions that more than one menu shows (the menu bar and a
-/// context menu), so they can't drift apart (2026-12-15: the context menu
-/// said "Set DEFAULT", the menu bar "Set Default"; `DESIGN.md`, Grid).
+/// context menu), so they can't drift apart (the context menu once
+/// said "Set DEFAULT", the menu bar "Set Default").
 pub mod label {
     pub const HIDE_COLUMN: &str = "Hide Column";
     pub const SHOW_ALL_COLUMNS: &str = "Show All Columns";
@@ -495,7 +495,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-alt-f", FormatSql, Some(WORKSPACE)),
         KeyBinding::new("cmd-alt-e", ExplainStatement, Some(WORKSPACE)),
         KeyBinding::new("cmd-.", CancelQuery, Some("SqlEditor > Input")),
-        // Completion (M2-10): ⌃Space and ⌥⎋ open the editor's list; ⇥ and ↵
+        // Completion: ⌃Space and ⌥⎋ open the editor's list; ⇥ and ↵
         // accept from it, and fall through to the editor's own when the list
         // is closed (the handler propagates). The editor's ↵ alone would also
         // add a newline: its list propagates what it handles.

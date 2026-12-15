@@ -1,4 +1,4 @@
-//! SQLite session (Spike D2, docs/driver-notes.md): the `Connection` lives on
+//! SQLite session: the `Connection` lives on
 //! one dedicated thread; `execute` sends it a request and awaits the reply,
 //! while rows stream back through the bounded result channel. When the reader
 //! stops, `send_blocking` blocks and SQLite stops stepping.
@@ -109,7 +109,7 @@ fn run(
     dialect: &Dialect,
 ) -> Result<ExecOutcome, DbError> {
     let mut stmt = conn.prepare(sql).map_err(|e| match from_sqlite(&e) {
-        // SQLite gives no offset for this one: it is at the end (M2-07).
+        // SQLite gives no offset for this one: it is at the end.
         DbError::Syntax {
             message,
             code,
@@ -150,7 +150,7 @@ fn run(
         // The columns are read after the first step: a statement prepared
         // before another connection's DDL is prepared again there, and
         // before it gives the old columns (`SELECT *` after `ALTER TABLE …
-        // ADD COLUMN` missed the new one, 2026-12-09).
+        // ADD COLUMN` missed the new one).
         let mut sent: Option<usize> = None;
         let mut rows = stmt.raw_query();
         while let Some(row) = rows.next().map_err(|e| from_sqlite(&e))? {
@@ -228,10 +228,10 @@ fn columns(stmt: &rusqlite::Statement<'_>, dialect: &Dialect) -> Vec<ColumnMeta>
         .collect()
 }
 
-/// Text-first (ADR-006). A REAL is printed by SQLite itself, as
+/// Text-first. A REAL is printed by SQLite itself, as
 /// `sqlite3_column_text` and the `sqlite3` CLI of the same version print it
 /// (`3.0`, `1.0e+17`, `Inf`, up to 17 significant digits): its rules are
-/// too intricate to copy (M1-07).
+/// too intricate to copy.
 fn value(conn: &Connection, v: ValueRef<'_>) -> Result<Value, DbError> {
     Ok(match v {
         ValueRef::Null => Value::Null,

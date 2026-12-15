@@ -1,4 +1,4 @@
-//! The one interface every engine implements (03-architecture, "Drivers").
+//! The one interface every engine implements.
 //! Catalog reads, transactions, `USE` and startup SQL are statements built by
 //! `rt-sql` and run through [`Session::execute`] like any other.
 
@@ -16,8 +16,7 @@ pub const CHANNEL_EVENTS: usize = 2;
 pub type RowBatch = Vec<Vec<Value>>;
 
 /// Bytes of values per batch: a batch of large values is sent sooner, so a
-/// paused reader holds a few batches of them, not a thousand rows' worth
-/// (review 2026-12-08).
+/// paused reader holds a few batches of them, not a thousand rows' worth.
 pub const BATCH_BYTES: usize = 4 << 20;
 
 /// Rows gathered for the next [`ResultEvent::Rows`]: full at
@@ -172,7 +171,7 @@ pub trait Session: Send {
     /// Reads whose rows are wanted whole (catalog statements), for an
     /// engine that can send them together: each one's rows or error, in
     /// order. `None`: it can't, and the service runs them one by one through
-    /// [`Session::execute`] (2026-12-15).
+    /// [`Session::execute`].
     async fn read_all(
         &mut self,
         _: &[rt_sql::Sql],
@@ -218,7 +217,7 @@ impl std::fmt::Debug for CancelHandle {
 mod tests {
     use super::*;
 
-    /// Review 2026-12-08: a batch is full at `BATCH_ROWS` rows or at
+    /// A batch is full at `BATCH_ROWS` rows or at
     /// `BATCH_BYTES` of values, whichever comes first.
     #[test]
     fn batches_by_rows_and_bytes() {

@@ -1,4 +1,4 @@
-//! The revision table (`DESIGN.md`, Revision table, M3-09): the pending
+//! The revision table: the pending
 //! revision's numbered lines in the right panel, in the order it runs them.
 
 use gpui_kit::prelude::FluentBuilder as _;
@@ -17,7 +17,7 @@ pub struct Pending {
     pub key: Vec<String>,
     pub lines: std::rc::Rc<Vec<Line>>,
     pub line_being_edited: Option<usize>,
-    /// The failed statement's line numbers and its note (M3-11).
+    /// The failed statement's line numbers and its note.
     pub failed: Option<(Vec<usize>, String)>,
 }
 
@@ -41,7 +41,7 @@ pub fn panel(pending: Pending, list_state: &ListState, p: &Palette) -> Div {
             .text_color(color(p.on_line))
             .child(text)
     };
-    // Only the lines in view are laid out (2026-12-08: a revision of
+    // Only the lines in view are laid out (a revision of
     // thousands of lines was drawn whole every frame).
     let palette = *p;
     let rows = list(list_state.clone(), move |i, _, _| {
@@ -103,7 +103,7 @@ fn line_row(
 ) -> Stateful<Div> {
     let n = i + 1;
     let editing = line_being_edited == Some(n);
-    // A failed statement's lines (M3-11): `err-tint`, the note under
+    // A failed statement's lines: `err-tint`, the note under
     // the first.
     let (bad, note) = match failed {
         Some((lines, note)) if lines.contains(&n) => {

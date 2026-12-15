@@ -15,7 +15,7 @@ pub enum RowKey {
     None(ReadOnlyReason),
 }
 
-/// Why a table's rows can't be edited. The UI turns it into copy from `DESIGN.md`.
+/// Why a table's rows can't be edited. The UI turns it into copy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadOnlyReason {
@@ -62,7 +62,7 @@ pub fn result_origins(columns: &[ColumnMeta], resolved: &[ResolvedOrigin]) -> Ve
         .collect()
 }
 
-/// The one table a query result's columns all come from (M3-01), whose
+/// The one table a query result's columns all come from, whose
 /// structure `result_key` then needs.
 pub fn result_table(origins: &[Origin]) -> Result<&TableRef, ReadOnlyReason> {
     let mut table = None;
@@ -89,7 +89,7 @@ pub struct ResultKey {
 
 /// A query result is editable only when every column is a column of one
 /// table (`result_table`), none twice, and that table's row key
-/// (`RowKey::for_table`) is all in the result (M3-01).
+/// (`RowKey::for_table`) is all in the result.
 pub fn result_key(origins: &[Origin], schema: &TableSchema) -> Result<ResultKey, ReadOnlyReason> {
     let table = result_table(origins)?;
     if *table != schema.table {
@@ -333,7 +333,7 @@ mod tests {
         Some((TableRef::new(table), column.into()))
     }
 
-    /// M3-01: which query results are editable, and through which key.
+    /// Which query results are editable, and through which key.
     #[test]
     fn result_keys() {
         let mut t = table(

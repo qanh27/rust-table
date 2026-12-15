@@ -1,4 +1,4 @@
-//! M1-35: sessions per connection and per tab, startup SQL, database switch,
+//! Sessions per connection and per tab, startup SQL, database switch,
 //! tunnels and secrets.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
@@ -176,7 +176,7 @@ fn use_database_reconnects_on_postgres() {
             ["SET x = 1", &p, "SET x = 1", &p]
         );
         // Inside the user's transaction it is refused: connecting again
-        // would end it unasked (review 2026-12-08).
+        // would end it unasked.
         until_end(events, service.submit(c.metadata, query("BEGIN"))).await;
         let job = service.submit(c.metadata, Job::UseDatabase("third".into()));
         assert!(matches!(
@@ -254,7 +254,7 @@ fn one_tunnel_per_profile_closes_with_its_last_session() {
         until_end(events, job).await;
         assert_eq!(fakes.tunnels_opened.load(Ordering::SeqCst), 1);
         // A tunnel that died (the Mac slept) isn't lent to a new session,
-        // though others still hold it (review 2026-12-08).
+        // though others still hold it.
         fakes.tunnels_dead.store(true, Ordering::SeqCst);
         let fresh = service.open_session(c.connection);
         until_end(events, service.submit(fresh, Job::Connect)).await;
@@ -369,8 +369,7 @@ fn startup_sql_runs_once_per_session_on_sqlite() {
 }
 
 /// Another session's DDL: a statement here gives the columns as they are now,
-/// with rows or without (`SELECT *` missed a column added elsewhere,
-/// 2026-12-09).
+/// with rows or without (`SELECT *` missed a column added elsewhere).
 #[test]
 fn sqlite_columns_follow_another_sessions_ddl() {
     let db = rt_testutil::sqlite();

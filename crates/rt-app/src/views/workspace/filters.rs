@@ -216,7 +216,7 @@ impl WorkspaceWindow {
         self.bar(window, cx)
     }
 
-    /// A header click: the new sort, from page 1 (`DESIGN.md`, Grid → Sort).
+    /// A header click: the new sort, from page 1.
     pub(super) fn sort_column(
         &mut self,
         a: &SortColumn,

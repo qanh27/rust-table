@@ -1,9 +1,9 @@
-//! M3-15: safe mode Read only's second layer. With the classifier made to
+//! Safe mode Read only's second layer. With the classifier made to
 //! miss a write (`test_hooks::miss_writes`), the safety gate lets it
 //! through unwrapped, and the server itself refuses it: Postgres and MySQL
 //! sessions are `READ ONLY`, SQLite's file is opened read-only. Alone in
 //! its test binary: the hook is process-wide, so the tests here take `HOOK`
-//! (libtest runs them in parallel; 2026-12-08 one saw the other's hook on).
+//! (libtest runs them in parallel, and one could see the other's hook on).
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -92,7 +92,7 @@ fn the_server_refuses_a_write_the_gate_missed() {
     }
 }
 
-/// Review 2026-12-08: a transaction opened READ WRITE would override the
+/// A transaction opened READ WRITE would override the
 /// read-only session, so Read only refuses it at the gate.
 #[test]
 fn a_read_write_transaction_is_refused() {

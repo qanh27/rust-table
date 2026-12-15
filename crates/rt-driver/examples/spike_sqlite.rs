@@ -1,4 +1,4 @@
-//! Spike D2 (M0-21), SQLite through rusqlite on a dedicated thread.
+//! Spike: SQLite through rusqlite on a dedicated thread.
 //! Run: cargo run -p rt-driver --example spike_sqlite --release
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -16,7 +16,7 @@ fn text(v: ValueRef<'_>) -> String {
     match v {
         ValueRef::Null => "NULL".into(),
         ValueRef::Integer(i) => i.to_string(),
-        // Shortest text that round-trips (ADR-006): Rust's Display for f64.
+        // Shortest text that round-trips: Rust's Display for f64.
         ValueRef::Real(f) => f.to_string(),
         ValueRef::Text(t) => String::from_utf8_lossy(t).into_owned(),
         ValueRef::Blob(b) => format!("<{} bytes>", b.len()),

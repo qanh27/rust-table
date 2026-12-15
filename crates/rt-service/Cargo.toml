@@ -24,7 +24,7 @@ test-hooks = []
 
 [dev-dependencies]
 insta.workspace = true
-# M4-02's round trip: numbers kept as written, keys in order.
+# The JSON round trip: numbers kept as written, keys in order.
 serde_json = { workspace = true, features = ["arbitrary_precision", "preserve_order"] }
 # The integration tests use the test hooks.
 rt-service = { path = ".", features = ["test-hooks"] }

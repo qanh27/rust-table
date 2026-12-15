@@ -1,4 +1,4 @@
-//! M1-08: TLS modes against generated certificates (`dev/tls-up.sh`), on
+//! TLS modes against generated certificates (`dev/tls-up.sh`), on
 //! Postgres 17 and MySQL 8.4. The server certificate is valid for
 //! `localhost` only, so `127.0.0.1` is the wrong host; a second server per
 //! engine has an expired certificate; `other-ca.crt` is the wrong CA.

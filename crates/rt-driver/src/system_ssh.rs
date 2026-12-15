@@ -1,4 +1,4 @@
-//! "Use system ssh" (M1-34): `ssh -N -L 127.0.0.1:<free port>:<db host>:<db port>`
+//! "Use system ssh": `ssh -N -L 127.0.0.1:<free port>:<db host>:<db port>`
 //! for setups russh can't do (hardware keys, `Include`, `Match`, Kerberos).
 //! Batch mode only: keys come from the agent or unencrypted key files, never
 //! a prompt. Host keys are checked strictly against our known_hosts and the
@@ -31,7 +31,7 @@ pub(crate) async fn open(
     // A free port: bound, then given to ssh. If something takes it first,
     // ExitOnForwardFailure makes ssh exit and we say so. The tunnel is open
     // when ssh itself says it listens there (`-v`), not when something
-    // answers on the port: another process could (review 2026-12-08).
+    // answers on the port: another process could.
     let local = std::net::TcpListener::bind(("127.0.0.1", 0))
         .and_then(|l| l.local_addr())
         .map_err(|e| other(format!("no free local port: {e}")))?;

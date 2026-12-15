@@ -1,4 +1,4 @@
-//! M1-13: the query log.
+//! The query log.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]

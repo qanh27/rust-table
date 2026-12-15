@@ -1,9 +1,9 @@
-//! Exporting a table or a result to a file (DESIGN.md, Export sheet).
+//! Exporting a table or a result to a file.
 
 use super::*;
 
 impl WorkspaceWindow {
-    /// Sidebar Export…: the selected table or view, all its rows (M4-04).
+    /// Sidebar Export…: the selected table or view, all its rows.
     pub(super) fn export_object(
         &mut self,
         _: &ExportObject,
@@ -195,7 +195,7 @@ impl WorkspaceWindow {
             .unwrap_or_else(|| PathBuf::from("/"));
         let chosen = cx.prompt_for_new_path(&dir, Some(&name));
         // The sheet the panel was opened for: closed and another opened
-        // meanwhile, that one isn't exported (review 2026-12-08).
+        // meanwhile, that one isn't exported.
         let sheet = s.focus.clone();
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(path))) = chosen.await {
@@ -514,10 +514,9 @@ pub(super) fn csv_option_rows(
     ]
 }
 
-/// The title block's EXPORT or IMPORT cell (`DESIGN.md`, Export, Import
-/// CSV): running, the file and its rows so far, and Cancel; done (an
-/// export with Show in Finder); cancelled. An ended one has the close
-/// control.
+/// The title block's EXPORT or IMPORT cell: running, the file and its rows
+/// so far, and Cancel; done (an export with Show in Finder); cancelled. An
+/// ended one has the close control.
 pub(super) fn export_cell(e: &crate::export::Exporting, more: usize, p: &Palette) -> AnyElement {
     let import = e.way == crate::export::Way::Import;
     let quiet = |id, label, action| crate::components::quiet_button(id, label, action, p);

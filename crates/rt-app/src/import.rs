@@ -1,4 +1,4 @@
-//! Import CSV (M4-05, M4-06; `DESIGN.md`, Import CSV): the sheet's
+//! Import CSV: the sheet's
 //! choices, kept for the app session, and the words and rows it shows. No
 //! GPUI here (the preview's grid data is plain data).
 
@@ -148,7 +148,7 @@ pub fn stopped(row: u64, kept: u64) -> (String, String) {
     (format!("Row {}: ", thousands(row)), after)
 }
 
-/// What a COMMIT lost mid-import left (`DESIGN.md`, Import CSV): only
+/// What a COMMIT lost mid-import left: only
 /// earlier batches are known to stay.
 pub fn commit_unknown(kept: u64) -> Option<String> {
     match kept {

@@ -1,4 +1,4 @@
-//! The date editor's calendar (M3-21): opening it, its keys, picking a day, drawing it.
+//! The date editor's calendar: opening it, its keys, picking a day, drawing it.
 
 use super::*;
 
@@ -89,7 +89,7 @@ pub(super) fn pick_day(
     cx.notify();
 }
 
-/// A date cell's calendar (`DESIGN.md`, Date and time): the month of
+/// A date cell's calendar: the month of
 /// `keyed` (the keys' day, ringed), `shown` (the editor's day) filled,
 /// today in `focus`.
 pub(super) fn calendar_panel(

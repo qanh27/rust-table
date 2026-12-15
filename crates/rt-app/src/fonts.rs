@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use gpui_kit::{App, Font, FontFeatures, FontWeight, SharedString};
 
-/// UI and data face (`DESIGN.md` § Typography).
+/// UI and data face.
 pub const UI: &str = "Sofia Sans Semi Condensed";
 /// SQL, types and DDL only (the Mono Is For SQL rule).
 pub const MONO: &str = "Red Hat Mono";

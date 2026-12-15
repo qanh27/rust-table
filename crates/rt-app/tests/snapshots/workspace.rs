@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// M1-17: the main window through the real service on a SQLite file:
+/// The main window through the real service on a SQLite file:
 /// Connect from the connections window opens it; object tabs open once,
 /// cycle with ⌃Tab/⌃⇧Tab and close with ⌘W (then the connection); a
 /// running query shows in the title block and ⌘. cancels it; a failed
@@ -196,8 +196,7 @@ pub(super) fn workspace_flow() -> Vec<PathBuf> {
             matches!(activity(cx), Activity::Done { .. })
         });
     }
-    // Our own DDL: listed without ⌘R (it listed nothing until ⌘R,
-    // 2026-12-08).
+    // Our own DDL: listed without ⌘R (it once listed nothing until ⌘R).
     wait_for(&mut cx, "the catalog after our DDL", &|cx| {
         catalog(cx).rows.len() == 5
     });
@@ -265,8 +264,8 @@ pub(super) fn workspace_flow() -> Vec<PathBuf> {
         )
     );
     // DDL from the SQL tab: an open table's page is read again when it is
-    // next shown, new columns and all (it kept the old ones until ⌘R,
-    // 2026-12-09).
+    // next shown, new columns and all (it once kept the old ones
+    // until ⌘R).
     let columns = |cx: &mut HeadlessAppContext| {
         cx.update(|cx| {
             w.read(cx).active_grid().map(|g| {
@@ -383,7 +382,7 @@ pub(super) fn workspace_flow() -> Vec<PathBuf> {
     Vec::new()
 }
 
-/// ⌘K on servers (M1-19): Postgres connects again to the chosen database;
+/// ⌘K on servers: Postgres connects again to the chosen database;
 /// MySQL lists it on the same connection. Keyboard only.
 pub(super) fn switch_flow() -> Vec<PathBuf> {
     use rt_app::backend::Backend;
@@ -424,7 +423,7 @@ pub(super) fn switch_flow() -> Vec<PathBuf> {
         cfg.tls = TlsConfig::default();
         cfg.ssh = None;
         cfg.secret = SecretRef::AskEveryTime;
-        // Setup statements on a throwaway database: no safety gate (M2-11).
+        // Setup statements on a throwaway database: no safety gate.
         cfg.safe_mode = SafeMode::Off;
         cx.update(|cx| {
             let secrets = cx.global::<Backend>().secrets.clone().unwrap();
@@ -492,7 +491,7 @@ pub(super) fn switch_flow() -> Vec<PathBuf> {
         in_window(&mut cx, &|w, _, cx| {
             w.open_object(ObjectKind::Sql, None, "scratch", cx)
         });
-        // A run stopped midway leaves it behind (review 2026-12-08).
+        // A run stopped midway leaves it behind.
         let mut setup = vec![
             "DROP DATABASE IF EXISTS rt_ws_switch",
             "CREATE DATABASE rt_ws_switch",
@@ -539,7 +538,7 @@ pub(super) fn switch_flow() -> Vec<PathBuf> {
             assert!(matches!(c.state, State::Connected { .. }));
             assert_eq!(c.cfg.database.as_deref(), Some("rt_ws_switch"));
             // The SQL tab stays, its text the user's, on no session until
-            // it runs again (review 2026-12-08).
+            // it runs again.
             assert_eq!(c.tabs.len(), 1, "only the SQL tab");
             assert_eq!(c.tabs[0].kind, ObjectKind::Sql);
             assert_eq!(c.tabs[0].session, None);
@@ -563,7 +562,7 @@ pub(super) fn switch_flow() -> Vec<PathBuf> {
     Vec::new()
 }
 
-/// M5-04 (`DESIGN.md`, Keyboard): connect, open a table, filter, edit and
+/// Connect, open a table, filter, edit and
 /// issue the revision with keys alone; ⇥ stays in a sheet.
 pub(super) fn keyboard_flow() -> Vec<PathBuf> {
     use rt_app::backend::Backend;
@@ -735,9 +734,9 @@ pub(super) fn keyboard_flow() -> Vec<PathBuf> {
     shots
 }
 
-/// M5-03: every action of ours has a menu item, or a reason not to; every
-/// row of the shortcut table (04-feature-specs) is bound, and no key means
-/// two of our actions in one context.
+/// Every action of ours has a menu item, or a reason not to; every
+/// shortcut in `TABLE` is bound, and no key means two of our actions in
+/// one context.
 pub(super) fn menus_check() -> Vec<PathBuf> {
     use gpui_kit::{Menu, MenuItem};
     const OURS: [&str; 8] = [
@@ -750,7 +749,7 @@ pub(super) fn menus_check() -> Vec<PathBuf> {
         "grid::",
         "sheet::",
     ];
-    // 04-feature-specs, Keyboard shortcuts: (action, keys).
+    // The keyboard shortcuts: (action, keys).
     const TABLE: &[(&str, &str)] = &[
         ("connections::ShowConnections", "cmd-shift-o"),
         ("connections::NewConnection", "cmd-n"),

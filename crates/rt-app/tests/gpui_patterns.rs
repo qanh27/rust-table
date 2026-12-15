@@ -1,4 +1,4 @@
-//! Headless UI tests with `TestAppContext` (docs/gpui-notes.md, M0-18): a key
+//! Headless UI tests with `TestAppContext`: a key
 //! binding reaches its action, and channel events awaited with `cx.spawn`
 //! reach the view.
 

@@ -1,4 +1,4 @@
-//! Spike B (M0-14): inline cell editing in gpui-component's DataTable.
+//! Spike B: inline cell editing in gpui-component's DataTable.
 //!
 //! `cargo run -p rt-app --example spike_edit --release`
 //! Double-click a cell to edit. Enter commits and moves down, Tab / Shift-Tab

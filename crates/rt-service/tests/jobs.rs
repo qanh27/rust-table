@@ -1,4 +1,4 @@
-//! M1-10: the job core against fake sessions.
+//! The job core against fake sessions.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]

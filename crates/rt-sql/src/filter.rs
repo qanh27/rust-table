@@ -1,9 +1,9 @@
-//! Filters on a table's rows (M1-40; `docs/planning/04-feature-specs.md` F4):
+//! Filters on a table's rows:
 //! rows of column · operator · value(s), joined by AND or OR. Values are
 //! the user's text, bound as parameters and cast to the column's type by
 //! the dialect (`Dialect::write_param`); nothing the user types becomes SQL.
 //!
-//! The one exception is the raw WHERE mode (M2-19): a condition the user
+//! The one exception is the raw WHERE mode: a condition the user
 //! writes, taken only as a [`RawWhere`], which checks that the table's
 //! SELECT around it is still one statement that only reads.
 
@@ -90,7 +90,7 @@ impl Op {
         }
     }
 
-    /// As the bar shows it (`DESIGN.md`, Filter bar).
+    /// As the filter bar shows it.
     pub fn label(self) -> &'static str {
         match self {
             Eq => "=",
@@ -156,7 +156,7 @@ impl Filters {
     }
 }
 
-/// A condition the user wrote for the table's `WHERE` (M2-19), checked:
+/// A condition the user wrote for the table's `WHERE`, checked:
 /// inside the table's SELECT it is one statement that only reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawWhere(String);
@@ -365,7 +365,7 @@ mod tests {
         RawWhere::new(&dialect(p), &TableRef::new("t"), text)
     }
 
-    /// M2-19: a raw condition is taken only if the table's SELECT around it
+    /// A raw condition is taken only if the table's SELECT around it
     /// is one statement that only reads; each refusal says why.
     #[test]
     fn raw_conditions_refused_with_a_reason() {

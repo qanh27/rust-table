@@ -1,5 +1,4 @@
-//! Why a grid can't be edited (`DESIGN.md`, Read-only reasons and
-//! Read-only banner, M3-13), in the words the banner gives.
+//! Why a grid can't be edited, in the words the read-only banner gives.
 
 use rt_core::{ConnectionConfig, ReadOnlyReason};
 use rt_service::safety::{self, Decision, Gated};

@@ -1,7 +1,7 @@
-//! Spike D3 (M0-22), SSH tunnels with russh: host key check against a known_hosts
+//! Spike for SSH tunnels with russh: host key check against a known_hosts
 //! file, auth by password, key, encrypted key and agent, then a Postgres
 //! connection (and its cancel) through a local forwarded port. Needs the compose
-//! `ssh` service and the keys described in docs/driver-notes.md (dev/ssh/).
+//! `ssh` service and the keys in dev/ssh/.
 //! Run with SSH_AUTH_SOCK pointing at an agent that holds dev/ssh/id_agent.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

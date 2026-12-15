@@ -1,4 +1,4 @@
-# rust-table: shortcuts for the scripts (M5-10).
+# rust-table: shortcuts for the scripts.
 .PHONY: app app-native dmg icon
 
 # rust-table.app, universal, in target/app.
@@ -9,7 +9,7 @@ app:
 app-native:
 	ARCH=native scripts/build-app.sh
 
-# The .dmg of target/app/rust-table.app (M5-11).
+# The .dmg of target/app/rust-table.app.
 dmg: app
 	scripts/build-dmg.sh
 

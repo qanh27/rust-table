@@ -1,9 +1,8 @@
-//! `DataGrid`, read-only (M1-20; `DESIGN.md`, Grid): gpui-component's
-//! `DataTable` with our own delegate (Spike A, `docs/gpui-notes.md`). Rows
-//! and columns are virtual; the header is sticky; the row gutter is frozen.
-//! Selection and keys (M1-37); column widths, order and hiding (M1-38).
-//! Editing a table's cells into the tab's pending `ChangeSet` (M3-06;
-//! the rules are in `cell_edit`, Spike B in `docs/gpui-notes.md`).
+//! `DataGrid`, read-only: gpui-component's `DataTable` with our own
+//! delegate. Rows and columns are virtual; the header is sticky; the row
+//! gutter is frozen. Selection and keys; column widths, order and hiding.
+//! Editing a table's cells into the tab's pending `ChangeSet` (the rules are
+//! in `cell_edit`).
 //! Child modules: `delegate` (the `TableDelegate`), `edit` (an edit's
 //! life), `editors` (drawing the open editor), `calendar`.
 
@@ -60,7 +59,7 @@ const SORT_ARROW: f32 = 12.;
 /// Told of every layout change, to keep it (`state.json`).
 pub type OnLayout = Rc<dyn Fn(&Layout, &mut App)>;
 
-/// The table a grid's rows come from, so its cells can be edited (M3-06).
+/// The table a grid's rows come from, so its cells can be edited.
 pub struct Editable {
     pub dialect: Dialect,
     /// Each of the grid's columns as the table's column; `None` for one
@@ -79,8 +78,7 @@ pub struct InsertInto {
     pub columns: Vec<rt_core::Column>,
 }
 
-/// The statement a revision failed at (`DESIGN.md`, Revision table →
-/// Failed revision): its lines, and why.
+/// The statement a revision failed at: its lines, and why.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Failed {
     pub lines: Vec<crate::revision::Target>,
@@ -91,14 +89,14 @@ pub struct Failed {
 /// DEFAULT; and a loaded row's value where there is none.
 static NULL: Value = Value::Null;
 
-/// A grid row: one loaded, or a new one (M3-08), drawn after them.
+/// A grid row: one loaded, or a new one, drawn after them.
 #[derive(Clone, Copy)]
 enum GridRow<'a> {
     Loaded(&'a [Value]),
     New(u64),
 }
 
-/// What Set NULL, Set DEFAULT and Set Empty String stage (M3-08).
+/// What Set NULL, Set DEFAULT and Set Empty String stage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fill {
     Null,
@@ -126,7 +124,7 @@ pub enum Opened {
 }
 
 /// Where an editor is drawn: in its grid cell, or in the row detail
-/// panel's field (M3-07). Either way it stages into the one `ChangeSet`.
+/// panel's field. Either way it stages into the one `ChangeSet`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
     Cell,
@@ -142,7 +140,7 @@ struct Editing {
     how: How,
     /// Text that can't be staged ("Not a number", "Not JSON: …").
     invalid: Option<Invalid>,
-    /// The calendar under a date cell, open on the keys' day (M3-21).
+    /// The calendar under a date cell, open on the keys' day.
     calendar: Option<Date>,
     _events: Option<Subscription>,
 }
@@ -174,7 +172,7 @@ enum How {
     Box(Entity<TextareaState>, Kind),
     /// The menu under the cell, and the line the keys are on.
     Menu(Vec<cell_edit::Choice>, usize),
-    /// A binary cell's menu (`DESIGN.md`, Binary): the size line, and the
+    /// A binary cell's menu: the size line, and the
     /// pickable line the keys are on.
     Binary {
         size: String,
@@ -183,7 +181,7 @@ enum How {
     },
 }
 
-/// The calendar (`DESIGN.md`, Date and time): its icons, its ‹ › and a
+/// The calendar: its icons, its ‹ › and a
 /// day's cell, in px.
 const CALENDAR_ICON: f32 = 14.;
 const CALENDAR_ARROW: f32 = 24.;
@@ -210,19 +208,19 @@ pub struct DataGrid {
     on_layout: Option<OnLayout>,
     /// The sort the rows came in, for the headers' arrows.
     sort: Vec<SortKey>,
-    /// Set when the rows are a table's and it has a row key (M3-06).
+    /// Set when the rows are a table's and it has a row key.
     editable: Option<Editable>,
-    /// The table its rows are, for Copy As SQL INSERT (M4-07).
+    /// The table its rows are, for Copy As SQL INSERT.
     insert_into: Option<InsertInto>,
     editing: Option<Editing>,
     /// A file Load from File… didn't load, told under its cell until the
     /// next key or click: (row, column, message).
     notice: Option<(usize, usize, &'static str)>,
     /// The revision lines' numbers on this page, worked out when first
-    /// drawn after a change (M3-09).
+    /// drawn after a change.
     marks: std::cell::RefCell<Option<Rc<Marks>>>,
     /// `lines`, by table name, until the changes change (with `marks`):
-    /// the workspace asks every frame (2026-12-08).
+    /// the workspace asks every frame.
     lines: std::cell::RefCell<Option<(String, Rc<Vec<crate::revision::Line>>)>>,
     /// The grid's width at the last paint (`grid`).
     width: std::cell::Cell<f32>,
@@ -231,7 +229,7 @@ pub struct DataGrid {
     /// The header cells drawn since `take_drawn_headers` (tests).
     drawn_headers: std::cell::RefCell<Vec<usize>>,
     /// The lines of the statement a revision failed at, until a line
-    /// changes (M3-11).
+    /// changes.
     failed: Option<Failed>,
     /// Where this frame drew a cloud's cell or row; the overlay painted
     /// after the table draws the clouds, which overhang their cells.
@@ -297,7 +295,7 @@ impl DataGrid {
             .col_resizable(true)
             .col_movable(true)
             // The grid keeps its own selection (`Selection`); the table's
-            // row selection painted a second one nothing read (2026-12-15).
+            // row selection painted a second one nothing read.
             .row_selectable(false)
         });
         state.update(cx, |s, cx| {
@@ -358,7 +356,7 @@ impl DataGrid {
         Some((at, picked))
     }
 
-    /// The selection as TSV (`DESIGN.md`, Grid → Keys): shown columns in
+    /// The selection as TSV: shown columns in
     /// shown order, no header. `None` when nothing is selected.
     pub fn selection_tsv(&self) -> Option<String> {
         let (_, rows) = self.selected()?;
@@ -367,7 +365,7 @@ impl DataGrid {
         String::from_utf8(out).ok()
     }
 
-    /// The selection as Copy As writes it (`DESIGN.md`, Grid → Copy As):
+    /// The selection as Copy As writes it:
     /// with its column names, as Export writes the same rows. `None` when
     /// nothing is selected, or for SQL INSERT when the rows aren't one
     /// table's.
@@ -463,8 +461,8 @@ impl DataGrid {
     }
 
     /// The tab's pending edits, when the grid is editable.
-    /// The pending revision's lines, numbered from 1 in this order
-    /// (`DESIGN.md`, Grid → Revision lines), for `table`.
+    /// The pending revision's lines, numbered from 1 in this order,
+    /// for `table`.
     pub fn lines(&self, table: &str) -> Rc<Vec<crate::revision::Line>> {
         if let Some((t, lines)) = self.lines.borrow().as_ref()
             && t == table
@@ -582,8 +580,8 @@ impl DataGrid {
 
     /// The number of the line on a cell (column `Some`) or a whole row.
     /// The row gutter's width: 46px, or wider when the last row's number
-    /// needs it (a result past 99,999 rows showed "00000" for 200,000;
-    /// 2026-12-08). Figures are tabular, so the digit count says it.
+    /// needs it (a result past 99,999 rows showed "00000" for 200,000).
+    /// Figures are tabular, so the digit count says it.
     /// The header cells drawn since the last call, by column (tests).
     pub fn take_drawn_headers(&self) -> Vec<usize> {
         self.drawn_headers.take()
@@ -615,15 +613,15 @@ impl DataGrid {
         }
     }
 
-    /// The failed statement's lines and why, while marked (M3-11).
+    /// The failed statement's lines and why, while marked.
     pub fn failed(&self) -> Option<&Failed> {
         self.failed.as_ref()
     }
 
     /// Whether grid row `row` is the failed statement's row.
     pub fn is_failed_row(&self, row: usize) -> bool {
-        // Per cell drawn: the rows are found once, with the marks (review
-        // 2026-12-08: this scanned every row per cell).
+        // Per cell drawn: the rows are found once, with the marks (this
+        // scanned every row per cell).
         self.failed.is_some() && self.marks().failed.contains(&row)
     }
 
@@ -694,7 +692,7 @@ impl DataGrid {
         self.notice.map(|(_, _, m)| m.to_string())
     }
 
-    /// The column whose row detail field has the open editor (M3-07).
+    /// The column whose row detail field has the open editor.
     pub fn detail_column(&self) -> Option<usize> {
         let e = self.editing.as_ref()?;
         (e.place == Place::Detail).then_some(e.col)
@@ -705,7 +703,7 @@ impl DataGrid {
         Some(self.editing.as_ref()?.place)
     }
 
-    /// The loaded rows and then the new ones (M3-08).
+    /// The loaded rows and then the new ones.
     pub fn row_count(&self) -> usize {
         self.data.rows.len()
             + self
@@ -786,7 +784,7 @@ impl DataGrid {
         !self.is_deleted(row) && cell_edit::editor(&e.dialect, column, value, was).is_some()
     }
 
-    /// Whether `fill` can go in a cell (`DESIGN.md`, Grid → Row actions):
+    /// Whether `fill` can go in a cell:
     /// NULL where the column takes it, an empty string in text, DEFAULT
     /// anywhere but a computed column (and on SQLite only in a new row).
     pub fn can_fill(&self, row: usize, i: usize, fill: Fill) -> bool {
@@ -1016,7 +1014,7 @@ impl DataGrid {
 }
 
 /// A delta's inset from its cell's top right, and the room a clouded
-/// cell keeps for it (`DESIGN.md`, Clouded).
+/// cell keeps for it.
 const DELTA_INSET: f32 = 5.;
 const DELTA_ROOM: f32 = 26.;
 
@@ -1083,7 +1081,7 @@ fn clouds(state: &Entity<TableState<DataGrid>>) -> impl IntoElement {
     .inset_0()
 }
 
-/// Not editable any more (safe mode Read only, M3-13): pending lines go.
+/// Not editable any more (safe mode Read only): pending lines go.
 pub fn set_read_only(state: &Entity<TableState<DataGrid>>, cx: &mut App) {
     state.update(cx, |s, cx| {
         let d = s.delegate_mut();
@@ -1094,7 +1092,7 @@ pub fn set_read_only(state: &Entity<TableState<DataGrid>>, cx: &mut App) {
     });
 }
 
-/// Marks the lines a revision failed at (M3-11).
+/// Marks the lines a revision failed at.
 pub fn set_failed(state: &Entity<TableState<DataGrid>>, failed: Failed, cx: &mut App) {
     state.update(cx, |s, cx| {
         let d = s.delegate_mut();
@@ -1104,7 +1102,7 @@ pub fn set_failed(state: &Entity<TableState<DataGrid>>, failed: Failed, cx: &mut
     });
 }
 
-/// Drops every pending change (the guard's Discard, M3-09).
+/// Drops every pending change (the guard's Discard).
 /// Stages what the open cell editor holds, as leaving it would: a revision
 /// about to be read includes it. Text that isn't valid stays in the
 /// editor, unstaged.
@@ -1166,7 +1164,7 @@ pub fn select_line(
     });
 }
 
-/// A row action (`DESIGN.md`, Grid → Row actions, M3-08) as an action
+/// A row action as an action
 /// handler: stages any open edit first, then `f`.
 fn row_action<A: Action>(
     state: &Entity<TableState<DataGrid>>,
@@ -1262,7 +1260,7 @@ pub fn focus(state: &Entity<TableState<DataGrid>>, window: &mut Window, cx: &mut
     state.read(cx).focus_handle(cx).focus(window, cx);
 }
 
-/// The grid with its keys (`DESIGN.md`, Grid → Keys): the table's own
+/// The grid with its keys: the table's own
 /// arrows, Page Up/Down, Home/End and Esc move our selection instead.
 pub fn grid(state: &Entity<TableState<DataGrid>>) -> impl IntoElement {
     use gpui_kit::base::ElementExt as _;
@@ -1294,9 +1292,9 @@ pub fn grid(state: &Entity<TableState<DataGrid>>) -> impl IntoElement {
     // The table culls its header to the columns in view by the width it
     // had at its last paint, and asks for no new frame when that width
     // changes: a grid widened by nothing else (the revision panel closing)
-    // kept its last header cells blank (2026-12-08). One more frame then:
+    // kept its last header cells blank. One more frame then:
     // asked for once this one is drawn, since `refresh` does nothing while
-    // the window draws (2026-12-09: the frame was never asked for).
+    // the window draws (the frame was never asked for).
     let watched = state.clone();
     let mut d = div()
         .size_full()
@@ -1465,13 +1463,12 @@ pub fn scroll_to_top(state: &Entity<TableState<DataGrid>>, cx: &mut App) {
     });
 }
 
-/// More rows at the end, as a streamed result reads on (M2-09); widths stay.
+/// More rows at the end, as a streamed result reads on; widths stay.
 pub fn append_rows(state: &Entity<TableState<DataGrid>>, rows: Vec<Vec<Value>>, cx: &mut App) {
     state.update(cx, |s, cx| {
         let d = s.delegate_mut();
         d.data.rows.extend(rows);
-        // New rows' marks sit after the loaded rows: they moved (review
-        // 2026-12-08).
+        // New rows' marks sit after the loaded rows: they moved.
         d.forget_marks();
         s.refresh(cx);
     });
@@ -1549,7 +1546,7 @@ fn measurers<'a>(
     // The table keeps its own right padding in a header (room for a sort
     // icon) on top of ours.
     let sort_room = f32::from(SIZE.table_cell_padding().right);
-    // And ours: the sort arrow and its position (`DESIGN.md`, Grid → Sort).
+    // And ours: the sort arrow and its position.
     let arrow_room = 2. * metrics::SPACE[1]
         + SORT_ARROW
         + text_width(

@@ -36,7 +36,7 @@ pub(super) fn ring(ink: u32) -> Div {
         .border_color(color(ink))
 }
 
-/// The editor in the cell (`DESIGN.md`, Grid → Editing): `panel`, a 2px
+/// The editor in the cell: `panel`, a 2px
 /// inset ring (`err` on "Not a number"), the value 600. The input's own
 /// 4px padding plus the cell's keeps the text where it was. A date cell
 /// has its calendar icon at the right, and the calendar under it.
@@ -133,7 +133,7 @@ pub(super) fn editing_line(
     cell.child(calendar_panel(keyed, shown, p, cx))
 }
 
-/// The multi-line box under the cell (`DESIGN.md`, Multi-line value).
+/// The multi-line box under the cell.
 pub(super) fn editing_box(
     input: &Entity<TextareaState>,
     width: f32,
@@ -176,7 +176,7 @@ pub(super) fn editing_box(
     )
 }
 
-/// A binary cell's menu (`DESIGN.md`, Binary): the size, not pickable;
+/// A binary cell's menu: the size, not pickable;
 /// Load from File…; Set NULL when the column takes it.
 pub(super) fn editing_binary(
     size: &str,

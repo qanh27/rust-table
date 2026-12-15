@@ -127,7 +127,7 @@ pub enum CatalogRequest {
     /// privileges that browsing doesn't.
     Ddl(TableRef),
     /// Where Postgres result columns come from: the tables (by OID) of
-    /// their `ColumnOrigin::PgAttribute`s, resolved to names (M3-01).
+    /// their `ColumnOrigin::PgAttribute`s, resolved to names.
     Origins(Vec<u32>),
 }
 
@@ -208,8 +208,8 @@ pub struct Column {
     /// Computed by the server; never written.
     pub generated: bool,
     pub comment: Option<String>,
-    /// An enum column's labels in the type's order (the cell editor's menu,
-    /// M3-06); empty for any other column.
+    /// An enum column's labels in the type's order (the cell editor's
+    /// menu); empty for any other column.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub enum_labels: Vec<String>,
 }
@@ -238,7 +238,7 @@ pub struct Index {
     /// expression, with its order (`"Code" DESC`).
     pub columns: Vec<String>,
     /// The plain column names, when every part is a plain column: what a
-    /// row key can compare (review 2026-12-15: `columns` holds SQL, so a
+    /// row key can compare (`columns` holds SQL, so a
     /// unique index on `"Mixed Case"` or with DESC was never a key).
     #[serde(default)]
     pub key: Option<Vec<String>>,

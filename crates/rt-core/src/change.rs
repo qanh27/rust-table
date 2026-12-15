@@ -1,4 +1,4 @@
-//! A table's pending edits (M3-02; `03-architecture.md`, Editing model):
+//! A table's pending edits (the editing model):
 //! cell edits grouped per loaded row, new rows, deleted rows, and the rules
 //! for when they overlap. Nothing here builds SQL (`rt-sql::change_set_sql`
 //! does) or talks to a server; the UI keeps one `ChangeSet` per tab.
@@ -29,7 +29,7 @@ pub struct RowEdit {
     pub loaded: Vec<Value>,
     /// Column index → new value; never equal to the loaded value.
     pub cells: BTreeMap<usize, Value>,
-    /// Columns set to their DEFAULT (M3-08); never also in `cells`.
+    /// Columns set to their DEFAULT; never also in `cells`.
     pub defaults: BTreeSet<usize>,
 }
 
@@ -122,7 +122,7 @@ impl ChangeSet {
         Ok(())
     }
 
-    /// Sets `column` of the loaded `row` to the column's DEFAULT (M3-08),
+    /// Sets `column` of the loaded `row` to the column's DEFAULT,
     /// in place of any value staged for it. Setting a value undoes it.
     pub fn set_default(&mut self, row: &[Value], column: usize) -> Result<(), EditRefused> {
         let key = self.key_of(row)?;
@@ -164,7 +164,7 @@ impl ChangeSet {
             .and_then(|r| r.cells.get(&column))
     }
 
-    /// A new row holding `cells` (M3-08: a duplicate); its id.
+    /// A new row holding `cells` (a duplicate); its id.
     pub fn insert_with(&mut self, cells: BTreeMap<usize, Value>) -> u64 {
         let id = self.insert();
         if let Some(r) = self.inserts.last_mut() {
@@ -375,7 +375,7 @@ mod tests {
         assert_eq!(c.updates().next().unwrap().loaded, r, "still as loaded");
     }
 
-    /// Review 2026-12-08: a commit used to drop every staged change, also
+    /// A commit used to drop every staged change, also
     /// those made while it ran. Only what was sent goes.
     #[test]
     fn what_is_left_after_a_revision() {
@@ -433,7 +433,7 @@ mod tests {
         assert!(c.is_empty());
     }
 
-    /// M3-08: DEFAULT takes a cell's place and a value takes DEFAULT's; a
+    /// DEFAULT takes a cell's place and a value takes DEFAULT's; a
     /// row with only defaults is still an update.
     #[test]
     fn set_default_and_back() {

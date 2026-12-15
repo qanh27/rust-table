@@ -1,6 +1,6 @@
 //! `RT_SNAPSHOT=<png>` (feature `snapshot`): saves the window offscreen once
 //! it has settled, then quits. With `RT_VIEW` and `RT_APPEARANCE` it renders
-//! any view in either theme for comparison with `DESIGN.md`.
+//! any view in either theme.
 
 use gpui_kit::*;
 

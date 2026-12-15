@@ -1,4 +1,4 @@
-//! M4-06: `Job::Import` on every engine. A CSV's rows go in with bound
+//! `Job::Import` on every engine. A CSV's rows go in with bound
 //! values (empty is NULL, `""` an empty string; unmapped columns take
 //! their default); a bad row at the end rolls everything back in one
 //! transaction, is left out when skipping, and leaves the committed batches
@@ -357,7 +357,7 @@ fn safe_modes() {
     }
 }
 
-/// Review 2026-12-08: closing the connection stops its import, here while
+/// Closing the connection stops its import, here while
 /// it waits for its confirmation; nothing is inserted. And the one-job
 /// session an import runs on doesn't keep it from asking (`safe_modes`).
 #[test]
@@ -404,7 +404,7 @@ fn closing_the_connection_stops_its_import() {
     }
 }
 
-/// Review 2026-12-08: the import's COMMIT loses the connection: whether
+/// The import's COMMIT loses the connection: whether
 /// the rows were saved isn't known, and the job says so (not "stopped,
 /// nothing kept").
 #[test]
@@ -452,7 +452,7 @@ fn a_connection_lost_at_the_import_commit_is_unknown() {
 }
 
 /// Rows imported with their own ids leave the table ready for the next
-/// row without one (2026-12-09): Postgres moves the sequence (serial or
+/// row without one: Postgres moves the sequence (serial or
 /// identity) past them, MySQL and SQLite keep up by themselves. A sequence
 /// already further on stays there.
 #[test]
@@ -506,7 +506,7 @@ fn imported_ids_leave_room_for_the_next_row() {
 }
 
 /// Confirm writes shows every statement the import runs: on Postgres, the
-/// sequence's catch-up after the INSERT (2026-12-09).
+/// sequence's catch-up after the INSERT.
 #[test]
 fn the_confirmation_shows_the_sequence_catch_up() {
     let Some(db) = rt_testutil::pg(17) else {

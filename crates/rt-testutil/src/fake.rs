@@ -13,7 +13,7 @@
 //! | `SET …`, `USE …` | `Done { affected: None }` |
 //! | `SELECT die` | the connection drops: `ConnectionLost`, now and for every later statement |
 //! | anything naming `slow_commit` | waits 200 ms, then affects one row whatever a cancel says (a revision cancelled as it finishes) |
-//! | anything naming `rollback_fails` | `DbError::Syntax`, and the next `ROLLBACK` fails too (a revision that can't be undone in place, M3-05) |
+//! | anything naming `rollback_fails` | `DbError::Syntax`, and the next `ROLLBACK` fails too (a revision that can't be undone in place) |
 //! | anything starting `SELEC ` | `DbError::Syntax` |
 
 use std::sync::atomic::{AtomicBool, Ordering};

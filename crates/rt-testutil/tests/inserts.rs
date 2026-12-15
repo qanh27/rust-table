@@ -1,4 +1,4 @@
-//! M3-20: the one INSERT builder on each engine. New rows of a change set
+//! The one INSERT builder on each engine. New rows of a change set
 //! read back with what the server filled in (an identity, column
 //! defaults), by `RETURNING` or by the read-back query; literal inserts (export,
 //! copy as INSERT) run as written and store exactly their values.

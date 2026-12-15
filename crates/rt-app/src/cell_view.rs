@@ -1,6 +1,6 @@
-//! What the cell viewer and the row detail panel show (`DESIGN.md`, Cell
-//! viewer): JSON re-indented and otherwise unchanged, other text as it is,
-//! binary as hex lines. Pure, so it is tested without a window.
+//! What the cell viewer and the row detail panel show: JSON re-indented and
+//! otherwise unchanged, other text as it is, binary as hex lines. Pure, so
+//! it is tested without a window.
 
 use rt_core::{TypeCategory, Value};
 

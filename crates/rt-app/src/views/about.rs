@@ -1,4 +1,4 @@
-//! The About window (M5-09; `DESIGN.md`, About window): name, version and
+//! The About window: name, version and
 //! licence, where the log is, and the bundle's licence notices.
 
 use std::path::{Path, PathBuf};

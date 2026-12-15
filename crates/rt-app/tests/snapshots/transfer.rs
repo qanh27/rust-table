@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// Import CSV (M4-05, M4-06): the sheet from the sidebar, its mapping by
+/// Import CSV: the sheet from the sidebar, its mapping by
 /// name, the confirmation's rows, the open tab read again, a bad row
 /// stopping (nothing stays) then skipped, and a file that isn't text. On
 /// SQLite, Postgres 17 and MySQL 8.4, in Confirm writes.
@@ -322,7 +322,7 @@ pub(super) fn import_flow() -> Vec<PathBuf> {
         act(&mut cx, Box::new(Cancel));
 
         // A sheet closed before its file was read, and another opened at
-        // once: only the new sheet's read is its preview (review 2026-12-08).
+        // once: only the new sheet's read is its preview.
         let (first, second) = (binary.clone(), empty.clone());
         in_window(&mut cx, &|w, window, cx| {
             w.select_object("rt_imp", cx);
@@ -339,7 +339,7 @@ pub(super) fn import_flow() -> Vec<PathBuf> {
         assert_eq!((s.error, s.rows), (None, Some(0)), "its own preview");
         act(&mut cx, Box::new(Cancel));
 
-        // Running, then cancelled (M4-08). In one transaction nothing stays;
+        // Running, then cancelled. In one transaction nothing stays;
         // with batches, the committed ones do.
         let thousands = |text: &str| -> u64 {
             text.chars()
@@ -453,10 +453,10 @@ pub(super) fn import_flow() -> Vec<PathBuf> {
     shots
 }
 
-/// M2-20: under Confirm writes, a write typed in a SQL tab opens the SQL
+/// Under Confirm writes, a write typed in a SQL tab opens the SQL
 /// preview sheet. Cancel sends nothing (the same DELETE, confirmed later,
 /// still finds its row); Run sends exactly what the sheet showed, as the
-/// M4-04: the export sheet from each entry point, on SQLite, Postgres 17
+/// The export sheet from each entry point, on SQLite, Postgres 17
 /// and MySQL 8.4. From the sidebar, a whole table as CSV. From a table
 /// tab, its filtered rows as JSON, then as SQL (the batch field gates
 /// Export…). From a result tab, its statement again; a result that isn't
@@ -655,7 +655,7 @@ pub(super) fn export_flow() -> Vec<PathBuf> {
         };
         wait_for(&mut cx, "rt_exp's rows", &|cx| rows(cx) == Some(5));
 
-        // Copy As (M4-07): the selection as Export writes the same rows.
+        // Copy As: the selection as Export writes the same rows.
         {
             use rt_app::export::CopyFormat as F;
             let grid = cx.update(|cx| w.read(cx).active_grid()).unwrap();

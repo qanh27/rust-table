@@ -1,4 +1,4 @@
-//! Spike A (M0-13): gpui-component's DataTable with 1M rows × 200 columns.
+//! Spike A: gpui-component's DataTable with 1M rows × 200 columns.
 //!
 //! Interactive: `cargo run -p rt-app --example spike_grid --release`
 //! Benchmark:   `RT_SCROLL_BENCH=1 cargo run -p rt-app --example spike_grid --release`

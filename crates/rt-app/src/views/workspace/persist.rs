@@ -24,7 +24,7 @@ impl WorkspaceWindow {
         }
     }
 
-    /// Reopens a saved connection tab (`DESIGN.md`, Session restore): it
+    /// Reopens a saved connection tab: it
     /// connects, then gets its tabs back.
     pub fn restore(
         &mut self,

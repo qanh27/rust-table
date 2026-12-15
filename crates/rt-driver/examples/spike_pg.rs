@@ -1,4 +1,4 @@
-//! Spike D1 (M0-16): what tokio-postgres can do for rust-table.
+//! Spike: what tokio-postgres can do for rust-table.
 //! Run: RT_TEST_PG17=postgres://rt:rt@127.0.0.1:54317/postgres cargo run -p rt-driver --example spike_pg --release
 //!
 //! Checks, each printed with a number or a yes/no:

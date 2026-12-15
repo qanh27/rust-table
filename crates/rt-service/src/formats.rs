@@ -1,7 +1,7 @@
-//! Row writers over `columns + rows → impl Write` (M1-41). The clipboard
-//! writes to a buffer, export (M4) streams to a file: same code. TSV, CSV
-//! (M4-01), JSON (M4-02) and SQL INSERTs (M4-03); Markdown (M4-07) for
-//! the clipboard only. [`copy`] is Copy As: the export writer's text.
+//! Row writers over `columns + rows → impl Write`. The clipboard
+//! writes to a buffer, export streams to a file: same code. TSV, CSV,
+//! JSON and SQL INSERTs; Markdown for the clipboard only. [`copy`] is
+//! Copy As: the export writer's text.
 
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
@@ -49,7 +49,7 @@ where
     Ok(())
 }
 
-/// CSV's settings (M4-01).
+/// CSV's settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CsvOptions {
     pub delimiter: char,
@@ -144,7 +144,7 @@ fn csv_field(out: &mut impl Write, field: Option<&str>, opts: &CsvOptions) -> io
 }
 
 /// Rows as a JSON array of objects, one object per line, keys the column
-/// names (M4-02). Numbers are the server's text, never through `f64`, when
+/// names. Numbers are the server's text, never through `f64`, when
 /// it is a JSON number; NaN, Infinity and the like are strings. Booleans
 /// are `true`/`false`; bytes are base64 strings; everything else (dates,
 /// JSON columns, arrays…) is its text as a string. Whole, for the
@@ -296,7 +296,7 @@ fn base64(bytes: &[u8]) -> String {
     s
 }
 
-/// Rows as a Markdown table (M4-07, Copy As only): a header row of the
+/// Rows as a Markdown table (Copy As only): a header row of the
 /// names, `---` (`---:` under a number column), then a line per row. NULL
 /// is `_NULL_`; `|` is escaped, a line break is `<br>`; bytes are `0x` hex
 /// and a truncated value its prefix and `…` (`Value::grid_text`).
@@ -363,7 +363,7 @@ impl Write for Buffer {
     }
 }
 
-/// Copy As (M4-07): `rows` of `columns` as an export to `format` writes
+/// Copy As: `rows` of `columns` as an export to `format` writes
 /// them, the same text, whole. `insert` (the dialect and the table's
 /// columns) is needed for `Format::Insert`, and only there.
 pub fn copy(
@@ -401,7 +401,7 @@ pub enum Format {
     Insert(InsertOptions),
 }
 
-/// SQL INSERTs into `table` (M4-03): `batch` rows per statement, the
+/// SQL INSERTs into `table`: `batch` rows per statement, the
 /// values as literals (`rt_sql::write::insert`, `ValueMode::Literals`), so
 /// the file runs on its own. With `create_table`, the table's `CREATE`
 /// comes first: Postgres's as `rt_sql::ddl` writes it, MySQL's and
@@ -726,7 +726,7 @@ mod tests {
         }
     }
 
-    /// M4-02: every line parses and serialises back to itself with
+    /// Every line parses and serialises back to itself with
     /// `serde_json` (`arbitrary_precision`, `preserve_order`); numbers keep
     /// every digit; non-JSON numbers are strings.
     #[test]
@@ -821,7 +821,7 @@ mod tests {
         }
     }
 
-    /// An export writes its first result only (M4-01).
+    /// An export writes its first result only.
     #[test]
     fn export_takes_the_first_result() {
         let buf = Buffer::default();
@@ -855,7 +855,7 @@ mod tests {
         assert_eq!(buf.0.lock().unwrap().as_slice(), b"a\n1\n2\n");
     }
 
-    /// M4-07: a Markdown table for a document.
+    /// A Markdown table for a document.
     #[test]
     fn markdown_table() {
         let columns = [
@@ -877,7 +877,7 @@ mod tests {
         );
     }
 
-    /// M4-07: Copy As is the export writer's text.
+    /// Copy As is the export writer's text.
     #[test]
     fn copy_is_the_export_text() {
         let columns: Arc<[ColumnMeta]> = Arc::from(vec![
@@ -904,7 +904,7 @@ mod tests {
         assert_eq!(copy(Format::Json, columns, &[], None).unwrap(), "[]\n");
     }
 
-    /// M4-01: quoting as `COPY … CSV` does it; NULL apart from "".
+    /// Quoting as `COPY … CSV` does it; NULL apart from "".
     #[test]
     fn csv_quoting() {
         let rows = vec![

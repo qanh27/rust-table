@@ -1,4 +1,4 @@
-//! M1-05: the MySQL/MariaDB session on MySQL 8.0, 8.4 and MariaDB 11.4: the
+//! The MySQL/MariaDB session on MySQL 8.0, 8.4 and MariaDB 11.4: the
 //! shared suite, then what is specific (product detection, wire types and
 //! origins, text values, bound writes, error classes). Skips when the
 //! `RT_TEST_MYSQL*` / `RT_TEST_MARIADB*` variables are unset.
@@ -83,7 +83,7 @@ async fn types_origins_and_text_values() {
             .iter()
             .map(|c| (c.ty.engine_name.as_str(), c.ty.category))
             .collect();
-        // MariaDB sends JSON as a text blob; the catalog corrects it (M1-31).
+        // MariaDB sends JSON as a text blob; the catalog corrects it.
         let json = match product {
             Product::MariaDb => ("text", TypeCategory::Text),
             _ => ("json", TypeCategory::Json),
@@ -304,7 +304,7 @@ async fn bad_password_and_unknown_database() {
     }
 }
 
-/// M1-29: dropping a 10M-row result mid-read returns in under a second
+/// Dropping a 10M-row result mid-read returns in under a second
 /// (`KILL QUERY`, then the rest is one error packet, not 10M rows drained).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn dropping_a_huge_result_is_fast() {

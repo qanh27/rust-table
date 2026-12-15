@@ -1,4 +1,4 @@
--- Row-key cases (docs/planning/04-feature-specs.md): which tables are editable.
+-- Row-key cases: which tables are editable.
 CREATE TABLE k_pk (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL DEFAULT 'x', updated_at timestamptz DEFAULT now());
 CREATE TABLE k_composite (a int, b text, v text, CONSTRAINT k_composite_by_ab PRIMARY KEY (a, b));
 CREATE TABLE k_unique_notnull (code text NOT NULL UNIQUE, v text);

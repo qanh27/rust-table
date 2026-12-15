@@ -1,10 +1,10 @@
-//! Importing a file into a table (DESIGN.md, Import sheet).
+//! Importing a file into a table.
 
 use super::*;
 
 impl WorkspaceWindow {
     /// Sidebar Import CSV…: the open panel, then the sheet for the table
-    /// selected when it was asked for (M4-05).
+    /// selected when it was asked for.
     pub(super) fn import_object(
         &mut self,
         _: &ImportCsv,
@@ -88,7 +88,7 @@ impl WorkspaceWindow {
             return;
         }
         if let Some(b) = cx.try_global::<Backend>() {
-            // This sheet, not one opened since (review 2026-12-08).
+            // This sheet, not one opened since.
             let sheet = focus_of(&self.sheet);
             let events = b.load(handle, CatalogRequest::Table(table));
             cx.spawn_in(window, async move |this, cx| {
@@ -126,7 +126,7 @@ impl WorkspaceWindow {
         s.reading += 1;
         let (reading, path, csv) = (s.reading, s.path.clone(), self.import_draft.csv.clone());
         // `reading` counts per sheet: a closed sheet's late read would
-        // match a new one's (review 2026-12-08).
+        // match a new one's.
         let sheet = s.focus.clone();
         let read = cx.background_spawn(async move {
             let file = std::fs::File::open(&path).map_err(|e| e.to_string())?;
@@ -322,7 +322,7 @@ impl WorkspaceWindow {
                         this.exports.ended(job, None);
                         let (row, after) = match stopped {
                             // Saved or not isn't known: no row, and no
-                            // "Nothing was imported." (review 2026-12-08).
+                            // "Nothing was imported."
                             Some((_, kept)) if error == DbError::CommitUnknown => {
                                 (None, crate::import::commit_unknown(kept))
                             }

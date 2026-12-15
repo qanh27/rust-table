@@ -1,5 +1,4 @@
-//! The main window's model (M1-17; `DESIGN.md`, Connection tabs, Object
-//! tabs, Title block), without GPUI: open connections, their object tabs,
+//! The main window's model, without GPUI: open connections, their object tabs,
 //! tab navigation, and what the title block says.
 
 use std::collections::HashMap;
@@ -44,7 +43,7 @@ pub struct ObjectTab {
     pub name: String,
     /// Opened by the tab's first job; closed with the tab.
     pub session: Option<SessionId>,
-    /// Showing Structure rather than Data (M1-24).
+    /// Showing Structure rather than Data.
     pub structure: bool,
     /// The title block's last cell for this tab: each tab runs on its own
     /// session, so one tab's query never holds up another's (M2 exit).
@@ -96,12 +95,12 @@ pub enum Activity {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Phase {
     /// At a confirmation sheet, shown or queued: nothing is sent yet, so
-    /// there is no clock (DESIGN.md, Title block).
+    /// there is no clock.
     Asking,
     /// Reading since `since`: from the submit, or from the answer or the
     /// session opening, whichever came last.
     Running { since: std::time::Instant },
-    /// Stopped at the row cap after `rows` rows (M2-09); `since` is kept,
+    /// Stopped at the row cap after `rows` rows; `since` is kept,
     /// so the run's time covers it whole once it reads on.
     Paused {
         since: std::time::Instant,
@@ -144,7 +143,7 @@ pub struct Catalog {
     pub rows: Vec<crate::sidebar::Row>,
     /// The server's databases (system ones left out), read for ⌘K.
     pub databases: Vec<String>,
-    /// Columns read for SQL completion (M2-10), by schema and table.
+    /// Columns read for SQL completion, by schema and table.
     pub columns: HashMap<(Option<String>, String), Vec<String>>,
     /// The completion index for `schema`, until the objects, the columns or
     /// the schema change.
@@ -187,7 +186,7 @@ impl Catalog {
         self.refilter();
     }
 
-    /// What SQL completion knows (M2-10): the tables, views, schemas and
+    /// What SQL completion knows: the tables, views, schemas and
     /// functions listed, with the columns read so far.
     pub fn completion_index(&mut self) -> Arc<SchemaIndex> {
         if let Some((schema, index)) = &self.completion
@@ -278,7 +277,7 @@ impl OpenConnection {
             .or_else(|| self.cfg.engine.info().default_database.map(str::to_string))
     }
 
-    /// What reopens of it (`DESIGN.md`, Session restore): the database it
+    /// What reopens of it: the database it
     /// shows (unless it is the engine's only one) and its tabs.
     pub fn saved(&self) -> SavedConnection {
         let only = self.cfg.engine.info().default_database;
@@ -353,7 +352,7 @@ impl OpenConnection {
             .find(|t| matches!(t.activity, Activity::Running { job: j, .. } if j == job))
     }
 
-    /// The active tab, when it shows a table's or view's rows (M1-21).
+    /// The active tab, when it shows a table's or view's rows.
     pub fn browsing(&self) -> Option<&ObjectTab> {
         let t = self.current_tab()?;
         (matches!(t.kind, ObjectKind::Table | ObjectKind::View) && !t.structure).then_some(t)
@@ -417,7 +416,7 @@ impl OpenConnection {
         )
     }
 
-    /// Closes the object tabs of `schema`.`name` (it was dropped, M3-17).
+    /// Closes the object tabs of `schema`.`name` (it was dropped).
     pub fn close_object_tabs(&mut self, schema: Option<&str>, name: &str) -> Closed {
         let mut sessions = Vec::new();
         // By position, from the end: the active tab stays the one it was,
@@ -467,8 +466,8 @@ impl Workspace {
 
     /// Adds a connection tab (connecting) and makes it active. A connection
     /// already open is only brought forward: `false`. One that failed takes
-    /// `cfg`, the profile as saved now, for its next try (2026-12-15: a
-    /// profile edited after a failure was retried as it was before).
+    /// `cfg`, the profile as saved now, for its next try (a profile
+    /// edited after a failure was once retried as it was before).
     pub fn open(&mut self, cfg: ConnectionConfig, state: impl FnOnce() -> State) -> bool {
         if let Some(i) = self.find(cfg.id) {
             self.active = Some(i);
@@ -488,7 +487,7 @@ impl Workspace {
         true
     }
 
-    /// What reopens (`DESIGN.md`, Session restore); a connection in
+    /// What reopens; a connection in
     /// `waiting` hasn't got its saved tabs back yet, so they are kept as
     /// they were saved.
     pub fn session(&self, waiting: &HashMap<ConnectionId, SavedConnection>) -> Session {
@@ -675,7 +674,7 @@ pub fn took(d: Duration) -> String {
     }
 }
 
-/// One query log row as shown (M2-15; `DESIGN.md`, Query log).
+/// One query log row as shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LogLine {
     pub seq: u64,
@@ -695,8 +694,8 @@ pub struct LogLine {
 }
 
 /// The rows a statement changed, as its line reports them. The drivers
-/// report DDL and transaction control as `Some(0)` (`docs/driver-notes.md`):
-/// for those a 0 counted nothing, so the line reads "Done" (2026-12-09).
+/// report DDL and transaction control as `Some(0)`: for those a 0
+/// counted nothing, so the line reads "Done".
 /// The first of `all` that isn't a database `engine`'s server keeps for
 /// itself; `None` when there are only those (⌘K picks one).
 pub fn first_user_database(engine: rt_core::Engine, all: Vec<String>) -> Option<String> {
@@ -715,8 +714,8 @@ pub fn counted(kind: rt_sql::classify::StatementKind, affected: Option<u64>) -> 
 /// A statement's outcome as its Messages line and its log row read it:
 /// "2 rows", "1 row affected" or "Done" (`returned`: the rows it sent,
 /// `with_rows`: whether it sent a result at all). One wording for both
-/// (review 2026-12-15: the log said "3 rows" for an UPDATE … RETURNING
-/// that Messages called "3 rows affected").
+/// (the log once said "3 rows" for an UPDATE … RETURNING that Messages
+/// called "3 rows affected").
 pub fn outcome_text(
     kind: rt_sql::classify::StatementKind,
     returned: u64,
@@ -732,7 +731,7 @@ pub fn outcome_text(
 }
 
 /// `e` as a query log row, its time in `tz`; `kind` its statement's, which
-/// decides "Done" as on a Messages line (2026-12-09).
+/// decides "Done" as on a Messages line.
 pub fn log_line(
     e: &rt_service::LogEntry,
     kind: rt_sql::classify::StatementKind,
@@ -764,8 +763,7 @@ pub fn log_line(
     }
 }
 
-/// A plan's rows as text (M2-14; `DESIGN.md`, SQL editor → Format and
-/// EXPLAIN): one text column (Postgres, MySQL's TREE and JSON) gives its
+/// A plan's rows as text: one text column (Postgres, MySQL's TREE and JSON) gives its
 /// lines; SQLite's `id, parent, notused, detail` gives each step's detail,
 /// indented two spaces per level; anything else, each row's cells by two
 /// spaces.
@@ -857,7 +855,7 @@ mod tests {
             super::log_line(&entry("x", rows, affected, error), kind, "c", &utc).what
         };
         assert_eq!(what(Write, 0, Some(1), None), "1 row affected");
-        // As on a Messages line (2026-12-09): an UPDATE that matched nothing
+        // As on a Messages line: an UPDATE that matched nothing
         // says so; DDL and BEGIN, reported as 0, read "Done"; a read its rows.
         assert_eq!(what(Write, 0, Some(0), None), "0 rows affected");
         // An UPDATE … RETURNING reads as Messages reads it.
@@ -1074,9 +1072,9 @@ mod tests {
         assert_eq!(w.connections[1].cfg, b, "a live connection keeps its own");
     }
 
-    /// A tab's × closed it and then the tab's own click named its index
-    /// (review 2026-12-08): a stale index reads as no tab and ⌘W on it
-    /// closes the connection's tabs no further than they are.
+    /// A tab's × closed it and then the tab's own click named its index:
+    /// a stale index reads as no tab and ⌘W on it closes the connection's
+    /// tabs no further than they are.
     #[test]
     fn a_stale_tab_index_is_no_tab() {
         let mut w = Workspace::default();
@@ -1179,7 +1177,7 @@ mod tests {
         assert!(c.rows.is_empty());
     }
 
-    /// M2-10: the completion index lists the tables, views, schemas and
+    /// The completion index lists the tables, views, schemas and
     /// functions, with the columns read so far; it follows the schema
     /// shown, and a reload reads columns again.
     #[test]

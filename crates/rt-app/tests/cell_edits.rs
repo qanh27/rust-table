@@ -1,4 +1,4 @@
-//! M3-06: each editor category stages a value its engine stores as meant.
+//! Each editor category stages a value its engine stores as meant.
 //! The edits go through the editor's rules (`rt_app::cell_edit`), the tab's
 //! `ChangeSet` and the one `change_set_sql`, guarded by the loaded values,
 //! on Postgres, MySQL, MariaDB and SQLite.
@@ -33,8 +33,8 @@ fn pick(e: Option<Editor>, label: &str) -> Value {
     }
 }
 
-/// What the server stores for the M3-21 edits on row 2: (x's bytes as the
-/// engine sends them, d, j).
+/// What the server stores for the date, JSON and file edits on row 2:
+/// (x's bytes as the engine sends them, d, j).
 type Later = (Value, &'static str, &'static str);
 
 /// (id, t text, n number, b bool, e enum or text, x binary, d date and
@@ -99,7 +99,7 @@ async fn check(
     )
     .unwrap();
     assert_eq!(c.updates().count(), 2, "{name}");
-    // M3-21: a date, JSON and a file's bytes, on row 2.
+    // A date, JSON and a file's bytes, on row 2.
     for (i, text) in [(6, " 2026-12-10 09:00:00 "), (7, "{\"b\": [1, 2]}")] {
         let Some(Editor::Typed(kind)) = editor(&d, col(i), &row[i], &row[i]) else {
             panic!("{name}: column {i} is typed");
@@ -146,7 +146,7 @@ async fn check(
     assert_eq!(
         after[1][5..],
         [later.0, t(later.1), t(later.2)],
-        "{name}: the M3-21 edits as stored"
+        "{name}: the date, JSON and file edits as stored"
     );
 }
 
@@ -254,7 +254,7 @@ async fn apply(
     assert_eq!(r, Ok(ExecOutcome::Completed));
 }
 
-/// M3-08: (id with a default, t, n, note) with three rows. What the row
+/// (id with a default, t, n, note) with three rows. What the row
 /// actions stage (Set Empty String, Set NULL, Set DEFAULT where UPDATE has
 /// one, Delete Row, Insert Row, Duplicate Row without the key) commits as
 /// meant; a rolled-back set leaves the rows as they were.

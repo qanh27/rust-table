@@ -156,10 +156,10 @@ struct Block {
     routine: bool,
     depth: usize,
     /// The last word was `END`: a `CASE` now is `END CASE`'s, which
-    /// closed its block, not a new one (review 2026-12-08).
+    /// closed its block, not a new one.
     ended: bool,
     /// `CREATE [OR REPLACE] RULE`: a `;` inside its parenthesised actions
-    /// is the actions' own (2026-12-09).
+    /// is the actions' own.
     rule: bool,
 }
 
@@ -194,7 +194,7 @@ impl Block {
         }
         // MariaDB's compound statement, maybe labelled: `[label:] BEGIN NOT
         // ATOMIC … END` nests as a routine's body; a bare `BEGIN` is a
-        // transaction's (2026-12-09).
+        // transaction's.
         if self.words <= 2 && !self.routine && w.eq_ignore_ascii_case("BEGIN") {
             let mut next = rest.iter().filter(|t| !t.is_trivia());
             self.routine = next.next().is_some_and(|t| is_word(t, sql, "NOT"))
@@ -285,7 +285,7 @@ mod tests {
         );
     }
 
-    /// Review 2026-12-08: MySQL's CASE statement ends with `END CASE`,
+    /// MySQL's CASE statement ends with `END CASE`,
     /// whose `CASE` opens nothing.
     #[test]
     fn end_case_closes_its_case() {
@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn anonymous_blocks_and_rules() {
-        // MariaDB's compound statement outside a routine (2026-12-09).
+        // MariaDB's compound statement outside a routine.
         let block = "BEGIN NOT ATOMIC DECLARE i INT DEFAULT 0; IF i = 0 THEN SELECT 1; END IF; SELECT 2; END";
         assert_eq!(
             texts(Product::MariaDb, &format!("{block}; SELECT 4")),

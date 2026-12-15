@@ -193,7 +193,7 @@ impl WorkspaceWindow {
     }
 
     /// The grids a guard key names: a table tab's page, or each result of
-    /// a SQL tab (M3-12).
+    /// a SQL tab.
     pub(super) fn grids_of(&self, key: &str) -> Vec<Entity<TableState<DataGrid>>> {
         if let Some(tv) = self.tables.get(key) {
             return tv.grid.iter().cloned().collect();
@@ -217,7 +217,7 @@ impl WorkspaceWindow {
 
     /// The grid whose revision the window shows, the table its rows are
     /// edited in, and where its rows came from: the table tab's page, or
-    /// the SQL tab's shown result once it can be edited (M3-12).
+    /// the SQL tab's shown result once it can be edited.
     pub(super) fn revision_grid(
         &self,
     ) -> Option<(Entity<TableState<DataGrid>>, rt_core::TableRef, Source)> {

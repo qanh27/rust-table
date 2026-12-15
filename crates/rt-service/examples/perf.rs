@@ -1,5 +1,4 @@
-//! The performance targets (`docs/planning/07-testing.md`, Performance
-//! benchmarks), on each engine the test environment names
+//! The performance targets, on each engine the test environment names
 //! (`source dev/test-env.sh`), through the real service and drivers:
 //!
 //! - the app's first page of a 10M-row × 10-column table, and of a
@@ -7,10 +6,10 @@
 //!   then again warm (< 300 ms locally, < 1 s over a LAN);
 //! - a 1M-row query: first rows (< 300 ms), all of it streamed, and the
 //!   memory while it streams;
-//! - paused at the 10,000-row cap, memory flat over 2 s (M2-09);
-//! - a 100k × 50 result, held as the app holds it: under 500 MB (M2-09),
+//! - paused at the 10,000-row cap, memory flat over 2 s;
+//! - a 100k × 50 result, held as the app holds it: under 500 MB,
 //!   counted from the rows themselves (`held_mb`), not RSS: RSS moves with what
-//!   the allocator kept from earlier checks (2026-12-15);
+//!   the allocator kept from earlier checks;
 //! - `rt-sql`: page queries, change sets and the splitter.
 //!
 //! `cargo run -p rt-service --example perf --release`. Prints one line per

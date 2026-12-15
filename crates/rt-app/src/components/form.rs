@@ -1,4 +1,4 @@
-//! Form layout (`DESIGN.md`, Connections window → form): 150px right-aligned
+//! Form layout: 150px right-aligned
 //! labels, 28px field boxes, two pairs to a row, sections opened by a rule
 //! and a bold icon heading, checkboxes, field errors.
 

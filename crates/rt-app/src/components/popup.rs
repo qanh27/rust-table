@@ -1,4 +1,4 @@
-//! Popup fields (`DESIGN.md` field-popup): a `raised` field with a chevron
+//! Popup fields: a `raised` field with a chevron
 //! that opens a menu of choices below it. The view keeps which popup is
 //! open; these draw the trigger and the menu.
 
@@ -55,7 +55,7 @@ pub fn trigger(id: impl Into<ElementId>, current: AnyElement, p: &Palette) -> St
         )
 }
 
-/// ↑ / ↓ on a focused trigger (`DESIGN.md`, Keyboard): the previous /
+/// ↑ / ↓ on a focused trigger: the previous /
 /// next choice, menu open or not. Add with `on_key_down`.
 pub fn steps<V: 'static>(
     choices: &[Choice<V>],
@@ -92,7 +92,7 @@ pub fn steps<V: 'static>(
     }
 }
 
-/// The open menu, below its trigger (`DESIGN.md`: `panel`, 1px `rule`,
+/// The open menu, below its trigger (`panel`, 1px `rule`,
 /// menu shadow, 26px rows, the current one `sel` 700). A choice runs its
 /// pick, then `close`; a click outside runs `close`.
 pub fn menu<V: 'static>(
@@ -105,7 +105,7 @@ pub fn menu<V: 'static>(
 }
 
 /// [`menu`], `top` px below the top of what it opens from (a 26px grid
-/// cell's editor menu, M3-06).
+/// cell's editor menu).
 pub fn menu_at<V: 'static>(
     choices: Vec<Choice<V>>,
     top: f32,

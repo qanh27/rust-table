@@ -75,7 +75,7 @@ impl WorkspaceWindow {
         self.run_editor(false, true, window, cx);
     }
 
-    /// ⌘⌥F (`DESIGN.md`, SQL editor → Format and EXPLAIN): the tab's text,
+    /// ⌘⌥F: the tab's text,
     /// or the selection's statements, through `rt_sql::format`; undoable.
     pub(super) fn format_sql(
         &mut self,
@@ -109,7 +109,7 @@ impl WorkspaceWindow {
     }
 
     /// The statements ⌘↩ (`all`: ⌘⇧↩) runs, split by the connection's
-    /// dialect, then runs them in turn (`DESIGN.md`, SQL editor → Running).
+    /// dialect, then runs them in turn.
     pub(super) fn run_editor(
         &mut self,
         all: bool,
@@ -121,9 +121,9 @@ impl WorkspaceWindow {
             return;
         };
         // A run closes the completion list, as Esc does: it stayed over the
-        // editor, and the next ↵ took its name (2026-12-08).
+        // editor, and the next ↵ took its name.
         editor.update(cx, |e, cx| e.dismiss_completion_overlay(cx));
-        // Results with pending lines ask first (M3-12).
+        // Results with pending lines ask first.
         if !self.go_on(
             self.shown_key(),
             move |w, window, cx| w.run_editor(all, explain, window, cx),
@@ -182,7 +182,7 @@ impl WorkspaceWindow {
                 (r, sql)
             })
             .collect::<std::collections::VecDeque<_>>();
-        // Nothing to run: nothing changes (`DESIGN.md`, Editor and result states).
+        // Nothing to run: nothing changes.
         if statements.is_empty() {
             return;
         }
@@ -225,7 +225,7 @@ impl WorkspaceWindow {
         let to = editor.clone();
         let text = sql.clone();
         let stream: Stream = Box::new(move |this, e, window, cx| {
-            // Paused at the row cap: its result can be edited meanwhile (M3-12).
+            // Paused at the row cap: its result can be edited meanwhile.
             if read && matches!(e, EventKind::Paused { .. }) {
                 this.paused_result(&to, run, &text, cx);
             }
@@ -390,7 +390,7 @@ impl WorkspaceWindow {
     /// The current SQL tab's editor, made on first show with its saved text.
     /// A tab just shown (a click on it, Ctrl-Tab): a SQL tab's editor takes
     /// the caret, as a new one's does; any other tab leaves the keys to the
-    /// window, where the grid's actions are (2026-12-09).
+    /// window, where the grid's actions are.
     pub(super) fn focus_shown_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.ensure_editor(window, cx);
         match self.current_editor() {
@@ -550,7 +550,7 @@ impl WorkspaceWindow {
 
 /// A history row's rows, as its Messages line reads them: a read's (or
 /// any statement's) returned rows, else its affected count, else none
-/// ("Done": DDL, 2026-12-09).
+/// ("Done": DDL).
 fn history_rows(
     kind: rt_sql::classify::StatementKind,
     returned: u64,

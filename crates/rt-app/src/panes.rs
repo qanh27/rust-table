@@ -1,4 +1,4 @@
-//! Pane sizes the user drags (`DESIGN.md`, Layout → Resizing panes): the
+//! Pane sizes the user drags: the
 //! object sidebar's width, the right panel's width and the SQL editor's
 //! height. They belong to the window and are kept with the session.
 

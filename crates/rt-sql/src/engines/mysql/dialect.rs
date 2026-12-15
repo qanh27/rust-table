@@ -77,7 +77,7 @@ pub(crate) fn dialect(server: &ServerInfo) -> Dialect {
 
 /// MySQL has no RETURNING (checked on 8.0.40 and 8.4.13). MariaDB has DELETE …
 /// RETURNING from 10.0 and INSERT … RETURNING from 10.5, but no UPDATE …
-/// RETURNING (checked on 11.4.14, 2026-12-07; earlier versions from MariaDB's docs).
+/// RETURNING (checked on 11.4.14; earlier versions from MariaDB's docs).
 fn returning(server: &ServerInfo) -> Returning {
     if server.product != Product::MariaDb {
         return Returning::NONE;
@@ -94,10 +94,10 @@ fn same_text(column: &str, _ty: &ColumnType, param: &str) -> String {
     format!("CAST(CONVERT({column} USING utf8mb4) AS BINARY) = CAST({param} AS BINARY)")
 }
 
-/// The server converts bound text to the column type (Spike D2: INT,
+/// The server converts bound text to the column type (INT,
 /// DECIMAL(65,30) and DATETIME(6) need no cast). Text is bound as bytes, and
 /// `INSERT … VALUES` won't make JSON from a binary string (error 3144;
-/// `UPDATE … SET` will), so JSON gets its character set (M3-04).
+/// `UPDATE … SET` will), so JSON gets its character set.
 fn write_param(_n: usize, ty: &ColumnType, _bytes: bool) -> String {
     if ty.category == TypeCategory::Json {
         "CONVERT(? USING utf8mb4)".to_string()
@@ -108,7 +108,7 @@ fn write_param(_n: usize, ty: &ColumnType, _bytes: bool) -> String {
 
 /// BIT arrives as bytes (`b'101'` is `\x05`); `=` reads bound bytes as a
 /// number's text and fails in strict mode, so they are compared as the
-/// number they spell, zero bytes in front or not (2026-12-09).
+/// number they spell, zero bytes in front or not.
 fn compare_param(n: usize, ty: &ColumnType, bytes: bool) -> String {
     let bit = crate::engines::base_name(&ty.engine_name) == "bit";
     if bytes && bit {

@@ -1,4 +1,4 @@
-//! M1-07, value ground truth: for every cell of each engine's `types.sql`,
+//! Value ground truth: for every cell of each engine's `types.sql`,
 //! the text the grid shows must equal what the engine's own CLI prints
 //! (`psql -A -t`, `mysql --batch --raw`, `sqlite3 -batch`), except for the
 //! documented exceptions in [`exception`]. The grid text per cell is
@@ -124,7 +124,7 @@ fn cli(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("the engine's CLI must be on PATH for M1-07");
+        .expect("the engine's CLI must be on PATH for the value test");
     child
         .stdin
         .take()
@@ -170,7 +170,7 @@ fn printed(cli: Cli, v: &Value) -> Vec<u8> {
 /// when the CLI's text doesn't match on any rule (a failure).
 fn exception(cli: Cli, ours: &Value, theirs: &[u8]) -> Option<&'static str> {
     match (cli, ours) {
-        // The grid shows binary as hex (DESIGN.md); `sqlite3` prints a BLOB's
+        // The grid shows binary as hex; `sqlite3` prints a BLOB's
         // raw bytes up to the first NUL.
         (Cli::Sqlite3, Value::Bytes(b)) => {
             let end = b.iter().position(|&x| x == 0).unwrap_or(b.len());

@@ -1,5 +1,5 @@
 //! Generated DDL. [`create_table`] writes a Postgres table from the schema
-//! model: the DDL view, export's "include CREATE TABLE" (M4) and the v0.2
+//! model: the DDL view, export's "include CREATE TABLE" and the v0.2
 //! structure editor all use it. MySQL and SQLite show the server's own DDL
 //! (`SHOW CREATE TABLE`, `sqlite_master.sql`) instead.
 //!
@@ -7,7 +7,7 @@
 //! parameters, identity sequence options, tablespaces, owners and grants. Nor are
 //! triggers, which the model lists but whose functions it doesn't hold, nor
 //! a key or foreign key's DEFERRABLE, a unique key's `NULLS NOT DISTINCT`
-//! and INCLUDE columns (review 2026-12-08: EXCLUDE constraints are written,
+//! and INCLUDE columns (EXCLUDE constraints are written,
 //! as the server prints them).
 
 use rt_core::{Column, DbError, Identity, TableKind, TableRef, TableSchema};
@@ -131,13 +131,13 @@ pub fn create_table(d: &Dialect, s: &TableSchema) -> Result<Vec<String>, DbError
     Ok(out)
 }
 
-/// Empties table `t` (M3-14): the dialect's TRUNCATE, or SQLite's
+/// Empties table `t`: the dialect's TRUNCATE, or SQLite's
 /// `DELETE FROM`.
 pub fn truncate(d: &Dialect, t: &TableRef) -> String {
     format!("{} {}", d.truncate, quote_table(d, t))
 }
 
-/// Drops `t`, a `kind` (M3-14).
+/// Drops `t`, a `kind`.
 pub fn drop(d: &Dialect, t: &TableRef, kind: TableKind) -> String {
     let what = match kind {
         TableKind::Table => "TABLE",
@@ -162,7 +162,7 @@ fn qualified(d: &Dialect, t: &TableRef) -> String {
 /// After rows that carry their own ids are loaded into the table
 /// [`create_table`] wrote, each serial or identity column's sequence is
 /// moved past them, or the next row without an id would take an id already
-/// used (Postgres; `pg_dump` does the same, 2026-12-09). The column's
+/// used (Postgres; `pg_dump` does the same). The column's
 /// largest value; an empty table changes nothing.
 pub fn sequence_resets(d: &Dialect, s: &TableSchema) -> Vec<String> {
     let table = qualified(d, &s.table);
@@ -237,7 +237,7 @@ mod tests {
         Check, ColumnType, ForeignKey, Index, Product, ServerInfo, TypeCategory, UniqueKey, Version,
     };
 
-    /// M3-14: truncate and drop as each engine writes them.
+    /// Truncate and drop as each engine writes them.
     #[test]
     fn truncate_and_drop() {
         let t = TableRef {

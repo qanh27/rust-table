@@ -1,7 +1,7 @@
-//! M1-30 on PG 14 and 17: `rt_sql`'s Postgres catalog queries run through
+//! On PG 14 and 17: `rt_sql`'s Postgres catalog queries run through
 //! the real driver session (bound parameters, binary rows) and parse into
 //! the schema model. One snapshot per fixture serves both versions; it was
-//! reviewed against `psql -c '\d+ <table>'` (see the task note).
+//! reviewed against `psql -c '\d+ <table>'`.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -107,7 +107,7 @@ async fn a_missing_table_is_an_error() {
     assert!(catalog::parse(&d, &request, &results).is_err());
 }
 
-/// `read_all` (every statement sent before the first answer, 2026-12-15)
+/// `read_all` (every statement sent before the first answer)
 /// returns exactly what running them one by one does: every request, on
 /// every table of every fixture, and for a missing table.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -176,8 +176,8 @@ async fn read_all_matches_one_by_one() {
 }
 
 /// A unique index the user made (not a constraint) on a quoted, descending
-/// column is the table's row key; an expression index isn't (review
-/// 2026-12-15: index parts are SQL, so the quoted name never matched).
+/// column is the table's row key; an expression index isn't (index
+/// parts are SQL, so the quoted name never matched).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_unique_index_on_a_quoted_descending_column_is_a_key() {
     use rt_core::{CatalogData, RowKey};

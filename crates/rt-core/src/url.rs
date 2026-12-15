@@ -1,4 +1,4 @@
-//! Connection URLs (M1-15, M1-16): "Copy as URL" writes one (never with a
+//! Connection URLs: "Copy as URL" writes one (never with a
 //! password: a config holds none), and pasting one into the form fills it.
 //!
 //! - `postgres://user@host:5432/db?sslmode=verify-full`

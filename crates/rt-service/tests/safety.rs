@@ -1,5 +1,5 @@
-//! M2-11: the safety gate in the service, against fake sessions. Each
-//! statement row of the decision table (03-architecture, Safety gate) runs
+//! The safety gate in the service, against fake sessions. Each
+//! statement row of the gate's decision table runs
 //! under each safe mode; what reached the (fake) driver is checked, so a
 //! refused or unanswered write is known never to have been sent.
 
@@ -171,7 +171,7 @@ fn no_or_a_cancel_sends_nothing() {
 }
 
 /// Text with several statements is gated by its strictest one, and a
-/// value fetch that isn't a read never runs (review 2026-12-08).
+/// value fetch that isn't a read never runs.
 #[test]
 fn a_script_and_a_value_fetch_cannot_slip_past() {
     with_service(async |service, events, fakes| {
@@ -357,7 +357,7 @@ fn write_paths() -> Vec<(&'static str, Job)> {
     ]
 }
 
-/// M3-14: every path that can write, under each safe mode and environment.
+/// Every path that can write, under each safe mode and environment.
 /// Under Read only none reaches the driver; otherwise each asks first and
 /// sends nothing before the answer, or nothing at all when the answer is
 /// no; only the editor's own statements run unasked, and only with safe
@@ -448,7 +448,7 @@ fn every_write_path_goes_through_the_gate() {
     });
 }
 
-/// M3-14: truncate and drop on each engine. No sends nothing; yes empties
+/// Truncate and drop on each engine. No sends nothing; yes empties
 /// or drops, and a drop reads the catalog afresh; Read only refuses.
 #[test]
 fn truncate_and_drop_on_each_engine() {
@@ -533,7 +533,7 @@ fn truncate_and_drop_on_each_engine() {
                 assert_eq!(count().await.as_deref(), Some("2"), "after no");
                 // Yes, but the server refuses (a foreign key points at it;
                 // SQLite doesn't enforce them by default): it fails, and
-                // every row is still there (review 2026-12-08).
+                // every row is still there.
                 // Table-level: MySQL before 9.0 ignores a column's REFERENCES.
                 let fk = "CREATE TABLE rt_destroy_c (id INT PRIMARY KEY, p INT, \
                           FOREIGN KEY (p) REFERENCES rt_destroy (id))";
@@ -602,8 +602,8 @@ fn truncate_and_drop_on_each_engine() {
     }
 }
 
-/// Closing a tab or connection while a write waits for its confirmation
-/// (review 2026-12-08): the asking job is cancelled (no one is left to
+/// Closing a tab or connection while a write waits for its confirmation:
+/// the asking job is cancelled (no one is left to
 /// answer, and it held the session), and a write queued behind it never
 /// asks. Nothing is sent.
 #[test]
@@ -676,7 +676,7 @@ fn a_closed_session_asks_no_more() {
     }
 }
 
-/// Review 2026-12-08: Read only wraps a read in a read-only transaction;
+/// Read only wraps a read in a read-only transaction;
 /// when its ROLLBACK fails, the session is closed (the server ends the
 /// transaction) and the next job opens a new one.
 #[test]
@@ -716,7 +716,7 @@ fn a_failed_read_only_rollback_closes_the_session() {
     });
 }
 
-/// Review 2026-12-08: a panic outside the job's own task (here, in the
+/// A panic outside the job's own task (here, in the
 /// gate) fails that job and closes the session; the worker lives on, and
 /// the next job opens a new session.
 #[test]
@@ -741,7 +741,7 @@ fn a_panic_outside_the_task_spares_the_worker() {
     });
 }
 
-/// Review 2026-12-08 (test gap): EXPLAIN ANALYZE of a write on real
+/// EXPLAIN ANALYZE of a write on real
 /// servers. It runs the write, so it is asked about even with safe mode
 /// Off, refused under Read only, and a no leaves the row; on Postgres a
 /// yes really deletes it.

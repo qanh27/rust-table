@@ -1,6 +1,6 @@
 //! The only place driver errors become [`DbError`]. Postgres and MySQL both
 //! report a SQLSTATE; each engine module refines with its own codes (MySQL
-//! error numbers) as it lands (M1-04, M1-05); SQLite has its own result codes.
+//! error numbers); SQLite has its own result codes.
 
 use rt_core::DbError;
 

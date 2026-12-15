@@ -1,6 +1,6 @@
-//! M1-06 on a real SQLite: the catalog queries from `rt_sql::engines::sqlite::catalog`
+//! On a real SQLite: the catalog queries from `rt_sql::engines::sqlite::catalog`
 //! run on the fixtures and their rows parse into the schema model. Snapshots are
-//! reviewed against `sqlite3 <db> .schema` (see the task note).
+//! reviewed against `sqlite3 <db> .schema`.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]

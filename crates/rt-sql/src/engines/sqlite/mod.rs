@@ -8,5 +8,5 @@ pub(crate) use dialect::dialect;
 pub use types::type_category;
 
 /// Prints a REAL (`?1`) as SQLite's own text conversion does; the driver uses
-/// it for every REAL cell so the grid matches the engine (M1-07).
+/// it for every REAL cell so the grid matches the engine.
 pub const REAL_TEXT: &str = "SELECT CAST(?1 AS TEXT)";

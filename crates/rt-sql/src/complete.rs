@@ -1,4 +1,4 @@
-//! Autocomplete (M2-04): what fits at the cursor in SQL being typed, from
+//! Autocomplete: what fits at the cursor in SQL being typed, from
 //! the tokens alone (incomplete SQL never parses). Pure: the schema comes in
 //! as a `SchemaIndex` the app builds from its schema cache.
 //!
@@ -837,7 +837,7 @@ mod tests {
         }
     }
 
-    /// M2-10: one keystroke's completion, filtering included, stays under a
+    /// One keystroke's completion, filtering included, stays under a
     /// frame (16 ms) on a large schema: 10,000 tables in 20 schemas, 30
     /// columns each, in a 4,000-line script, the caret in its middle. The
     /// frame is checked in release builds, as shipped (`cargo test -p rt-sql

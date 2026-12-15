@@ -1,4 +1,4 @@
-//! M1-01: every rt-core type survives a JSON round trip unchanged.
+//! Every rt-core type survives a JSON round trip unchanged.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]

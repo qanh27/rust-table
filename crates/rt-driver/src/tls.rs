@@ -1,4 +1,4 @@
-//! TLS for Postgres and MySQL/MariaDB: one rustls stack (aws-lc-rs, ADR-005),
+//! TLS for Postgres and MySQL/MariaDB: one rustls stack (aws-lc-rs),
 //! libpq's modes on both engines (MySQL's `ssl-mode` names in brackets):
 //!
 //! | Mode | TLS | Checks |
@@ -13,7 +13,7 @@
 //! tunnel (whose local address would never match). Roots are the CA file,
 //! else the system's trusted roots (`rustls-native-certs`: `mysql_async`
 //! takes root certificates, not a verifier, so both engines use the same
-//! list; decision in docs/planning/02-tech-stack.md, 2026-12-07).
+//! list).
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -43,7 +43,7 @@ pub(crate) fn verify(tls: &TlsConfig) -> Option<Verify> {
         TlsMode::Require => Some(Verify::Nothing),
         // The system's roots vouch for every public name: without the name
         // check any site's certificate would pass, so it is checked, as
-        // libpq does for `sslrootcert=system` (review 2026-12-08).
+        // libpq does for `sslrootcert=system`.
         TlsMode::VerifyCa if tls.ca_file.is_none() => Some(Verify::ChainAndName),
         TlsMode::VerifyCa => Some(Verify::Chain),
         TlsMode::VerifyFull => Some(Verify::ChainAndName),
@@ -162,8 +162,7 @@ pub(crate) fn mysql_ssl_opts(
         Verify::Nothing => opts.with_danger_accept_invalid_certs(true),
         Verify::Chain | Verify::ChainAndName => {
             // Only roots rustls takes: `mysql_async` fails on the first it
-            // can't, so one odd system root stopped every MySQL connection
-            // (review 2026-12-08).
+            // can't, so one odd system root stopped every MySQL connection.
             let roots = usable_roots(tls)?
                 .into_iter()
                 .map(|c| c.to_vec().into())

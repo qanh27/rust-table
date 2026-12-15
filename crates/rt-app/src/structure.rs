@@ -1,4 +1,4 @@
-//! The Structure view's sections (`DESIGN.md`, Structure view): a table's
+//! The Structure view's sections: a table's
 //! schema as read-only grids, one per section.
 
 use rt_core::{Identity, TableSchema, Value};

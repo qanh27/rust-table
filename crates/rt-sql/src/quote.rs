@@ -45,7 +45,7 @@ pub fn pg_printed_literal(text: &str) -> String {
 
 /// An identifier's name from its quoted text: `"a""b"` is `a"b`, `[x]` is
 /// `x`. Tolerates a missing closing quote (text being typed). The one
-/// reader of quoted names (classify and completion shared two, 2026-12-15).
+/// reader of quoted names (classify and completion shared two).
 pub fn unquote_ident(text: &str) -> String {
     let mut chars = text.chars();
     let Some(open) = chars.next() else {

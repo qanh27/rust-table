@@ -1,4 +1,4 @@
-//! The object sidebar's list (M1-18; `DESIGN.md`, Sidebar), without GPUI:
+//! The object sidebar's list, without GPUI:
 //! sections per object kind, the filter (prefix first, then fuzzy), and
 //! keyboard steps over the rows.
 

@@ -1,4 +1,4 @@
-//! Spike D2 (M0-21), MySQL and MariaDB through mysql_async.
+//! Spike: MySQL and MariaDB through mysql_async.
 //! Run: source dev/test-env.sh && cargo run -p rt-driver --example spike_mysql --release
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

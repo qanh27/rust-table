@@ -1,4 +1,4 @@
-//! The subset of `~/.ssh/config` a tunnel uses (M1-33): `Host` blocks with
+//! The subset of `~/.ssh/config` a tunnel uses: `Host` blocks with
 //! `*`, `?` and `!` patterns, and `HostName` (`%h` is the alias), `User`,
 //! `Port`, `IdentityFile` (`~` is home; every one counts) and `ProxyJump`.
 //! As in OpenSSH, the first value found for a keyword wins. `Match` blocks

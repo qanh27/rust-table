@@ -1,4 +1,4 @@
--- Every Postgres type we display, with edge values (docs/planning/07-testing.md).
+-- Every Postgres type we display, with edge values.
 -- One row per case; `label` says what the row exercises.
 CREATE TYPE mood AS ENUM ('sad', 'ok', 'happy');
 CREATE TABLE types_pg (

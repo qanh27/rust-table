@@ -1,5 +1,5 @@
-//! The service on real MySQL and MariaDB (M1-05's done-when for M1-35, and
-//! M1-12's reconnect). Skips when `RT_TEST_MYSQL84` / `RT_TEST_MARIADB114`
+//! The service on real MySQL and MariaDB: its sessions and reconnect.
+//! Skips when `RT_TEST_MYSQL84` / `RT_TEST_MARIADB114`
 //! are unset.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
@@ -105,7 +105,7 @@ fn a_killed_connection_is_reported_and_the_next_job_reconnects() {
     }
 }
 
-/// Review 2026-12-08: a startup (or server) `sql_mode` that changes how
+/// A startup (or server) `sql_mode` that changes how
 /// SQL is read is undone at open, so `'a\'b'` is one string, as the
 /// splitter and classifier read it.
 #[test]
@@ -133,7 +133,7 @@ fn the_session_reads_sql_as_the_splitter_does() {
 }
 
 /// A session setting changes no rows: no count, so Messages reads "Done"
-/// as on Postgres; a write that matched nothing still says 0 (2026-12-09).
+/// as on Postgres; a write that matched nothing still says 0.
 #[test]
 fn settings_report_no_row_count() {
     for db in [rt_testutil::mysql("8.4"), rt_testutil::mariadb("11.4")] {
@@ -156,7 +156,7 @@ fn settings_report_no_row_count() {
 }
 
 /// A procedure's result set streams as a result, then its own count: the
-/// SQL tab shows the rows (2026-12-09).
+/// SQL tab shows the rows.
 #[test]
 fn a_procedures_rows_stream() {
     for db in [rt_testutil::mysql("8.4"), rt_testutil::mariadb("11.4")] {
@@ -193,7 +193,7 @@ fn a_procedures_rows_stream() {
 }
 
 /// MariaDB's compound statement, as the SQL tab splits a script: the block
-/// runs as one statement and its rows come back (2026-12-09).
+/// runs as one statement and its rows come back.
 #[test]
 fn an_anonymous_block_runs_whole() {
     on_server(

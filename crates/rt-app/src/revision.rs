@@ -1,8 +1,7 @@
-//! A pending revision's numbered lines (`DESIGN.md`, Grid → Revision lines,
-//! M3-09): each changed cell of a saved row, each row to delete, each new
-//! row, numbered in the order the revision runs them (deletes, updates,
-//! inserts). Pure: the grid draws their deltas and clouds, the revision
-//! table lists them.
+//! A pending revision's numbered lines: each changed cell of a saved row,
+//! each row to delete, each new row, numbered in the order the revision
+//! runs them (deletes, updates, inserts). Pure: the grid draws their
+//! deltas and clouds, the revision table lists them.
 
 use rt_core::{ChangeSet, Value};
 

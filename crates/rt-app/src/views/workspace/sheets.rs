@@ -1,5 +1,4 @@
-//! The one sheet over the window, and the ones waiting their turn
-//! (DESIGN.md, One sheet at a time).
+//! The one sheet over the window, and the ones waiting their turn.
 
 use super::*;
 

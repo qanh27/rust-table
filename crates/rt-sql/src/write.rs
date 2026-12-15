@@ -1,6 +1,6 @@
 //! Statements that find or change one row by its key. `key_predicate` is the
-//! one `WHERE` that identifies a row: the full-value fetch (M1-42) uses it
-//! now, and UPDATE, DELETE and row refresh (M3) will too.
+//! one `WHERE` that identifies a row: the full-value fetch, UPDATE, DELETE
+//! and reading a new row back all use it.
 
 use std::collections::BTreeMap;
 
@@ -66,7 +66,7 @@ pub fn value_query(d: &Dialect, table: &TableRef, column: &str, key: &[KeyPart])
     )
 }
 
-/// One statement of a change set (M3-03).
+/// One statement of a change set.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChangeStatement {
     pub sql: Sql,
@@ -261,7 +261,7 @@ fn insert_new_row(
     })
 }
 
-/// M3-01: the one table whose rows the result of `sql` shows, before
+/// The one table whose rows the result of `sql` shows, before
 /// its structure is fetched for `rt_core::result_key`. The text must read
 /// one relation alone (`classify::single_relation`: no join, set operation
 /// or derived table) and every column must come from one table
@@ -281,7 +281,7 @@ pub fn result_table<'a>(
 }
 
 /// The statements that make `changes` to `table`, in order: deletes, then
-/// updates, then inserts (`03-architecture.md`, Editing model). Each
+/// updates, then inserts. Each
 /// loaded row gets one statement, named by its loaded key; with
 /// `only_if_unchanged`, its other loaded values too (NULL-safe), so a row
 /// changed since it was loaded matches nothing and the commit fails. Values
@@ -567,7 +567,7 @@ mod tests {
             .join("\n")
     }
 
-    /// M3-03: one statement per row, deletes then updates then inserts;
+    /// One statement per row, deletes then updates then inserts;
     /// the guard on by default compares every loaded value but cut ones
     /// and geometry, text exactly; NULL-safe; values always bound.
     #[test]
@@ -598,7 +598,7 @@ mod tests {
         }
     }
 
-    /// M3-08: a loaded row's column set to DEFAULT is `= DEFAULT` in its
+    /// A loaded row's column set to DEFAULT is `= DEFAULT` in its
     /// UPDATE, after the bound values; SQLite's UPDATE has none.
     #[test]
     fn update_to_default() {
@@ -652,7 +652,7 @@ mod tests {
         );
     }
 
-    /// M3-20: the one INSERT builder, per dialect and mode: rows of one
+    /// The one INSERT builder, per dialect and mode: rows of one
     /// value per column, an always-generated identity, bytes, quotes.
     #[test]
     fn insert_per_dialect_and_mode() {

@@ -65,7 +65,7 @@ pub(super) fn connections_flow() -> Vec<PathBuf> {
     let (c, _, deleting) = read(&mut cx);
     assert_eq!((c.connections.len(), deleting), (7, None));
 
-    // A column layout of each connection (M1-38): the deleted one's goes.
+    // A column layout of each connection: the deleted one's goes.
     let mut state = rt_app::store::AppState::default();
     let mut layout = rt_app::grid::Layout::default();
     layout.hide("notes");
@@ -112,7 +112,7 @@ pub(super) fn connections_flow() -> Vec<PathBuf> {
 
 /// The form, with a real store: a pasted URL fills it, a bad port stops
 /// Save, fixing it saves every field and reloads the same; Cancel discards.
-/// Review 2026-12-08: a connections.json that is there but can't be read
+/// A connections.json that is there but can't be read
 /// (its permissions) is never saved over. The window opens empty, says so,
 /// and a change stays unsaved.
 pub(super) fn unreadable_flow() -> Vec<PathBuf> {
@@ -308,7 +308,7 @@ pub(super) fn form_flow() -> Vec<PathBuf> {
     Vec::new()
 }
 
-/// M1-36: Test through the real service. A SQLite file whose password is
+/// Test through the real service. A SQLite file whose password is
 /// asked every time (the prompt sheet, then success with product and
 /// latency); a file that can't be opened (its class and hint); and, with the
 /// compose SSH server (`RT_TEST_SSH`), a new host key (the trust sheet, then
@@ -568,11 +568,10 @@ pub(super) fn test_flow() -> Vec<PathBuf> {
     Vec::new()
 }
 
-/// M5-07 (`DESIGN.md`, Session restore): a saved session reopens its
-/// connections (a deleted one and one whose file is gone left out), each
-/// with its tabs in order and the same one active, the same connection
-/// current; a change is written back; with nothing left to reopen, the
-/// connections window opens.
+/// A saved session reopens its connections (a deleted one and one whose
+/// file is gone left out), each with its tabs in order and the same one
+/// active, the same connection current; a change is written back; with
+/// nothing left to reopen, the connections window opens.
 pub(super) fn session_flow() -> Vec<PathBuf> {
     use gpui_kit::{
         Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, point,
@@ -878,9 +877,9 @@ pub(super) fn session_flow() -> Vec<PathBuf> {
     shots
 }
 
-/// M5-06 (`DESIGN.md`, Opening a SQLite file): files dropped on a window
-/// open as SQLite connections; a saved one to the file is used, the others
-/// are new and Local, and a file that isn't SQLite is ignored.
+/// Files dropped on a window open as SQLite connections; a saved one to the
+/// file is used, the others are new and Local, and a file that isn't
+/// SQLite is ignored.
 pub(super) fn open_files_flow() -> Vec<PathBuf> {
     use gpui_kit::{ExternalPaths, FileDropEvent, PlatformInput, point};
     use rt_app::backend::Backend;
@@ -994,7 +993,7 @@ pub(super) fn open_files_flow() -> Vec<PathBuf> {
     shots
 }
 
-/// M5-01: the Settings window, on a SQLite file: each setting changes
+/// The Settings window, on a SQLite file: each setting changes
 /// what it governs without a restart; a broken file is the defaults and
 /// the banner.
 pub(super) fn settings_flow() -> Vec<PathBuf> {
@@ -1176,7 +1175,7 @@ pub(super) fn settings_flow() -> Vec<PathBuf> {
         cx.update(|cx| theme::Theme::get(cx).appearance),
         Appearance::Print
     );
-    // M5-02: every window redraws in it: the workspace's sidebar, sampled
+    // Every window redraws in it: the workspace's sidebar, sampled
     // (its window is 1280 × 820).
     let sidebar = |cx: &mut HeadlessAppContext| {
         // No refresh here: the app's own redraw.

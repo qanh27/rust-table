@@ -1,4 +1,4 @@
-//! M3-01: which query results are editable, decided from the columns'
+//! Which query results are editable, decided from the columns'
 //! origins as each engine reports them (Postgres's resolved through the
 //! catalog) and the table's row key.
 

@@ -1,4 +1,4 @@
-//! Export (M4-04; `DESIGN.md`, Export): the sheet's choices, kept for the
+//! Export: the sheet's choices, kept for the
 //! app session, and the exports and imports running or ended, per
 //! connection, that the title block's EXPORT and IMPORT cells show. No
 //! GPUI here.
@@ -32,7 +32,7 @@ impl Kind {
 /// As SQL INSERT's.
 pub const INSERT_BATCH: usize = 100;
 
-/// Copy As's formats (M4-07; `DESIGN.md`, Grid → Copy As).
+/// Copy As's formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub enum CopyFormat {
     Csv,

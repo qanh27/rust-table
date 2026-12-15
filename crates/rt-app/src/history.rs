@@ -1,8 +1,7 @@
-//! Query history (M2-12; `DESIGN.md`, ⌘Y History): every statement run from
-//! a SQL editor, and saved queries (M2-13; SQL editor → Saved queries),
+//! Query history (⌘Y): every statement run from
+//! a SQL editor, and saved queries,
 //! kept in `history.sqlite` in the app's folder. App storage,
-//! never a user database: the only `rusqlite` use outside `rt-driver`
-//! (`docs/planning/03-architecture.md`, decided 2026-12-07).
+//! never a user database: the only `rusqlite` use outside `rt-driver`.
 
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -27,13 +26,13 @@ pub struct Entry {
     pub started: SystemTime,
     pub duration: Duration,
     /// Rows returned (a write's affected rows when it returned none);
-    /// `None` when it did neither (DDL: "Done"). Stored as -1 (2026-12-09).
+    /// `None` when it did neither (DDL: "Done"). Stored as -1.
     pub rows: Option<u64>,
     pub outcome: Outcome,
 }
 
 /// How a statement ended. Stored in the `failed` column: 0, 1, or 2 for a
-/// cancel (2026-12-09; before, a cancel was stored as failed).
+/// cancel (a cancel was once stored as failed).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Ran,
@@ -248,7 +247,7 @@ impl History {
     }
 
     /// A deleted connection's history and saved queries: statement text
-    /// can hold secrets, so none outlives it (review 2026-12-08).
+    /// can hold secrets, so none outlives it.
     pub fn forget_connection(&self, connection: ConnectionId) -> anyhow::Result<()> {
         let id = connection.0.to_string();
         self.db
@@ -397,7 +396,7 @@ mod tests {
         assert!(h.search("nothing-like-it").unwrap().is_empty());
     }
 
-    /// M2-13: save, update, rename (not onto another), delete; per
+    /// Save, update, rename (not onto another), delete; per
     /// connection; kept across reopening.
     #[test]
     fn saved_queries_save_rename_delete() {
@@ -460,7 +459,7 @@ mod tests {
         );
     }
 
-    /// Review 2026-12-08: deleting a connection takes its history and
+    /// Deleting a connection takes its history and
     /// saved queries with it, and only its own.
     #[test]
     fn a_deleted_connection_leaves_nothing() {

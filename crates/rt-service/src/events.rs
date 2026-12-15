@@ -76,17 +76,17 @@ pub enum EventKind {
     },
     /// The job has sent `rows` rows, its cap (`SessionService::submit_capped`):
     /// the server read is paused until `SessionService::more`, or a cancel
-    /// drops the rest (M2-09).
+    /// drops the rest.
     Paused {
         rows: u64,
     },
-    /// An export has written `rows` rows to its file so far (M4-01); an
-    /// import has inserted them (M4-06).
+    /// An export has written `rows` rows to its file so far; an
+    /// import has inserted them.
     Progress {
         rows: u64,
     },
     /// An import's file holds `rows` rows (its header not counted), read
-    /// before it asks (M4-06).
+    /// before it asks.
     Counted {
         rows: u64,
     },

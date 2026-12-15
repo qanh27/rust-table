@@ -1,12 +1,12 @@
-//! M2-02: real dumps of the fixtures split into the statements the CLIs send,
+//! Real dumps of the fixtures split into the statements the CLIs send,
 //! and each statement runs on its own on a fresh database.
 //!
 //! The dumps (tests/fixtures/*/dump.sql) are `keys.sql` + `types.sql` dumped by
 //! `pg_dump 17.12 --no-owner --no-privileges --inserts` and `mysqldump 8.4.13
 //! --routines --triggers --skip-dump-date --hex-blob` (without `--hex-blob`
 //! binary columns are raw bytes and the file isn't UTF-8: the v0.2 importer
-//! must read bytes). The expected counts were measured on the servers,
-//! 2026-12-07: `psql -f` sent 1,055 statements (`log_statement = all`); the
+//! must read bytes). The expected counts were measured on the servers:
+//! `psql -f` sent 1,055 statements (`log_statement = all`); the
 //! `mysql` client's `source` sent 191 queries (`general_log`), of which 63 are
 //! comment-only lines the 8.4 client sends on their own, leaving 128 statements.
 

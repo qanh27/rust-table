@@ -1,4 +1,4 @@
-//! The one safety gate (`docs/planning/03-architecture.md`, Safety gate):
+//! The one safety gate:
 //! every job that may write is decided here, by what it is and the
 //! connection's safe mode. The UI only renders the outcome
 //! (`EventKind::ConfirmRequired`, or the job's `ReadOnly` failure).
@@ -12,11 +12,11 @@ pub enum Gated {
     /// A statement typed by the user (editor, `Job::Query`). `explain`: it is
     /// `EXPLAIN`, so a non-read kind means `EXPLAIN ANALYZE` of a write.
     Statement { kind: StatementKind, explain: bool },
-    /// Edits, issued as one revision (M3).
+    /// Edits, issued as one revision.
     Commit,
-    /// Truncate or drop from the sidebar (M3).
+    /// Truncate or drop from the sidebar.
     TruncateDrop,
-    /// A CSV import (M4).
+    /// A CSV import.
     Import,
 }
 

@@ -12,7 +12,7 @@ impl WorkspaceWindow {
 
     pub(super) fn view_cell(&mut self, _: &ViewCell, window: &mut Window, cx: &mut Context<Self>) {
         if self.browsing_key().is_none() {
-            // A SQL tab: its shown result (2026-12-08; Space did nothing).
+            // A SQL tab: its shown result (Space did nothing).
             return self.view_result_cell(window, cx);
         }
         let at = self
@@ -25,7 +25,7 @@ impl WorkspaceWindow {
 
     /// The cell viewer on the active cell of the SQL tab's shown result:
     /// "Result 1, row 12"; a cut value loads whole by the row's key once
-    /// the result has passed the row-key check (M3-12).
+    /// the result has passed the row-key check.
     fn view_result_cell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(out) = self.current_sql().and_then(|t| t.output.as_ref()) else {
             return;
@@ -311,7 +311,7 @@ impl WorkspaceWindow {
 }
 
 /// The query that reads data column `column` of a result's row `row` whole,
-/// by the row key its check found (M3-12); `None` before or without one.
+/// by the row key its check found; `None` before or without one.
 fn result_value_query(
     table: &rt_core::TableRef,
     grid: &DataGrid,

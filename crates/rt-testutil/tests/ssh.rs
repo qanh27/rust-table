@@ -1,4 +1,4 @@
-//! M1-09: SSH tunnels against the compose SSH server (`dev/ssh-up.sh`):
+//! SSH tunnels against the compose SSH server (`dev/ssh-up.sh`):
 //! host keys (unknown, trusted, changed, the user's file read only), each
 //! auth method and its failures, a Postgres session and its cancel through
 //! the tunnel, and the port freed on drop. Skipped unless `RT_TEST_SSH`,
@@ -372,7 +372,7 @@ async fn client_addr(s: &Setup, t: &dyn Tunnel) -> String {
         .unwrap()
 }
 
-/// M1-33: through two SSH servers (the published `ssh`, then `ssh2`, which
+/// Through two SSH servers (the published `ssh`, then `ssh2`, which
 /// only `ssh` can reach) from nothing but a `~/.ssh/config` entry.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn jump_host_from_the_ssh_config() {
@@ -447,7 +447,7 @@ async fn jump_host_from_the_ssh_config() {
     ));
 }
 
-/// M1-34: "Use system ssh" runs `ssh -N -L` with the same host-key files and
+/// "Use system ssh" runs `ssh -N -L` with the same host-key files and
 /// reports the same errors as the built-in client.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn system_ssh() {

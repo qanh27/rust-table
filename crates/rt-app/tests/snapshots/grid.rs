@@ -19,7 +19,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
     use rt_sql::filter::Op;
 
     let dir = std::env::temp_dir().join(format!("rt-pages-{}", std::process::id()));
-    // Setup statements on throwaway databases: no safety gate (M2-11).
+    // Setup statements on throwaway databases: no safety gate.
     let configs = flow_configs(&dir, "paging-flow", SafeMode::Off);
     let mut shots = Vec::new();
     let mut cx = headless(Appearance::Film);
@@ -65,7 +65,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         wait_for(&mut cx, "the connection", &|cx| {
             matches!(current(cx).state, State::Connected { .. })
         });
-        // M1-25: a new SQLite file has no objects.
+        // A new SQLite file has no objects.
         if engine == Engine::Sqlite {
             wait_for(
                 &mut cx,
@@ -197,7 +197,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         let cols = &data.columns;
         assert!(cols[0].key && !cols[1].key, "the row key is marked");
 
-        // M1-23: the cell viewer on row 1's JSON: re-indented, every token
+        // The cell viewer on row 1's JSON: re-indented, every token
         // as the server sent it (MySQL's JSON type keeps the last duplicate
         // and a double; Postgres' json and SQLite's text keep both and every
         // digit).
@@ -235,7 +235,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         assert_eq!(lines[0].hex, "DE AD 00 FF", "{engine:?}");
         act(&mut cx, Box::new(Confirm));
 
-        // M3-07: the panel edits the active row with the grid's editors,
+        // The panel edits the active row with the grid's editors,
         // into the grid's pending changes.
         let keys = |cx: &mut HeadlessAppContext, keys: &[&str]| {
             for k in keys {
@@ -339,7 +339,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         );
         act(&mut cx, Box::new(Cancel));
 
-        // M3-09: pending lines are counted, listed and numbered; going to
+        // Pending lines are counted, listed and numbered; going to
         // another page, filtering or closing the tab asks first.
         use rt_app::actions::{CloseTab, ShowRevisionLine};
         let pending = |cx: &mut HeadlessAppContext| cx.update(|cx| w.read(cx).pending_lines(cx));
@@ -432,7 +432,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         assert!(page(&mut cx).is_some(), "{engine:?}: still open");
         focused(&mut cx, "after close cancel");
         // A click on blank space (the table's footer, between Count and the pager) leaves the
-        // grid its focus (2026-12-08: the window's root took it).
+        // grid its focus (the window's root once took it).
         {
             use gpui_kit::{
                 Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, point,
@@ -462,8 +462,8 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
             }
         }
         focused(&mut cx, "after a click on blank space");
-        // A double-click on a cell edits it in the workspace too (2026-12-08:
-        // the real app selected the cell and opened nothing). Row 6's label.
+        // A double-click on a cell edits it in the workspace too (the real
+        // app once selected the cell and opened nothing). Row 6's label.
         {
             use gpui_kit::{
                 Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, point,
@@ -520,7 +520,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         act(&mut cx, Box::new(PreviousPage));
         shown(&mut cx, "1");
         // A new row's line number follows it when rows arrive after it
-        // (review 2026-12-08: the cached marks kept the old place).
+        // (the cached marks once kept the old place).
         let loaded = cx.update(|cx| grid.read(cx).delegate().data().rows.len());
         let line = |cx: &mut HeadlessAppContext, row| {
             cx.update(|cx| grid.read(cx).delegate().line_number(row, None))
@@ -542,7 +542,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         shown(&mut cx, "1");
         assert_eq!(pending(&mut cx), 0, "{engine:?}");
         // A staged line keeps the revision panel where it was scrolled
-        // (2026-12-08: the panel draws only the lines in view).
+        // (the panel draws only the lines in view).
         cx.update(|cx| {
             grid.update(cx, |s, cx| {
                 s.delegate_mut().selection_mut().click_row(0, false);
@@ -580,7 +580,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
             w.set_row_detail(true, Some((0, 0)), cx)
         });
 
-        // M3-10: ⌘S sends the revision; the gate's review sheet shows the
+        // ⌘S sends the revision; the gate's review sheet shows the
         // statements, and what runs (the query log) is exactly them.
         use rt_app::actions::{IssueRevision, ToggleOnlyIfUnchanged};
         let asked = |cx: &mut HeadlessAppContext| cx.update(|cx| w.read(cx).confirming());
@@ -679,7 +679,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
             w.set_row_detail(true, Some((0, 0)), cx)
         });
 
-        // Review 2026-12-08: ⌘S while a value is still being typed sends it
+        // ⌘S while a value is still being typed sends it
         // too, and committing leaves nothing staged behind (it used to drop
         // the typed value with the rest).
         let label_at = |cx: &mut HeadlessAppContext, row: usize| {
@@ -734,7 +734,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
             w.set_row_detail(true, Some((0, 0)), cx)
         });
 
-        // M3-11: a key violation at row 3 of 5 rolls the whole revision
+        // A key violation at row 3 of 5 rolls the whole revision
         // back and marks row 3; Discard asks first, then drops the lines.
         use rt_app::actions::DiscardRevision;
         let grid = cx.update(|cx| w.read(cx).active_grid()).unwrap();
@@ -815,7 +815,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
             w.set_row_detail(true, Some((0, 0)), cx)
         });
 
-        // M3-12: a keyed SELECT's result edits and commits through the same
+        // A keyed SELECT's result edits and commits through the same
         // revision; a join's stays read-only with its reason.
         use rt_app::actions::{NewSqlTab, RunStatement};
         act(&mut cx, Box::new(NewSqlTab));
@@ -952,7 +952,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         act(&mut cx, Box::new(CloseTab));
         assert!(page(&mut cx).is_some(), "{engine:?}: back on the table");
 
-        // M3-13: each read-only reason shows its banner over the grid.
+        // Each read-only reason shows its banner over the grid.
         let banner = |cx: &mut HeadlessAppContext| cx.update(|cx| w.read(cx).read_only_banner(cx));
         assert_eq!(banner(&mut cx), None, "{engine:?}: rt_pages edits");
         // Safe mode Read only: read again, the page can't be edited.
@@ -1010,9 +1010,9 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         act(&mut cx, Box::new(CloseTab));
         assert!(page(&mut cx).is_some(), "{engine:?}: back on the table");
 
-        // The viewer on a SQL result's cell (Space did nothing there,
-        // 2026-12-08): the cut part, then the whole value by the row's key,
-        // the result having passed the row-key check.
+        // The viewer on a SQL result's cell (Space once did nothing there):
+        // the cut part, then the whole value by the row's key, the result
+        // having passed the row-key check.
         let id = data.rows[1][0].grid_text().unwrap_or_default().to_string();
         act(&mut cx, Box::new(NewSqlTab));
         let sql_editor = cx.update(|cx| w.read(cx).editor()).unwrap();
@@ -1061,7 +1061,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         act(&mut cx, Box::new(CloseTab));
         assert!(page(&mut cx).is_some(), "{engine:?}: back on the table");
 
-        // M1-42: row 2's 5 MB text is cut in the grid; the viewer loads it
+        // Row 2's 5 MB text is cut in the grid; the viewer loads it
         // whole by the row's key.
         let Value::Truncated { prefix, total_len } = &data.rows[1][4] else {
             panic!(
@@ -1096,7 +1096,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         );
         act(&mut cx, Box::new(Confirm));
 
-        // M1-41: ⌘C copies the selected rectangle of shown columns as TSV.
+        // ⌘C copies the selected rectangle of shown columns as TSV.
         in_window(&mut cx, &|w, _, cx| {
             w.set_row_detail(false, Some((0, 0)), cx)
         });
@@ -1155,7 +1155,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         act(&mut cx, Box::new(PreviousPage));
         shown(&mut cx, "301");
 
-        // M1-22: id ascending (back to page 1), descending, then unsorted.
+        // Id ascending (back to page 1), descending, then unsorted.
         let sort_id = || {
             Box::new(SortColumn {
                 column: 0,
@@ -1174,7 +1174,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         act(&mut cx, sort_id());
         shown(&mut cx, "1");
 
-        // M1-40: ⌘F, label contains "ROW 7": case ignored, 7, 70–79, 700.
+        // ⌘F, label contains "ROW 7": case ignored, 7, 70–79, 700.
         let estimate = page(&mut cx).unwrap().1.estimate;
         let filter_bar = |cx: &mut HeadlessAppContext| {
             cx.update_window(handle, |_, window, cx| {
@@ -1267,7 +1267,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
             page(cx).is_some_and(|(_, p, _)| p.rows == Some(0))
         });
 
-        // M2-19: Raw SQL. Two statements are refused, with the reason, and
+        // Raw SQL. Two statements are refused, with the reason, and
         // nothing is applied; a condition filters; editing clears the reason.
         act(&mut cx, Box::new(ToggleRawFilter));
         let raw = |cx: &mut HeadlessAppContext, text: &'static str| {
@@ -1324,7 +1324,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         );
         assert_eq!(p.estimate, estimate, "the estimate is back");
 
-        // M1-25: an empty table, then a table whose page fails.
+        // An empty table, then a table whose page fails.
         in_window(&mut cx, &|w, _, cx| {
             w.open_object(ObjectKind::Sql, None, "setup", cx)
         });
@@ -1362,7 +1362,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
             "{engine:?}: {failed}"
         );
 
-        // M1-24: the Structure of `k_pk` as each engine's keys.sql makes it.
+        // The Structure of `k_pk` as each engine's keys.sql makes it.
         in_window(&mut cx, &|w, _, cx| {
             w.open_object(ObjectKind::Sql, None, "setup", cx)
         });
@@ -1493,7 +1493,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
         cx.run_until_parked();
     }
 
-    // M1-25: connects that fail, each with its class.
+    // Connects that fail, each with its class.
     let mut bad = Vec::new();
     if let Some(url) = rt_testutil::url("RT_TEST_PG17") {
         let (user, host, port, _) = url_parts(&url);
@@ -1555,7 +1555,7 @@ pub(super) fn paging_flow() -> Vec<PathBuf> {
     shots
 }
 
-/// M1-37 and M1-38: selection by keys and clicks, then the column layout
+/// Selection by keys and clicks, then the column layout
 /// (drag to move and resize, hide), kept in `state.json` and back after a
 /// "restart": a new window reading a new `Store`. Headless, on a real grid.
 pub(super) fn grid_flow() -> Vec<PathBuf> {
@@ -1614,7 +1614,7 @@ pub(super) fn grid_flow() -> Vec<PathBuf> {
     let (handle, table) = open(&mut cx);
     // A grid made wider draws its header for the columns it now shows, as
     // its rows: the table culls the header by its width at the last paint,
-    // so the grid asks for one more frame (2026-12-09: it asked with
+    // so the grid asks for one more frame (it once asked with
     // `refresh` while drawing, which does nothing, and the revision panel
     // closing left the last header cells blank).
     {
@@ -1770,7 +1770,7 @@ pub(super) fn grid_flow() -> Vec<PathBuf> {
     assert!(sel(&mut cx).row_selected(7) && !sel(&mut cx).row_selected(9));
     // The row's empty space past its last column selects the row, in the
     // grid's own selection, and the table's row selection stays off
-    // (2026-12-15: it painted a row the row detail didn't see).
+    // (it once painted a row the row detail didn't see).
     // Two columns shown, so the rows have empty space at their end.
     let act = |cx: &mut HeadlessAppContext, a: Box<dyn gpui_kit::Action>| {
         cx.update_window(handle, |_, window, cx| window.dispatch_action(a, cx))
@@ -1860,7 +1860,7 @@ pub(super) fn grid_flow() -> Vec<PathBuf> {
     });
     assert!(offset < px(-100.), "scrolled to the last row: {offset:?}");
 
-    // M1-38: the column layout. Back to the top left first.
+    // The column layout. Back to the top left first.
     keys(&mut cx, "home cmd-left");
     let shown = |cx: &mut HeadlessAppContext| {
         cx.update(|cx| {
@@ -1888,7 +1888,7 @@ pub(super) fn grid_flow() -> Vec<PathBuf> {
     let before = values(&mut cx);
     assert_eq!(shown(&mut cx)[..4], ["id", "customer", "status", "total"]);
 
-    // M1-22: a header click asks for a sort (the workspace runs it); ⇧ adds
+    // A header click asks for a sort (the workspace runs it); ⇧ adds
     // a key; ⌥ selects instead; a drag (below) moves, never sorts.
     let sorts = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     cx.update(|cx| {

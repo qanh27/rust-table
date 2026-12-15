@@ -1,4 +1,4 @@
-//! M1-40: every operator the filter bar offers, per type category, returns
+//! Every operator the filter bar offers, per type category, returns
 //! the same rows as a hand-written `WHERE` on each engine. Column types come
 //! from the real catalog (as the app reads them), so the casts `rt-sql`
 //! writes are the ones the app sends. Servers whose `RT_TEST_*` URL is
@@ -256,7 +256,7 @@ async fn check(name: &str, db: TestDb, setup: &[&str], table: TableRef) {
         assert_eq!(got, want, "{name}: {hand}");
     }
 
-    // M2-19: a raw condition filters as the same hand-written WHERE, and
+    // A raw condition filters as the same hand-written WHERE, and
     // the count agrees; it takes the place of the rows above.
     for raw in [
         "n >= 5 AND label <> 'Cherry'",

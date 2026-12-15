@@ -1,4 +1,4 @@
-//! M2-09: the row cap. A capped job sends `cap` rows, then `Paused` and
+//! The row cap. A capped job sends `cap` rows, then `Paused` and
 //! nothing more until `more`; a cancel while paused drops the rest and the
 //! session goes on; the query timeout doesn't run out while paused. On
 //! SQLite, Postgres 17, MySQL 8.4 and MariaDB 11.4.
