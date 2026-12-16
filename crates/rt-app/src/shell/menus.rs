@@ -194,6 +194,8 @@ pub fn menus() -> Vec<Menu> {
             "Overview",
             vec![
                 item("Open Overview", OpenOverview),
+                item("Users & Roles", OpenUsers),
+                item("Who Can Use This Table", WhoCanOnTable),
                 item("Map", ShowMap),
                 item("Objects", ShowObjects),
                 sep(),

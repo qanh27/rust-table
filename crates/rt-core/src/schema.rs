@@ -138,6 +138,13 @@ pub enum CatalogRequest {
     /// Columns of `database` whose names end in `id`, with their types:
     /// what inferred links are matched from.
     IdColumns { database: String },
+    /// What the connected user may do on one table.
+    Access(TableRef),
+    /// The server's users and roles. MySQL needs SELECT on `mysql.user`.
+    Roles,
+    /// The grants and row-level policies on one database's objects, as
+    /// many as the user may read.
+    Grants { database: String },
 }
 
 /// A view, trigger, function or procedure, named for its definition.
@@ -255,6 +262,9 @@ pub enum CatalogData {
     /// routine's text only to its definer or with privileges).
     Definition(Option<String>),
     IdColumns(Vec<IdColumn>),
+    Access(std::sync::Arc<crate::Access>),
+    Roles(std::sync::Arc<crate::Roles>),
+    Grants(std::sync::Arc<crate::Grants>),
 }
 
 /// One table's structure, from the catalog.

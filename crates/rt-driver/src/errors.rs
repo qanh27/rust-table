@@ -29,7 +29,7 @@ pub fn from_sqlstate(sqlstate: &str, message: &str) -> DbError {
             code: Some(sqlstate.to_string()),
             position: None,
         },
-        "42501" => DbError::Permission,
+        "42501" => DbError::Permission(message),
         "57014" | "70100" => DbError::Cancelled,
         "25006" => DbError::ReadOnly(message),
         "57P01" | "57P02" | "57P03" => DbError::ConnectionLost,
@@ -80,7 +80,7 @@ pub fn from_sqlite(err: &rusqlite::Error) -> DbError {
             message,
             constraint: None,
         },
-        C::PermissionDenied | C::AuthorizationForStatementDenied => DbError::Permission,
+        C::PermissionDenied | C::AuthorizationForStatementDenied => DbError::Permission(message),
         C::CannotOpen | C::NotADatabase => DbError::Connect(message),
         C::Unknown if message.contains("syntax error") || message.contains("incomplete input") => {
             DbError::Syntax {
@@ -114,7 +114,7 @@ mod tests {
                     position: None,
                 },
             ),
-            ("42501", DbError::Permission),
+            ("42501", DbError::Permission("m".into())),
             ("57014", DbError::Cancelled),
             ("70100", DbError::Cancelled),
             ("25006", DbError::ReadOnly("m".into())),

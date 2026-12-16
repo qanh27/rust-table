@@ -223,6 +223,24 @@ impl TestDb {
         ))
     }
 
+    /// A config for this database as another user (one a test created on
+    /// the server), and that user's password.
+    pub fn as_user(
+        &self,
+        user: &str,
+        password: &str,
+    ) -> Result<(rt_core::ConnectionConfig, Option<rt_core::Secret>)> {
+        anyhow::ensure!(self.kind != Kind::Sqlite, "SQLite has no users");
+        let scheme_end = self.url.find("://").context("URL has no scheme")? + 3;
+        let at = self.url.rfind('@').context("URL has no user")?;
+        let url = format!(
+            "{}{user}:{password}{}",
+            &self.url[..scheme_end],
+            &self.url[at..]
+        );
+        config_from_url(&url, &self.name)
+    }
+
     /// Run each statement on one connection, in order; the error names the
     /// failing statement's index.
     pub fn exec_statements(&self, statements: &[&str]) -> Result<()> {

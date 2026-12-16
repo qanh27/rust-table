@@ -3,8 +3,8 @@
 //! parsers (`engines/<e>/catalog.rs`) through its [`Dialect`].
 
 use rt_core::{
-    CatalogData, CatalogRequest, DbError, DbObject, IdColumn, ObjectRef, Relations, ResolvedOrigin,
-    TableKeys, TableRef, TableSchema, Value,
+    Access, CatalogData, CatalogRequest, DbError, DbObject, Grants, IdColumn, ObjectRef, Relations,
+    ResolvedOrigin, Roles, TableKeys, TableRef, TableSchema, Value,
 };
 
 use crate::dialect::Dialect;
@@ -15,6 +15,9 @@ pub type Rows = [Vec<Value>];
 type ParseRelations = fn(&Dialect, &str, &[Vec<Vec<Value>>]) -> Result<Relations, DbError>;
 /// A table and its rows, from [`by_table`].
 pub(crate) type TableRows = (TableRef, Vec<Vec<Value>>);
+type ParseAccess = fn(&Dialect, &TableRef, &[Vec<Vec<Value>>]) -> Result<Access, DbError>;
+type ParseRoles = fn(&[Vec<Vec<Value>>]) -> Result<Roles, DbError>;
+type ParseGrants = fn(&Dialect, &str, &[Vec<Vec<Value>>]) -> Result<Grants, DbError>;
 type ParseTable = fn(&Dialect, &TableRef, &[Vec<Vec<Value>>]) -> Result<TableSchema, DbError>;
 
 /// One engine's catalog queries and parsers; `Dialect::catalog` points at it.
@@ -41,6 +44,24 @@ pub(crate) struct Catalog {
     pub parse_definition: fn(&ObjectRef, &Rows) -> Result<Option<String>, DbError>,
     pub id_columns: fn(&Dialect, &str) -> Sql,
     pub parse_id_columns: fn(&Rows) -> Result<Vec<IdColumn>, DbError>,
+    /// Users, roles and grants: only an engine with users has them.
+    pub users: Option<&'static Users>,
+}
+
+/// `CatalogRequest::{Access, Roles, Grants}`: their statements and parsers.
+#[derive(Debug)]
+pub(crate) struct Users {
+    pub access: fn(&Dialect, &TableRef) -> Vec<Sql>,
+    pub parse_access: ParseAccess,
+    pub roles: fn() -> Vec<Sql>,
+    pub parse_roles: ParseRoles,
+    pub grants: fn(&Dialect, &str) -> Vec<Sql>,
+    pub parse_grants: ParseGrants,
+}
+
+/// A users request on an engine without users.
+fn no_users() -> DbError {
+    DbError::other("SQLite has no users: access is the file's own permissions")
 }
 
 /// The origins query for the given table OIDs, and its parser.
@@ -69,6 +90,9 @@ pub fn queries(d: &Dialect, request: &CatalogRequest) -> Result<Vec<Sql>, DbErro
         CatalogRequest::Relations { database } => (c.relations)(d, database),
         CatalogRequest::Definition(o) => vec![(c.definition)(d, o)?],
         CatalogRequest::IdColumns { database } => vec![(c.id_columns)(d, database)],
+        CatalogRequest::Access(table) => (c.users.ok_or_else(no_users)?.access)(d, table),
+        CatalogRequest::Roles => (c.users.ok_or_else(no_users)?.roles)(),
+        CatalogRequest::Grants { database } => (c.users.ok_or_else(no_users)?.grants)(d, database),
     })
 }
 
@@ -98,6 +122,15 @@ pub fn parse(
         }
         CatalogRequest::Definition(o) => CatalogData::Definition((c.parse_definition)(o, only()?)?),
         CatalogRequest::IdColumns { .. } => CatalogData::IdColumns((c.parse_id_columns)(only()?)?),
+        CatalogRequest::Access(table) => CatalogData::Access(
+            (c.users.ok_or_else(no_users)?.parse_access)(d, table, results)?.into(),
+        ),
+        CatalogRequest::Roles => {
+            CatalogData::Roles((c.users.ok_or_else(no_users)?.parse_roles)(results)?.into())
+        }
+        CatalogRequest::Grants { database } => CatalogData::Grants(
+            (c.users.ok_or_else(no_users)?.parse_grants)(d, database, results)?.into(),
+        ),
     })
 }
 

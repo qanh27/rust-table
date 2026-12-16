@@ -39,6 +39,8 @@ pub enum ObjectKind {
     Sql,
     /// The database's map and its views, triggers and functions.
     Overview,
+    /// The server's users and roles, and their privileges.
+    Users,
 }
 
 #[derive(Debug, Clone, PartialEq)]

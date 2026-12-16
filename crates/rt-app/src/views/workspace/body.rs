@@ -188,6 +188,9 @@ impl WorkspaceWindow {
                 State::Connected { .. } if let Some(v) = self.overview() => {
                     self.overview_body(v, p, cx)
                 }
+                State::Connected { .. } if let Some(v) = self.users_view() => {
+                    self.users_body(v, p, cx)
+                }
                 // A function: its definition.
                 State::Connected { .. }
                     if c.current_tab()

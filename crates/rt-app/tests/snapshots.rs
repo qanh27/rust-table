@@ -36,6 +36,8 @@ mod overview;
 mod sql;
 #[path = "snapshots/transfer.rs"]
 mod transfer;
+#[path = "snapshots/users.rs"]
+mod users;
 #[path = "snapshots/workspace.rs"]
 mod workspace;
 
@@ -48,6 +50,7 @@ use grid::{grid_flow, paging_flow};
 use overview::overview_flow;
 use sql::{run_flow, sql_editor_flow};
 use transfer::{export_flow, import_flow};
+use users::users_flow;
 use workspace::{keyboard_flow, menus_check, switch_flow, workspace_flow};
 
 fn headless(appearance: Appearance) -> HeadlessAppContext {
@@ -590,7 +593,7 @@ fn url_parts(url: &str) -> (String, String, u16, String) {
 }
 
 fn main() {
-    let shots: [(&str, Shot); 30] = [
+    let shots: [(&str, Shot); 31] = [
         ("session-flow", session_flow),
         ("open-files-flow", open_files_flow),
         ("keyboard-flow", keyboard_flow),
@@ -608,6 +611,7 @@ fn main() {
         ("sql-editor-flow", sql_editor_flow),
         ("run-flow", run_flow),
         ("overview-flow", overview_flow),
+        ("users-flow", users_flow),
         ("grid", || {
             let short = gpui_kit::size(px(WINDOW.0), px(520.));
             both_themes("grid", short, |window, cx| {
@@ -946,7 +950,9 @@ fn main() {
                         } else if name == "workspace-loading-table" {
                             w.page_loading(window, cx);
                         } else if name == "workspace-page-failed" {
-                            let e = rt_core::DbError::Permission;
+                            let e = rt_core::DbError::Permission(
+                                "permission denied for table t".into(),
+                            );
                             w.fail_page(e, window, cx);
                         }
                         w

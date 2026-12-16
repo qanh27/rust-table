@@ -38,6 +38,7 @@ pub(crate) static CATALOG: Catalog = Catalog {
     parse_definition,
     id_columns,
     parse_id_columns,
+    users: Some(&super::users::USERS),
 };
 
 /// Schemas the user doesn't browse: the system catalogs, TOAST and

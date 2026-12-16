@@ -25,8 +25,10 @@ pub enum DbError {
         message: String,
         constraint: Option<String>,
     },
-    #[error("permission denied")]
-    Permission,
+    /// The server's message names what was refused ("permission denied
+    /// for table orders").
+    #[error("{0}")]
+    Permission(String),
     #[error("cancelled")]
     Cancelled,
     #[error("connection lost")]

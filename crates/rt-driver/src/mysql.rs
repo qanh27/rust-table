@@ -172,7 +172,7 @@ fn error(e: &mysql_async::Error) -> DbError {
                     code: Some(s.code.to_string()),
                     position: None,
                 },
-                1044 | 1142 | 1143 | 1227 => DbError::Permission,
+                1044 | 1142 | 1143 | 1227 => DbError::Permission(message),
                 1045 => DbError::Auth,
                 1317 | 3024 | 1969 => DbError::Cancelled,
                 1792 => DbError::ReadOnly(message),

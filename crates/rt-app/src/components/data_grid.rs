@@ -43,7 +43,9 @@ mod editors;
 
 use calendar::{calendar_panel, calendar_step, pick_day, toggle_calendar};
 use edit::{begin, cancel, finish, leave_editor, paste_to_box, pick, pick_binary};
-pub use edit::{detail_editor, edit_in_detail, load_file, set_editable, set_insert_into};
+pub use edit::{
+    detail_editor, edit_in_detail, load_file, set_editable, set_insert_into, set_locked,
+};
 use editors::{editing_binary, editing_box, editing_line, editing_menu, ring, tag};
 
 /// What the grid shows: its columns and the loaded rows.
@@ -67,6 +69,9 @@ pub struct Editable {
     pub columns: Vec<Option<rt_core::Column>>,
     /// The tab's pending edits.
     pub changes: ChangeSet,
+    /// Columns whose loaded values the user may not update (column
+    /// grants); a new row's cells stay editable.
+    pub locked: Vec<usize>,
 }
 
 /// What Copy As SQL INSERT writes into: a table, as its tab or an
@@ -791,7 +796,18 @@ impl DataGrid {
         ) else {
             return false;
         };
-        !self.is_deleted(row) && cell_edit::editor(&e.dialect, column, value, was).is_some()
+        !self.is_deleted(row)
+            && !self.is_locked(row, i)
+            && cell_edit::editor(&e.dialect, column, value, was).is_some()
+    }
+
+    /// Whether cell (row, i) is a loaded row's in a column the user may
+    /// not update.
+    fn is_locked(&self, row: usize, i: usize) -> bool {
+        self.editable
+            .as_ref()
+            .is_some_and(|e| e.locked.contains(&i))
+            && matches!(self.row(row), Some(GridRow::Loaded(_)))
     }
 
     /// Whether `fill` can go in a cell:
@@ -805,6 +821,7 @@ impl DataGrid {
             return false;
         };
         if column.generated
+            || self.is_locked(row, i)
             || self.is_deleted(row)
             || matches!(self.value(row, i), Some(Value::Truncated { .. }))
         {

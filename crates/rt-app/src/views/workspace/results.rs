@@ -338,10 +338,26 @@ impl WorkspaceWindow {
             return Some(crate::model::grid::read_only::safe_mode(&c.cfg.name));
         }
         let schema = tv.schema.as_ref()?;
+        let name = &schema.table.name;
+        if let Some(a) = tv.access.as_ref() {
+            if !a.may_change() {
+                return Some(crate::model::grid::read_only::no_privilege(name, &a.user));
+            }
+            let locked: Vec<&str> = tv
+                .columns
+                .iter()
+                .map(|(c, _)| c.as_str())
+                .filter(|c| !a.may_update(c))
+                .collect();
+            if !locked.is_empty() && grid.read(cx).delegate().is_editable() {
+                return Some(crate::model::grid::read_only::locked_columns(
+                    name, &a.user, &locked,
+                ));
+            }
+        }
         if grid.read(cx).delegate().is_editable() {
             return None;
         }
-        let name = &schema.table.name;
         Some(match RowKey::for_table(schema) {
             RowKey::None(why) => crate::model::grid::read_only::reason(why, name, &[]),
             // Its key isn't all on the page.

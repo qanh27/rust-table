@@ -330,6 +330,22 @@ impl WorkspaceWindow {
                         Box::new(OpenOverview),
                         p,
                     ))
+                    .when(
+                        self.ws
+                            .current()
+                            .and_then(|c| c.dialect())
+                            .is_some_and(|d| d.has_users()),
+                        |d| {
+                            d.child(button(
+                                "open-users",
+                                "Users",
+                                Some(icon(ObjectKind::Users)),
+                                ButtonKind::Ghost,
+                                Box::new(OpenUsers),
+                                p,
+                            ))
+                        },
+                    )
             })
             .child(div().flex_1())
             .when_some(pending, |d, n| {
@@ -618,5 +634,6 @@ fn icon(kind: ObjectKind) -> IconName {
         ObjectKind::Function => IconName::SquareFunction,
         ObjectKind::Sql => IconName::FileCode,
         ObjectKind::Overview => IconName::Network,
+        ObjectKind::Users => IconName::User,
     }
 }

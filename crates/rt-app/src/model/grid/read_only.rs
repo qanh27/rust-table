@@ -14,6 +14,45 @@ pub fn safe_mode(connection: &str) -> String {
     format!("{connection} is in Read only safe mode, so nothing can be changed here.")
 }
 
+/// The banner's sentence when `user` may not change `table`'s rows.
+pub fn no_privilege(table: &str, user: &str) -> String {
+    format!(
+        "You can't change rows in {table}: your user ({user}) has no UPDATE, INSERT or DELETE on it."
+    )
+}
+
+/// The banner's sentence when `user` may change some of `table`'s columns
+/// but not `locked`.
+pub fn locked_columns(table: &str, user: &str, locked: &[&str]) -> String {
+    format!(
+        "Only some columns: your user ({user}) can't update {} in {table}.",
+        locked.join(", ")
+    )
+}
+
+/// A refused write in plain words: the server's `message`, what the user
+/// holds on `table` (when read), and what to do.
+pub fn denied(message: &str, table: &str, access: Option<&rt_core::Access>) -> String {
+    let ask = format!("Ask for the privilege on {table}, or connect as another user.");
+    let Some(a) = access else {
+        return format!("{message}. {ask}");
+    };
+    let held: Vec<&str> = a
+        .rights
+        .iter()
+        .filter(|r| r.allowed())
+        .map(|r| r.privilege.name())
+        .collect();
+    let has = match held.as_slice() {
+        [] => "no privileges".to_string(),
+        held => format!("{} only", held.join(", ")),
+    };
+    format!(
+        "{message}. Your user ({}) has {has} on {table}. {ask}",
+        a.user
+    )
+}
+
 /// The banner's sentence for `why`, about `table` whose row key is `key`.
 pub fn reason(why: ReadOnlyReason, table: &str, key: &[String]) -> String {
     match why {
@@ -39,6 +78,33 @@ pub fn reason(why: ReadOnlyReason, table: &str, key: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refusal_says_what_the_user_has() {
+        use rt_core::{Access, Privilege, Right};
+        let access = Access {
+            user: "app_reader".into(),
+            rights: Privilege::ALL
+                .iter()
+                .map(|&privilege| Right {
+                    privilege,
+                    how: (privilege == Privilege::Select).then(|| "granted to you".into()),
+                    columns: None,
+                })
+                .collect(),
+            policies: Vec::new(),
+            unknown: None,
+        };
+        assert_eq!(
+            denied(
+                "permission denied for table orders",
+                "orders",
+                Some(&access)
+            ),
+            "permission denied for table orders. Your user (app_reader) has SELECT only on \
+             orders. Ask for the privilege on orders, or connect as another user."
+        );
+    }
 
     /// Each reason's sentence, word for word.
     #[test]

@@ -1,7 +1,7 @@
 //! The Structure view's sections: a table's
 //! schema as read-only grids, one per section.
 
-use rt_core::{Identity, TableSchema, Value};
+use rt_core::{Access, Identity, TableSchema, Value};
 
 use crate::components::data_grid::GridData;
 use crate::model::grid::GridColumn;
@@ -130,6 +130,67 @@ pub fn sections(s: &TableSchema) -> Vec<Section> {
         section("CONSTRAINTS", &["name", "type", "definition"], constraints),
         section("TRIGGERS", &["name", "timing", "event"], triggers),
     ]
+}
+
+/// YOUR ACCESS (each privilege, allowed or not, and how) and the row
+/// policies that apply to the user.
+pub fn access_sections(a: &Access) -> Vec<Section> {
+    let rights = a
+        .rights
+        .iter()
+        .map(|r| {
+            vec![
+                text(r.privilege.name()),
+                text(if r.allowed() { "yes" } else { "no" }),
+                opt(r.how.as_deref()),
+                opt(r.columns.as_ref().map(|c| c.join(", ")).as_deref()),
+            ]
+        })
+        .collect();
+    let mut out = vec![section(
+        "YOUR ACCESS",
+        &["privilege", "allowed", "how", "only on columns"],
+        rights,
+    )];
+    if !a.policies.is_empty() {
+        let policies = a
+            .policies
+            .iter()
+            .map(|p| {
+                vec![
+                    text(&p.name),
+                    text(&p.command),
+                    text(if p.permissive {
+                        "permissive"
+                    } else {
+                        "restrictive"
+                    }),
+                    text(&p.roles.join(", ")),
+                    opt(p.using.as_deref()),
+                    opt(p.check.as_deref()),
+                ]
+            })
+            .collect();
+        out.push(section(
+            "ROW POLICIES",
+            &["name", "command", "kind", "roles", "using", "with check"],
+            policies,
+        ));
+    }
+    out
+}
+
+/// YOUR ACCESS for a SQLite file: what its permissions let this app do.
+pub fn file_section(readable: bool, writable: bool) -> Section {
+    let yes = |b: bool| text(if b { "yes" } else { "no" });
+    section(
+        "YOUR ACCESS",
+        &["access", "allowed", "how"],
+        vec![
+            vec![text("read"), yes(readable), text("the file's permissions")],
+            vec![text("write"), yes(writable), text("the file's permissions")],
+        ],
+    )
 }
 
 fn section(title: &'static str, names: &[&str], rows: Vec<Vec<Value>>) -> Section {

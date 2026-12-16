@@ -118,9 +118,10 @@ pub fn statement_failed(e: &DbError) -> (String, String, Option<String>) {
             code.clone(),
         ),
         DbError::ReadOnly(m) => class("Refused by safe mode.", m),
-        DbError::Permission => class(
-            "Permission denied.",
-            "The user isn't allowed to run this statement.",
+        DbError::Permission(m) => (
+            "Permission denied.".into(),
+            format!("{m}. Your user lacks the privilege: ask for it, or connect as another user."),
+            None,
         ),
         DbError::Timeout => class(
             "The statement timed out.",

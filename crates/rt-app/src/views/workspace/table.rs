@@ -105,6 +105,7 @@ impl WorkspaceWindow {
             filters: Default::default(),
             not_null: Vec::new(),
             schema: None,
+            access: None,
             _grid_events: None,
             loading: false,
             stale: None,
@@ -154,6 +155,10 @@ impl WorkspaceWindow {
             let Some(b) = cx.try_global::<Backend>() else {
                 return;
             };
+            // Engines with users say what this one may do (SQLite: none).
+            let access = dialect
+                .has_users()
+                .then(|| b.load(handle, CatalogRequest::Access(table.clone())));
             let events = b.load(handle, CatalogRequest::Table(table));
             cx.spawn_in(window, async move |this, cx| {
                 // A structure that can't be read still pages, unordered.
@@ -173,8 +178,17 @@ impl WorkspaceWindow {
                     ),
                     _ => (Vec::new(), Vec::new(), Vec::new(), None),
                 };
+                // Not readable: editing goes on, and the server refuses.
+                let access = match &access {
+                    Some(events) => match catalog(events).await {
+                        Ok(CatalogData::Access(a)) => Some(a),
+                        _ => None,
+                    },
+                    None => None,
+                };
                 let _ = this.update_in(cx, |this, window, cx| {
                     if let Some(tv) = this.tables.get_mut(&key) {
+                        tv.access = access;
                         tv.order = Some(order);
                         tv.columns = columns;
                         tv.not_null = not_null;
@@ -303,7 +317,25 @@ impl WorkspaceWindow {
             }
             match (&tv.schema, server) {
                 _ if refused => data_grid::set_read_only(grid, cx),
-                (Some(schema), Some(server)) => editable(grid, schema, server, cx),
+                _ if tv.access.as_ref().is_some_and(|a| !a.may_change()) => {
+                    data_grid::set_read_only(grid, cx)
+                }
+                (Some(schema), Some(server)) => {
+                    editable(grid, schema, server, cx);
+                    if let Some(a) = &tv.access {
+                        let locked = grid
+                            .read(cx)
+                            .delegate()
+                            .data()
+                            .columns
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, c)| !a.may_update(&c.name))
+                            .map(|(i, _)| i)
+                            .collect();
+                        data_grid::set_locked(grid, locked, cx);
+                    }
+                }
                 _ => {}
             }
         }

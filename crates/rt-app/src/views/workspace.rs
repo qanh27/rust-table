@@ -76,6 +76,7 @@ mod sidebar;
 mod sql;
 mod structure;
 mod table;
+mod users;
 
 use export::{csv_option_rows, export_cell, sheet_row};
 use plan::PlanView;
@@ -177,6 +178,8 @@ pub struct WorkspaceWindow {
     structures: HashMap<String, StructureView>,
     /// Overview tabs, by connection and database.
     overviews: HashMap<(ConnectionId, String), overview::OverviewView>,
+    /// Each connection's Users & roles tab, by connection and database.
+    users: HashMap<(ConnectionId, String), users::UsersView>,
     /// A definition read, waiting for the window to show it highlighted.
     pending_text: Option<rt_core::ObjectRef>,
     /// Function tabs' definitions, by connection and function.
@@ -195,6 +198,8 @@ struct StructureView {
     ddl: Option<Result<String, DbError>>,
     loading: bool,
     failed: Option<DbError>,
+    /// Under the sections: what about the user's access couldn't be read.
+    note: Option<String>,
 }
 
 /// The cell viewer's contents, read when it opens.
@@ -691,6 +696,9 @@ struct TableView {
     /// The table's structure, once read: its cells are editable when it
     /// is a table with a row key.
     schema: Option<std::sync::Arc<rt_core::TableSchema>>,
+    /// What the user may do on the table, read with its structure: rows
+    /// it can't change are read only, and columns it can't update locked.
+    access: Option<std::sync::Arc<rt_core::Access>>,
     /// Redraws the row detail panel as the grid's selection moves.
     _grid_events: Option<Subscription>,
     loading: bool,
@@ -815,6 +823,7 @@ impl WorkspaceWindow {
             tables: HashMap::new(),
             structures: HashMap::new(),
             overviews: HashMap::new(),
+            users: HashMap::new(),
             pending_text: None,
             functions: HashMap::new(),
             _settings: cx
@@ -961,6 +970,7 @@ impl Render for WorkspaceWindow {
         self.ensure_editor(window, cx);
         self.ensure_structure(window, cx);
         self.ensure_overview(window, cx);
+        self.ensure_users(window, cx);
         self.ensure_function(window, cx);
         self.ensure_definition_view(window, cx);
         // Focus lost with its element (a closed editor, a closed tab): the
@@ -993,6 +1003,8 @@ impl Render for WorkspaceWindow {
             .on_action(cx.listener(Self::close_tab))
             .on_action(cx.listener(Self::new_sql_tab))
             .on_action(cx.listener(Self::open_overview))
+            .on_action(cx.listener(Self::open_users))
+            .on_action(cx.listener(Self::who_can_on_table))
             .on_action(cx.listener(Self::show_map))
             .on_action(cx.listener(Self::show_objects))
             .on_action(cx.listener(Self::focus_selected))

@@ -3,6 +3,7 @@
 pub mod catalog;
 mod dialect;
 mod types;
+pub mod users;
 
 pub(crate) use dialect::dialect;
 pub use types::{enum_labels, type_category};

@@ -4,6 +4,7 @@ pub mod catalog;
 pub mod cursor;
 mod dialect;
 mod types;
+pub mod users;
 
 pub(crate) use dialect::dialect;
 pub use types::type_category;

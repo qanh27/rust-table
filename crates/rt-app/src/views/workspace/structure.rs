@@ -47,6 +47,17 @@ impl WorkspaceWindow {
             _ => None,
         };
         let structure = cached.is_none().then(|| b.load(handle, request));
+        let access = d
+            .has_users()
+            .then(|| b.load(handle, CatalogRequest::Access(table.clone())));
+        let file = match &c.cfg.endpoint {
+            rt_core::Endpoint::File(path)
+                if table.database.as_deref().is_none_or(|d| d == "main") =>
+            {
+                Some(path.clone())
+            }
+            _ => None,
+        };
         let ddl = b.load(handle, CatalogRequest::Ddl(table));
         self.structures.insert(
             key.clone(),
@@ -73,6 +84,34 @@ impl WorkspaceWindow {
                 }
             });
             let Ok(schema) = schema else { return };
+            let access = match &access {
+                Some(events) => Some(catalog(events).await),
+                None => None,
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                let Some(sv) = this.structures.get_mut(&key) else {
+                    return;
+                };
+                use crate::model::workspace::structure::{access_sections, file_section};
+                match (access, &file) {
+                    (Some(Ok(CatalogData::Access(a))), _) => {
+                        sv.note = a.unknown.clone();
+                        push_sections(sv, access_sections(&a), window, cx);
+                    }
+                    (Some(Ok(_)), _) => {}
+                    (Some(Err(e)), _) => {
+                        sv.note = Some(format!("Your access couldn't be read: {e}."));
+                    }
+                    (None, Some(path)) => {
+                        let readable = std::fs::File::open(path).is_ok();
+                        // Opened for writing, nothing written.
+                        let writable = std::fs::OpenOptions::new().write(true).open(path).is_ok();
+                        push_sections(sv, vec![file_section(readable, writable)], window, cx);
+                    }
+                    (None, None) => {}
+                }
+                cx.notify();
+            });
             let text = match catalog(&ddl).await {
                 Ok(CatalogData::Ddl(server)) => rt_sql::ddl::text(&d, &schema, server),
                 Ok(_) => Err(DbError::ConnectionLost),
@@ -231,6 +270,9 @@ impl WorkspaceWindow {
                     }),
                 );
             }
+            if let Some(note) = &sv.note {
+                col = col.child(div().text_color(color(p.muted)).child(note.clone()));
+            }
             let ddl = match &sv.ddl {
                 None => div()
                     .text_color(color(p.muted))
@@ -326,20 +368,33 @@ fn set_sections(
     cx: &mut App,
 ) {
     sv.columns = schema.columns.len();
-    sv.sections = crate::model::workspace::structure::sections(schema)
-        .into_iter()
-        .map(|s| {
-            let n = s.data.rows.len();
-            let grid = (n > 0).then(|| {
-                DataGrid::state(
-                    s.data,
-                    crate::model::grid::Layout::default(),
-                    None,
-                    window,
-                    cx,
-                )
-            });
-            (s.title, n, grid)
-        })
-        .collect();
+    sv.sections.clear();
+    push_sections(
+        sv,
+        crate::model::workspace::structure::sections(schema),
+        window,
+        cx,
+    );
+}
+
+/// Adds `sections` after those shown, each as a read-only grid.
+fn push_sections(
+    sv: &mut StructureView,
+    sections: Vec<crate::model::workspace::structure::Section>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    sv.sections.extend(sections.into_iter().map(|s| {
+        let n = s.data.rows.len();
+        let grid = (n > 0).then(|| {
+            DataGrid::state(
+                s.data,
+                crate::model::grid::Layout::default(),
+                None,
+                window,
+                cx,
+            )
+        });
+        (s.title, n, grid)
+    }));
 }

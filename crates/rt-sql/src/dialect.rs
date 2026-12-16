@@ -205,6 +205,11 @@ impl Dialect {
     }
 
     /// The category of a type name as this engine spells it.
+    /// Whether the engine has users, roles and grants (not SQLite).
+    pub fn has_users(&self) -> bool {
+        self.catalog.users.is_some()
+    }
+
     pub fn type_category(&self, engine_name: &str) -> TypeCategory {
         (self.type_category)(engine_name)
     }

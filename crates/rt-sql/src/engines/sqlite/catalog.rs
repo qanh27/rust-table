@@ -34,6 +34,7 @@ pub(crate) static CATALOG: Catalog = Catalog {
     parse_definition,
     id_columns,
     parse_id_columns,
+    users: None,
 };
 
 /// Attached databases, `main` first.

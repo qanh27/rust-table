@@ -32,8 +32,20 @@ pub fn set_editable(
             dialect,
             columns,
             changes,
+            locked: Vec::new(),
         });
         cx.notify();
+    });
+}
+
+/// Columns (indices into the grid's) whose loaded values can't be
+/// updated: the user has no UPDATE on them.
+pub fn set_locked(state: &Entity<TableState<DataGrid>>, locked: Vec<usize>, cx: &mut App) {
+    state.update(cx, |s, cx| {
+        if let Some(e) = s.delegate_mut().editable.as_mut() {
+            e.locked = locked;
+            cx.notify();
+        }
     });
 }
 

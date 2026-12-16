@@ -464,7 +464,14 @@ impl WorkspaceWindow {
             });
             if let Some(lines) = lines {
                 let grid = i.grid.clone();
+                let access = match &i.source {
+                    Source::Page(key) => self.tables.get(key).and_then(|t| t.access.clone()),
+                    Source::Result { .. } => None,
+                };
                 let note = match e {
+                    DbError::Permission(m) => {
+                        crate::model::grid::read_only::denied(&m, &i.table, access.as_deref())
+                    }
                     DbError::NotOneRow { affected } => {
                         format!(
                             "{} affected, expected 1",

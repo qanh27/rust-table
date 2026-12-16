@@ -311,7 +311,7 @@ fn errors() {
             message: "duplicate key".into(),
             constraint: Some("orders_pkey".into()),
         },
-        DbError::Permission,
+        DbError::Permission("permission denied for table t".into()),
         DbError::Cancelled,
         DbError::ConnectionLost,
         DbError::Timeout,

@@ -42,6 +42,7 @@ pub(crate) static MYSQL: Catalog = Catalog {
     parse_definition,
     id_columns,
     parse_id_columns,
+    users: Some(&super::users::MYSQL),
 };
 
 pub(crate) static MARIADB: Catalog = Catalog {
@@ -60,6 +61,7 @@ pub(crate) static MARIADB: Catalog = Catalog {
     parse_definition,
     id_columns,
     parse_id_columns,
+    users: Some(&super::users::MARIADB),
 };
 
 /// The table's database (bound first) and name (bound second), on the

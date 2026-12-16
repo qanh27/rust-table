@@ -222,6 +222,11 @@ gpui_kit::actions!(
         /// The connection's database as a map of its tables, and its
         /// views, triggers and functions: the Overview tab.
         OpenOverview,
+        /// The server's users and roles, what each may do, and who can
+        /// do what on a table: the Users & roles tab.
+        OpenUsers,
+        /// The Users & roles tab, asked who can use the table shown.
+        WhoCanOnTable,
         /// The Overview tab's map, or its Objects list.
         ShowMap,
         ShowObjects,
