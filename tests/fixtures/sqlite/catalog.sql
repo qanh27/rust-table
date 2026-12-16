@@ -16,3 +16,5 @@ CREATE TABLE child (
 CREATE UNIQUE INDEX child_email_live ON child (email) WHERE deleted_at IS NULL;
 CREATE INDEX "child lower(email)" ON child (lower(email), "parent_id" DESC);
 CREATE TABLE "with ""quotes"" [and] brackets" ("a,b" TEXT PRIMARY KEY, "(x)" INTEGER UNIQUE) WITHOUT ROWID;
+CREATE VIEW child_parent AS SELECT c.id, p.code FROM child c JOIN parent p ON p.id = c.parent_id;
+CREATE TRIGGER child_qty BEFORE INSERT ON child BEGIN SELECT 1; END;

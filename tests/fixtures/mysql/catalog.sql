@@ -26,6 +26,7 @@ CREATE TABLE child (
   INDEX child_email_prefix (email(10), parent_id DESC),
   FULLTEXT INDEX child_body (body)
 );
+CREATE VIEW child_parent AS SELECT c.id, p.code FROM child c JOIN parent p ON p.id = c.parent_id;
 CREATE FUNCTION add_one(a INT) RETURNS INT DETERMINISTIC RETURN a + 1;
 CREATE PROCEDURE reset_qty() UPDATE child SET qty = 0;
 CREATE TRIGGER child_qty BEFORE INSERT ON child FOR EACH ROW SET NEW.qty = GREATEST(NEW.qty, 0);

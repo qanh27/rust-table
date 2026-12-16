@@ -1,0 +1,31 @@
+---
+source: crates/rt-testutil/tests/sqlite_catalog.rs
+expression: "relations_text(&db, \"main\").await"
+---
+== child
+  primary ["id"]
+  foreign ["region", "code"] -> parent ["region", "code"] update None delete None
+  foreign ["parent_code"] -> parent ["code"] update Some("SET NULL") delete None
+  foreign ["parent_id"] -> parent ["id"] update None delete Some("CASCADE")
+  nullable ["parent_id", "parent_code", "region", "code"]
+  indexed ["email"]
+== parent
+  primary ["id"]
+  unique ["code"]
+  unique ["region", "code"]
+== with "quotes" [and] brackets
+  primary ["a,b"]
+  unique ["(x)"]
+  nullable ["(x)"]
+== view child_parent reads ["child", "parent"]
+
+== View child_parent
+CREATE VIEW child_parent AS SELECT c.id, p.code FROM child c JOIN parent p ON p.id = c.parent_id;
+
+== Trigger child_qty
+CREATE TRIGGER child_qty BEFORE INSERT ON child BEGIN SELECT 1; END;
+
+== id columns
+  child.id integer
+  child.parent_id integer
+  parent.id integer

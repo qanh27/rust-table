@@ -3,8 +3,10 @@
 
 pub mod completion;
 pub mod connections;
+pub mod effects;
 pub mod explain;
 pub mod grid;
+pub mod overview;
 pub mod text;
 pub mod transfer;
 pub mod workspace;

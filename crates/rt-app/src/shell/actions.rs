@@ -42,6 +42,10 @@ pub const RENAME: &str = "Rename";
 pub const SQL_EDITOR: &str = "SqlEditor";
 /// Every window's root (`views::Main`).
 pub const ROOT: &str = "Window";
+/// Key context of the overview's map.
+pub const MAP: &str = "Map";
+/// Key context of the overview's Objects list.
+pub const OBJECT_LIST: &str = "ObjectList";
 
 gpui_kit::actions!(
     connections,
@@ -210,6 +214,70 @@ gpui_kit::actions!(
 #[action(namespace = workspace, no_json)]
 pub struct ShowResult {
     pub index: Option<usize>,
+}
+
+gpui_kit::actions!(
+    overview,
+    [
+        /// The connection's database as a map of its tables, and its
+        /// views, triggers and functions: the Overview tab.
+        OpenOverview,
+        /// The Overview tab's map, or its Objects list.
+        ShowMap,
+        ShowObjects,
+        /// The whole map in the window.
+        ZoomToFit,
+        ZoomIn,
+        ZoomOut,
+        /// ⌘F on the map: the find field.
+        FindOnMap,
+        /// The selected table and its neighbours only (Focus), or the
+        /// whole database again.
+        FocusSelected,
+        ShowWholeDatabase,
+        /// Lines guessed from column names (`customer_id` → customers),
+        /// for databases that declare no foreign keys.
+        ToggleInferredLinks,
+        /// Tables with no keys either way: shown, or left off the map.
+        ToggleUnlinked,
+        /// Only the tables matching the find text (a name, a prefix, a
+        /// schema), or all again.
+        FilterToMatches,
+        /// Lays the map out again, forgetting dragged places.
+        TidyMap,
+        /// The map as Mermaid or DBML text, to the clipboard.
+        CopyMermaid,
+        CopyDbml,
+        /// The two selected tables' shortest join, as SQL: to the
+        /// clipboard, or in a new SQL tab.
+        CopyJoinSql,
+        OpenJoinInSql,
+        /// ↵ on the map: the selected table's (or view's) tab.
+        OpenSelectedTable,
+        /// The selected object's definition: to the clipboard, or in a new
+        /// SQL tab.
+        CopyDefinition,
+        OpenDefinitionInSql,
+        /// Every definition read, then searched for the Objects tab's
+        /// search text; Cancel stops the reading.
+        SearchCode,
+        CancelSearchCode,
+    ]
+);
+
+/// An arrow key on the map: the nearest linked table that way.
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = overview, no_json)]
+pub struct StepOnMap {
+    /// 0 left, 1 right, 2 up, 3 down.
+    pub dir: u8,
+}
+
+/// Focus's reach: the selected table and tables this many keys away.
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = overview, no_json)]
+pub struct FocusHops {
+    pub hops: u8,
 }
 
 /// An Explain hint's SQL (an index, ANALYZE), to the clipboard.
@@ -506,6 +574,17 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-s", IssueRevision, Some(WORKSPACE)),
         KeyBinding::new("alt-cmd-z", DiscardRevision, Some(WORKSPACE)),
         KeyBinding::new("cmd-e", NewSqlTab, Some(WORKSPACE)),
+        KeyBinding::new("cmd-f", FindOnMap, Some(MAP)),
+        KeyBinding::new("cmd-0", ZoomToFit, Some(MAP)),
+        KeyBinding::new("cmd-=", ZoomIn, Some(MAP)),
+        KeyBinding::new("cmd--", ZoomOut, Some(MAP)),
+        KeyBinding::new("enter", OpenSelectedTable, Some(MAP)),
+        KeyBinding::new("left", StepOnMap { dir: 0 }, Some(MAP)),
+        KeyBinding::new("right", StepOnMap { dir: 1 }, Some(MAP)),
+        KeyBinding::new("up", StepOnMap { dir: 2 }, Some(MAP)),
+        KeyBinding::new("down", StepOnMap { dir: 3 }, Some(MAP)),
+        KeyBinding::new("down", SelectNext, Some(OBJECT_LIST)),
+        KeyBinding::new("up", SelectPrevious, Some(OBJECT_LIST)),
         KeyBinding::new("cmd-enter", RunStatement, Some(WORKSPACE)),
         KeyBinding::new("cmd-shift-enter", RunAll, Some(WORKSPACE)),
         // In the editor, ahead of its own ⌘↩ (submit) and ⌘. (code

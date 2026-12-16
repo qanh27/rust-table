@@ -38,3 +38,7 @@ MySQL	10M rows reopened	2.7	ms
 MySQL	300 columns reopened	9.5	ms
 MariaDB	10M rows reopened	8.1	ms
 MariaDB	300 columns reopened	14.8	ms
+MariaDB	overview: relations	2041.9	ms
+MySQL	overview: relations	226.4	ms
+Postgres	overview: relations	171.5	ms
+SQLite	overview: relations	60.9	ms

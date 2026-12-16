@@ -104,6 +104,9 @@ pub struct Settings {
     pub query_timeout: Option<u64>,
     pub editor: EditorSettings,
     pub safe_mode: SafeDefaults,
+    /// The overview opens with names showing (middle zoom) up to this
+    /// many tables and views; past it, on groups.
+    pub overview_names_up_to: usize,
 }
 
 impl Default for Settings {
@@ -116,6 +119,7 @@ impl Default for Settings {
             query_timeout: None,
             editor: EditorSettings::default(),
             safe_mode: SafeDefaults::default(),
+            overview_names_up_to: 150,
         }
     }
 }

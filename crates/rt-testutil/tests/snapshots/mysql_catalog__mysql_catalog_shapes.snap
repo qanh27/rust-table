@@ -480,6 +480,62 @@ CREATE TABLE `parent` (
   UNIQUE KEY `parent_region_code` (`region`,`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='Parents; one per code';
 
+== "-"."child_parent" View (table None, about None rows)
+row key: None(View)
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "<db>",
+        ),
+        schema: None,
+        name: "child_parent",
+    },
+    kind: View,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "int",
+                category: Numeric,
+            },
+            nullable: false,
+            default: Some(
+                "0",
+            ),
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "code",
+            ty: ColumnType {
+                engine_name: "varchar(20)",
+                category: Text,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: Some(
+                "Business key",
+            ),
+            enum_labels: [],
+        },
+    ],
+    primary_key: None,
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`%` SQL SECURITY DEFINER VIEW `child_parent` AS select `c`.`id` AS `id`,`p`.`code` AS `code` from (`child` `c` join `parent` `p` on((`p`.`id` = `c`.`parent_id`)));
+
 == "-"."add_one" Function (table None, about None rows)
 
 == "-"."reset_qty" Procedure (table None, about None rows)

@@ -755,8 +755,9 @@ pub(super) fn keyboard_flow() -> Vec<PathBuf> {
 /// one context.
 pub(super) fn menus_check() -> Vec<PathBuf> {
     use gpui_kit::{Menu, MenuItem};
-    const OURS: [&str; 8] = [
+    const OURS: [&str; 9] = [
         "app::",
+        "overview::",
         "about::",
         "debug::",
         "connections::",

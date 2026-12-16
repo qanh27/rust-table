@@ -33,6 +33,17 @@ pub struct AppState {
     pub sql: BTreeMap<String, Vec<SavedSql>>,
     #[serde(default)]
     pub session: Session,
+    /// The overview's dragged cards, by [`AppState::map_key`].
+    #[serde(default)]
+    pub maps: BTreeMap<String, SavedMap>,
+}
+
+/// Where cards were dragged on a database's map, by `schema.name`; kept
+/// while the schema's tables and keys are as they were (`fingerprint`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedMap {
+    pub fingerprint: u64,
+    pub places: BTreeMap<String, (f32, f32)>,
 }
 
 /// The main window as it was left.
@@ -112,10 +123,44 @@ impl AppState {
         }
     }
 
-    /// A deleted connection's tables and SQL tabs are forgotten.
+    pub fn map_key(connection: ConnectionId, database: &str) -> String {
+        format!("{}/{database}", connection.0)
+    }
+
+    /// The places saved for a map with this fingerprint.
+    pub fn map_places(&self, key: &str, fingerprint: u64) -> BTreeMap<String, (f32, f32)> {
+        self.maps
+            .get(key)
+            .filter(|m| m.fingerprint == fingerprint)
+            .map(|m| m.places.clone())
+            .unwrap_or_default()
+    }
+
+    /// Keeps the places; none: nothing kept.
+    pub fn set_map_places(
+        &mut self,
+        key: &str,
+        fingerprint: u64,
+        places: BTreeMap<String, (f32, f32)>,
+    ) {
+        if places.is_empty() {
+            self.maps.remove(key);
+        } else {
+            self.maps.insert(
+                key.to_string(),
+                SavedMap {
+                    fingerprint,
+                    places,
+                },
+            );
+        }
+    }
+
+    /// A deleted connection's tables, maps and SQL tabs are forgotten.
     pub fn forget_connection(&mut self, connection: ConnectionId) {
         let prefix = format!("{}/", connection.0);
         self.tables.retain(|k, _| !k.starts_with(&prefix));
+        self.maps.retain(|k, _| !k.starts_with(&prefix));
         self.sql.remove(&connection.0.to_string());
     }
 

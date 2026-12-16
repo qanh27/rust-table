@@ -13,12 +13,15 @@
 //!   gets the Json category from that check.
 
 use rt_core::{
-    Check, ColumnType, DbError, DbObject, Index, ObjectKind, TableKind, TableRef, TableSchema,
-    Trigger, TypeCategory, Value,
+    Check, ColumnType, DbError, DbObject, IdColumn, Index, ObjectKind, ObjectRef, Relations,
+    TableKeys, TableKind, TableRef, TableSchema, Trigger, TypeCategory, Value, ViewSource,
 };
 
 use super::type_category;
-use crate::catalog::{Catalog, Keys, Sql, no_such_table, opt_text, parse_keys, text, unexpected};
+use crate::catalog::{
+    Catalog, Keys, Sql, base_type, by_table, index_prefixes, no_such_table, opt_text, parse_keys,
+    text, unexpected, view_tables,
+};
 use crate::dialect::Dialect;
 use crate::quote::{quote_ident, quote_literal};
 use crate::quote_table;
@@ -33,6 +36,12 @@ pub(crate) static MYSQL: Catalog = Catalog {
     parse_ddl,
     // MySQL names origins in its column definitions.
     origins: None,
+    relations,
+    parse_relations: parse_relations_mysql,
+    definition,
+    parse_definition,
+    id_columns,
+    parse_id_columns,
 };
 
 pub(crate) static MARIADB: Catalog = Catalog {
@@ -45,6 +54,12 @@ pub(crate) static MARIADB: Catalog = Catalog {
     parse_ddl,
     // MySQL names origins in its column definitions.
     origins: None,
+    relations,
+    parse_relations: parse_relations_mariadb,
+    definition,
+    parse_definition,
+    id_columns,
+    parse_id_columns,
 };
 
 /// The table's database (bound first) and name (bound second), on the
@@ -462,6 +477,269 @@ fn default(
 
 /// `UPDATE_RULE` / `DELETE_RULE`; the default (NO ACTION, and MariaDB's
 /// RESTRICT, which it reports for both) is `None`.
+/// How `database`'s tables connect, in the order the parser takes their
+/// rows: key columns, foreign keys' rules, every index's columns with
+/// their NULLABLE (InnoDB indexes every key's columns, so that is each key
+/// column's), and the views' SQL (read for the tables they name).
+/// Each reads one `information_schema` view on the database by equality;
+/// they are joined here, as MySQL joins those views table by table (a
+/// minute at 5,000 tables, against half a second). `KEY_COLUMN_USAGE` has
+/// only primary, unique and foreign keys, so a key's type comes from its
+/// row: `TABLE_CONSTRAINTS` takes MariaDB seconds to list.
+pub fn relations(_: &Dialect, database: &str) -> Vec<Sql> {
+    let db = || vec![Value::text(database)];
+    vec![
+        Sql::new(
+            "SELECT TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION, COLUMN_NAME, \
+               REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME \
+             FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = ?",
+            db(),
+        ),
+        Sql::new(
+            "SELECT TABLE_NAME, CONSTRAINT_NAME, UPDATE_RULE, DELETE_RULE \
+             FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = ?",
+            db(),
+        ),
+        Sql::new(
+            "SELECT TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX, COLUMN_NAME, NULLABLE \
+             FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ?",
+            db(),
+        ),
+        Sql::new(
+            "SELECT TABLE_NAME, VIEW_DEFINITION FROM information_schema.VIEWS \
+             WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME",
+            db(),
+        ),
+    ]
+}
+
+fn parse_relations_mysql(
+    d: &Dialect,
+    database: &str,
+    results: &[Vec<Vec<Value>>],
+) -> Result<Relations, DbError> {
+    parse_relations(d, database, results, false)
+}
+
+fn parse_relations_mariadb(
+    d: &Dialect,
+    database: &str,
+    results: &[Vec<Vec<Value>>],
+) -> Result<Relations, DbError> {
+    parse_relations(d, database, results, true)
+}
+
+fn parse_relations(
+    d: &Dialect,
+    database: &str,
+    results: &[Vec<Vec<Value>>],
+    mariadb: bool,
+) -> Result<Relations, DbError> {
+    use std::collections::{HashMap, HashSet};
+    let [column_rows, rule_rows, index_rows, view_rows] = results else {
+        return Err(unexpected("relations result count"));
+    };
+    let named = |r: &[Value]| -> Result<TableRef, DbError> {
+        Ok(TableRef {
+            database: Some(database.to_string()),
+            schema: None,
+            name: text(r, 0, "table")?.to_string(),
+        })
+    };
+    // Keyed by table and constraint name (unique per table).
+    let key = |r: &[Value]| -> Result<(String, String), DbError> {
+        Ok((
+            text(r, 0, "table")?.to_string(),
+            text(r, 1, "constraint name")?.to_string(),
+        ))
+    };
+    let mut rules = HashMap::new();
+    for r in rule_rows {
+        rules.insert(key(r)?, (r[2].clone(), r[3].clone()));
+    }
+    let mut nullable_columns = HashSet::new();
+    for r in index_rows {
+        if let (Some(column), Some("YES")) = (
+            opt_text(r, 3, "index column")?,
+            opt_text(r, 4, "index column nullable")?,
+        ) {
+            nullable_columns.insert((text(r, 0, "table")?.to_string(), column.to_string()));
+        }
+    }
+    // Rows as the single-table query has them, after the table's name:
+    // constraint, type, position, column, referenced database, table and
+    // column, rules; then whether the column is nullable.
+    let order = |t: &str| {
+        ["PRIMARY KEY", "UNIQUE", "FOREIGN KEY"]
+            .iter()
+            .position(|x| *x == t)
+    };
+    let mut key_rows: Vec<(String, usize, String, i64, Vec<Value>)> = Vec::new();
+    for r in column_rows {
+        let (table, constraint) = key(r)?;
+        let t = if opt_text(r, 5, "referenced table")?.is_some() {
+            "FOREIGN KEY"
+        } else if constraint == "PRIMARY" {
+            "PRIMARY KEY"
+        } else {
+            "UNIQUE"
+        };
+        let Some(rank) = order(t) else { continue };
+        let column = text(r, 3, "key column")?.to_string();
+        let (update, delete) = rules
+            .get(&(table.clone(), constraint.clone()))
+            .cloned()
+            .unwrap_or((Value::Null, Value::Null));
+        let nullable = nullable_columns.contains(&(table.clone(), column.clone()));
+        let position = crate::catalog::int(r, 2, "key position")?;
+        key_rows.push((
+            table.clone(),
+            rank,
+            constraint.clone(),
+            position,
+            vec![
+                Value::text(&table),
+                Value::text(&constraint),
+                Value::text(t),
+                r[2].clone(),
+                Value::text(&column),
+                r[4].clone(),
+                r[5].clone(),
+                r[6].clone(),
+                update,
+                delete,
+                Value::text(if nullable { "YES" } else { "NO" }),
+            ],
+        ));
+    }
+    key_rows.sort_by(|a, b| (&a.0, a.1, &a.2, a.3).cmp(&(&b.0, b.1, &b.2, b.3)));
+    let key_rows: Vec<Vec<Value>> = key_rows.into_iter().map(|(.., r)| r).collect();
+    let mut index_rows = index_rows.to_vec();
+    fn at(r: &[Value]) -> (Option<&str>, Option<&str>, Option<i64>) {
+        (
+            text(r, 0, "").ok(),
+            text(r, 1, "").ok(),
+            crate::catalog::int(r, 2, "").ok(),
+        )
+    }
+    index_rows.sort_by(|a, b| at(a).cmp(&at(b)));
+    let mut tables = Vec::new();
+    for (table, rows) in by_table(&key_rows, 1, named)? {
+        let Keys {
+            primary_key,
+            unique_keys,
+            foreign_keys,
+            ..
+        } = parse_keys(
+            &rows,
+            ["PRIMARY KEY", "UNIQUE", "FOREIGN KEY"],
+            |r| {
+                Ok(TableRef {
+                    database: Some(text(r, 4, "referenced database")?.to_string()),
+                    schema: None,
+                    name: text(r, 5, "referenced table")?.to_string(),
+                })
+            },
+            |a| Ok(action(a, mariadb)),
+        )?;
+        let mut nullable = Vec::new();
+        for r in &rows {
+            let column = text(r, 3, "key column")?;
+            if text(r, 9, "key column nullable")? == "YES" && !nullable.iter().any(|c| c == column)
+            {
+                nullable.push(column.to_string());
+            }
+        }
+        tables.push(TableKeys {
+            primary_key,
+            unique_keys,
+            foreign_keys,
+            nullable,
+            ..TableKeys::new(table)
+        });
+    }
+    index_prefixes(&mut tables, &index_rows, 1, named)?;
+    let views = view_rows
+        .iter()
+        .map(|r| {
+            Ok(ViewSource {
+                view: named(r)?,
+                tables: view_tables(
+                    d,
+                    opt_text(r, 1, "view definition")?.unwrap_or(""),
+                    Some(database),
+                ),
+            })
+        })
+        .collect::<Result<_, DbError>>()?;
+    Ok(Relations { tables, views })
+}
+
+/// `SHOW CREATE` for the object: its text is the second column for a
+/// view, the third for a trigger, function or procedure (NULL there when
+/// the user may not see it).
+pub fn definition(d: &Dialect, o: &ObjectRef) -> Result<Sql, DbError> {
+    let what = match o.kind {
+        ObjectKind::View => "VIEW",
+        ObjectKind::Trigger => "TRIGGER",
+        ObjectKind::Function => "FUNCTION",
+        ObjectKind::Procedure => "PROCEDURE",
+        _ => return Err(DbError::other("a table's text is its Structure DDL")),
+    };
+    Ok(Sql::new(
+        format!(
+            "SHOW CREATE {what} {}.{}",
+            quote_ident(d, &o.database),
+            quote_ident(d, &o.name)
+        ),
+        vec![],
+    ))
+}
+
+pub fn parse_definition(o: &ObjectRef, rows: &[Vec<Value>]) -> Result<Option<String>, DbError> {
+    let Some(r) = rows.first() else {
+        return Err(unexpected("no such object"));
+    };
+    let at = if o.kind == ObjectKind::View { 1 } else { 2 };
+    // MySQL keeps a routine's own `;`, MariaDB doesn't.
+    Ok(opt_text(r, at, "definition")?.map(|t| {
+        let t = t.trim_end();
+        if t.ends_with(';') {
+            t.to_string()
+        } else {
+            format!("{t};")
+        }
+    }))
+}
+
+/// Base-table columns of `database` whose names end in `id`.
+pub fn id_columns(_: &Dialect, database: &str) -> Sql {
+    Sql::new(
+        "SELECT c.TABLE_SCHEMA, c.TABLE_NAME, c.COLUMN_NAME, c.COLUMN_TYPE \
+         FROM information_schema.COLUMNS c JOIN information_schema.TABLES t \
+           ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME \
+         WHERE c.TABLE_SCHEMA = ? AND t.TABLE_TYPE = 'BASE TABLE' AND c.COLUMN_NAME LIKE '%id' \
+         ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION",
+        vec![Value::text(database)],
+    )
+}
+
+pub fn parse_id_columns(rows: &[Vec<Value>]) -> Result<Vec<IdColumn>, DbError> {
+    rows.iter()
+        .map(|r| {
+            Ok(IdColumn {
+                table: TableRef {
+                    database: Some(text(r, 0, "database")?.to_string()),
+                    schema: None,
+                    name: text(r, 1, "table")?.to_string(),
+                },
+                column: text(r, 2, "column")?.to_string(),
+                ty: base_type(text(r, 3, "column type")?),
+            })
+        })
+        .collect()
+}
+
 fn action(rule: &str, mariadb: bool) -> Option<String> {
     match rule {
         "NO ACTION" => None,

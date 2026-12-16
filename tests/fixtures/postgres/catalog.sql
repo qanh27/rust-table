@@ -32,6 +32,7 @@ CREATE UNIQUE INDEX child_email_live ON child (email) WHERE deleted_at IS NULL;
 CREATE INDEX "child lower(email)" ON child (lower(email), parent_id DESC);
 CREATE INDEX child_tags ON child USING gin (tags);
 CREATE MATERIALIZED VIEW parent_counts AS SELECT parent_id, count(*) AS n FROM child GROUP BY parent_id;
+CREATE VIEW child_parent AS SELECT c.id, p.code FROM child c JOIN parent p ON p.id = c.parent_id;
 CREATE FUNCTION add(a int, b int) RETURNS int LANGUAGE sql IMMUTABLE AS 'SELECT a + b';
 CREATE PROCEDURE reset_qty() LANGUAGE sql AS 'UPDATE child SET qty = 0';
 CREATE TABLE events (id int, at date NOT NULL, PRIMARY KEY (id, at)) PARTITION BY RANGE (at);

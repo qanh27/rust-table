@@ -226,7 +226,15 @@ TableSchema {
     checks: [],
     exclusions: [],
     comment: None,
-    triggers: [],
+    triggers: [
+        Trigger {
+            name: "child_qty",
+            timing: "BEFORE",
+            events: [
+                "INSERT",
+            ],
+        },
+    ],
 }
 ddl:
 CREATE TABLE child (
@@ -244,6 +252,62 @@ CREATE TABLE child (
 CREATE INDEX "child lower(email)" ON child (lower(email), "parent_id" DESC);
 
 CREATE UNIQUE INDEX child_email_live ON child (email) WHERE deleted_at IS NULL;
+
+CREATE TRIGGER child_qty BEFORE INSERT ON child BEGIN SELECT 1; END;
+
+== main: View "child_parent" (table None)
+row key: None(View)
+TableSchema {
+    table: TableRef {
+        database: Some(
+            "main",
+        ),
+        schema: None,
+        name: "child_parent",
+    },
+    kind: View,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "code",
+            ty: ColumnType {
+                engine_name: "TEXT",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: None,
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE VIEW child_parent AS SELECT c.id, p.code FROM child c JOIN parent p ON p.id = c.parent_id;
+
+== main: Trigger "child_qty" (table Some("child"))
 
 == main: Table "parent" (table None)
 row key: Columns(["id"])

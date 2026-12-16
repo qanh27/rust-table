@@ -37,6 +37,8 @@ pub enum ObjectKind {
     View,
     Function,
     Sql,
+    /// The database's map and its views, triggers and functions.
+    Overview,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -5,6 +5,9 @@
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod catalog_common;
+
+use catalog_common::relations_text;
 use rt_core::{Product, RowKey, ServerInfo, TableRef, Value, Version};
 use rt_sql::engines::sqlite::catalog;
 use rt_sql::{Dialect, Sql};
@@ -116,4 +119,13 @@ fn missing_table_is_an_error() {
     assert!(catalog::parse_table_schema(&dialect(), &table, &results).is_err());
     let ddl = rows(&conn, &catalog::ddl(&dialect(), &table));
     assert!(catalog::parse_ddl(&ddl).is_err());
+}
+
+/// The overview's reads: keys, indexes, view sources, definitions and id
+/// columns.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn relations() {
+    let db = rt_testutil::sqlite();
+    db.load_fixture("sqlite/catalog.sql").unwrap();
+    insta::assert_snapshot!("relations", relations_text(&db, "main").await);
 }

@@ -129,6 +129,104 @@ pub enum CatalogRequest {
     /// Where Postgres result columns come from: the tables (by OID) of
     /// their `ColumnOrigin::PgAttribute`s, resolved to names.
     Origins(Vec<u32>),
+    /// How the tables of one database connect (the overview's map): every
+    /// table's keys and indexed column lists, and the tables each view
+    /// reads. Set-based reads, never one per table.
+    Relations { database: String },
+    /// The text of one view, trigger, function or procedure.
+    Definition(ObjectRef),
+    /// Columns of `database` whose names end in `id`, with their types:
+    /// what inferred links are matched from.
+    IdColumns { database: String },
+}
+
+/// A view, trigger, function or procedure, named for its definition.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ObjectRef {
+    /// The MySQL database or SQLite attached database; Postgres reads the
+    /// session's own.
+    pub database: String,
+    pub schema: Option<String>,
+    pub name: String,
+    pub kind: ObjectKind,
+    /// The table a trigger belongs to (Postgres names triggers per table).
+    pub table: Option<String>,
+}
+
+/// How a database's tables connect (`CatalogRequest::Relations`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Relations {
+    /// Every table, by name, with its keys (none for a table without).
+    pub tables: Vec<TableKeys>,
+    /// Every view (and materialized view), by name.
+    pub views: Vec<ViewSource>,
+}
+
+/// One table's keys and what is indexed, for the overview.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableKeys {
+    pub table: TableRef,
+    pub primary_key: Option<Vec<String>>,
+    pub unique_keys: Vec<UniqueKey>,
+    pub foreign_keys: Vec<ForeignKey>,
+    /// Columns of the keys above that allow NULL.
+    pub nullable: Vec<String>,
+    /// Each index's leading plain columns, in order (an expression part
+    /// ends the list): whether a foreign key's columns are indexed.
+    pub indexed: Vec<Vec<String>>,
+}
+
+impl TableKeys {
+    pub fn new(table: TableRef) -> Self {
+        Self {
+            table,
+            primary_key: None,
+            unique_keys: Vec::new(),
+            foreign_keys: Vec::new(),
+            nullable: Vec::new(),
+            indexed: Vec::new(),
+        }
+    }
+
+    /// Whether some index (or key) starts with `columns`, in any order.
+    pub fn is_indexed(&self, columns: &[String]) -> bool {
+        let starts = |list: &[String]| {
+            list.len() >= columns.len() && columns.iter().all(|c| list[..columns.len()].contains(c))
+        };
+        self.primary_key.as_deref().is_some_and(starts)
+            || self.unique_keys.iter().any(|k| starts(&k.columns))
+            || self.indexed.iter().any(|i| starts(i))
+    }
+
+    /// Whether `columns` are exactly the primary key or a unique key: a
+    /// foreign key on them makes a one-to-one link.
+    pub fn is_unique(&self, columns: &[String]) -> bool {
+        let same = |list: &[String]| {
+            list.len() == columns.len() && columns.iter().all(|c| list.contains(c))
+        };
+        self.primary_key.as_deref().is_some_and(same)
+            || self.unique_keys.iter().any(|k| same(&k.columns))
+    }
+}
+
+/// The tables and views a view reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ViewSource {
+    pub view: TableRef,
+    /// By name. Where it is read from the view's SQL (MySQL, MariaDB,
+    /// SQLite) it may name a CTE or an object of another database too: a
+    /// reader keeps the ones it knows.
+    pub tables: Vec<TableRef>,
+}
+
+/// A column of `CatalogRequest::IdColumns`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IdColumn {
+    pub table: TableRef,
+    pub column: String,
+    /// The server's type name, lower case, without size (`int`, `bigint`,
+    /// `uuid`): what an inferred link compares.
+    pub ty: String,
 }
 
 /// A Postgres result column's origin by name (`CatalogRequest::Origins`).
@@ -151,6 +249,12 @@ pub enum CatalogData {
     /// `None` where rt-sql writes the text itself (a Postgres table:
     /// `rt_sql::ddl::create_table`).
     Ddl(Option<String>),
+    /// Shared, as `Table` is: the map and the review sheet read the same one.
+    Relations(std::sync::Arc<Relations>),
+    /// `None` when the server keeps it from this user (MySQL shows a
+    /// routine's text only to its definer or with privileges).
+    Definition(Option<String>),
+    IdColumns(Vec<IdColumn>),
 }
 
 /// One table's structure, from the catalog.

@@ -658,6 +658,62 @@ COMMENT ON TABLE "public"."parent" IS 'Parents; one per code';
 
 COMMENT ON COLUMN "public"."parent"."code" IS 'Business key';
 
+== "public"."child_parent" View (table None, about None rows)
+row key: None(View)
+TableSchema {
+    table: TableRef {
+        database: None,
+        schema: Some(
+            "public",
+        ),
+        name: "child_parent",
+    },
+    kind: View,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "integer",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "code",
+            ty: ColumnType {
+                engine_name: "text",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: None,
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE VIEW public.child_parent AS
+ SELECT c.id,
+    p.code
+   FROM child c
+     JOIN parent p ON p.id = c.parent_id;
+
 == "public"."parent_counts" MaterializedView (table None, about None rows)
 row key: None(MaterializedView)
 TableSchema {

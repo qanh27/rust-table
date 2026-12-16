@@ -289,6 +289,26 @@ pub mod metrics {
     pub const QUIET_BUTTON: f32 = 22.0;
     /// A popup menu's least width.
     pub const MENU_MIN: f32 = 200.0;
+    /// The overview's map, in model space (zoom 1): a card's width, its
+    /// name row and one key row; at most this many key rows, the rest as
+    /// "+N more"; the gaps between cards; a group frame's inset and title.
+    pub const MAP_CARD: f32 = 200.0;
+    pub const MAP_HEADER: f32 = 26.0;
+    pub const MAP_ROW: f32 = 18.0;
+    pub const MAP_MAX_KEYS: usize = 8;
+    pub const MAP_GAP_X: f32 = 64.0;
+    pub const MAP_GAP_Y: f32 = 16.0;
+    pub const MAP_PAD: f32 = 16.0;
+    pub const MAP_TITLE: f32 = 24.0;
+    /// At most this many cards in one column of a group.
+    pub const MAP_COLUMN: usize = 25;
+    /// The map's side panel, and its minimap's size.
+    pub const MAP_PANEL: f32 = 320.0;
+    pub const MINIMAP: (f32, f32) = (180.0, 120.0);
+    /// A click this close to a line (screen px) picks it.
+    pub const MAP_HIT: f32 = 4.0;
+    /// The Objects tab's list.
+    pub const OBJECT_LIST: f32 = 300.0;
     /// Spacing scale: xxs, xs, sm, md, lg, xl, xxl.
     pub const SPACE: [f32; 7] = [4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 20.0];
 }

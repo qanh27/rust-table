@@ -310,16 +310,26 @@ impl WorkspaceWindow {
             .border_b_1()
             .border_color(color(p.rule))
             .children(crumb)
-            // Toolbar: the ghost SQL button opens a SQL tab (⌘E).
+            // Toolbar: the ghost SQL button opens a SQL tab (⌘E); Overview, the
+            // database's map and objects.
             .when(self.ws.current().is_some_and(|c| c.is_connected()), |d| {
-                d.child(div().w(px(metrics::SPACE[2]))).child(button(
-                    "new-sql-tab",
-                    "SQL",
-                    Some(icon(ObjectKind::Sql)),
-                    ButtonKind::Ghost,
-                    Box::new(NewSqlTab),
-                    p,
-                ))
+                d.child(div().w(px(metrics::SPACE[2])))
+                    .child(button(
+                        "new-sql-tab",
+                        "SQL",
+                        Some(icon(ObjectKind::Sql)),
+                        ButtonKind::Ghost,
+                        Box::new(NewSqlTab),
+                        p,
+                    ))
+                    .child(button(
+                        "open-overview",
+                        "Overview",
+                        Some(icon(ObjectKind::Overview)),
+                        ButtonKind::Ghost,
+                        Box::new(OpenOverview),
+                        p,
+                    ))
             })
             .child(div().flex_1())
             .when_some(pending, |d, n| {
@@ -607,5 +617,6 @@ fn icon(kind: ObjectKind) -> IconName {
         ObjectKind::View => IconName::Eye,
         ObjectKind::Function => IconName::SquareFunction,
         ObjectKind::Sql => IconName::FileCode,
+        ObjectKind::Overview => IconName::Network,
     }
 }

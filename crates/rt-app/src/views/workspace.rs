@@ -57,12 +57,14 @@ mod body;
 mod cells;
 mod chrome;
 mod closing;
+mod definition;
 mod destroy;
 mod export;
 mod filters;
 mod import;
 mod jobs;
 mod log;
+mod overview;
 mod paging;
 mod persist;
 mod picker_view;
@@ -173,6 +175,12 @@ pub struct WorkspaceWindow {
     /// Table tabs' structure, by `OpenConnection::table_key`.
     _settings: Subscription,
     structures: HashMap<String, StructureView>,
+    /// Overview tabs, by connection and database.
+    overviews: HashMap<(ConnectionId, String), overview::OverviewView>,
+    /// A definition read, waiting for the window to show it highlighted.
+    pending_text: Option<rt_core::ObjectRef>,
+    /// Function tabs' definitions, by connection and function.
+    functions: HashMap<(ConnectionId, rt_core::ObjectRef), definition::FunctionText>,
 }
 
 type Grid = Entity<TableState<DataGrid>>;
@@ -373,6 +381,17 @@ struct Issuing {
     then: Option<Then>,
     /// The statement it stopped at, from `CommitStopped`.
     stopped: Option<usize>,
+    /// What else it does, for the review sheet's notes.
+    effects: Effects,
+}
+
+/// A revision's triggers and the rows its deletes reach, each counted.
+#[derive(Default)]
+struct Effects {
+    triggers: Vec<String>,
+    reach: Vec<(crate::model::effects::Reach, crate::model::effects::Count)>,
+    /// The count reads, cancelled once the sheet no longer needs them.
+    jobs: Vec<rt_service::JobId>,
 }
 
 /// The pending revision of the table tab shown.
@@ -795,6 +814,9 @@ impl WorkspaceWindow {
             renaming: None,
             tables: HashMap::new(),
             structures: HashMap::new(),
+            overviews: HashMap::new(),
+            pending_text: None,
+            functions: HashMap::new(),
             _settings: cx
                 .observe_global_in::<crate::storage::settings::Settings>(window, |this, _, cx| {
                     this.settings_changed(cx)
@@ -938,6 +960,9 @@ impl Render for WorkspaceWindow {
         self.ensure_rows(window, cx);
         self.ensure_editor(window, cx);
         self.ensure_structure(window, cx);
+        self.ensure_overview(window, cx);
+        self.ensure_function(window, cx);
+        self.ensure_definition_view(window, cx);
         // Focus lost with its element (a closed editor, a closed tab): the
         // window takes it, so its keys and actions still reach this view.
         self.read_log(cx);
@@ -967,6 +992,24 @@ impl Render for WorkspaceWindow {
             .key_context(WORKSPACE)
             .on_action(cx.listener(Self::close_tab))
             .on_action(cx.listener(Self::new_sql_tab))
+            .on_action(cx.listener(Self::open_overview))
+            .on_action(cx.listener(Self::show_map))
+            .on_action(cx.listener(Self::show_objects))
+            .on_action(cx.listener(Self::focus_selected))
+            .on_action(cx.listener(Self::focus_hops))
+            .on_action(cx.listener(Self::show_whole_database))
+            .on_action(cx.listener(Self::filter_to_matches))
+            .on_action(cx.listener(Self::toggle_unlinked))
+            .on_action(cx.listener(Self::toggle_inferred))
+            .on_action(cx.listener(Self::tidy_map))
+            .on_action(cx.listener(Self::copy_mermaid))
+            .on_action(cx.listener(Self::copy_dbml))
+            .on_action(cx.listener(Self::copy_join_sql))
+            .on_action(cx.listener(Self::open_join_in_sql))
+            .on_action(cx.listener(Self::copy_definition))
+            .on_action(cx.listener(Self::open_definition_in_sql))
+            .on_action(cx.listener(Self::search_code))
+            .on_action(cx.listener(Self::cancel_search_code))
             .on_action(cx.listener(Self::run_statement))
             .on_action(cx.listener(Self::format_sql))
             .on_action(cx.listener(Self::explain_statement))

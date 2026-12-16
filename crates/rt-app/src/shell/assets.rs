@@ -27,7 +27,8 @@ gpui_kit::assets::icon_assets!(
 );
 
 /// Every icon the views use.
-pub const ICONS: [IconName; 29] = [
+pub const ICONS: [IconName; 30] = [
+    IconName::Network,
     IconName::Table2,
     IconName::SquareFunction,
     IconName::FileCode,

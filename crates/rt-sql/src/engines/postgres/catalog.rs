@@ -8,13 +8,15 @@
 //! current database, so the service runs it on a session switched there.
 
 use rt_core::{
-    Check, ColumnType, DbError, DbObject, Identity, Index, ObjectKind, ResolvedOrigin, TableKind,
-    TableRef, TableSchema, Trigger, TypeCategory, Value,
+    Check, ColumnType, DbError, DbObject, IdColumn, Identity, Index, ObjectKind, ObjectRef,
+    Relations, ResolvedOrigin, TableKeys, TableKind, TableRef, TableSchema, Trigger, TypeCategory,
+    Value, ViewSource,
 };
 
 use super::type_category;
 use crate::catalog::{
-    Catalog, Keys, Origins, Sql, int, no_such_table, opt_text, parse_keys, text, unexpected,
+    Catalog, Keys, Origins, Sql, by_table, index_prefixes, int, no_such_table, opt_text,
+    parse_keys, text, unexpected,
 };
 use crate::dialect::Dialect;
 
@@ -30,6 +32,12 @@ pub(crate) static CATALOG: Catalog = Catalog {
         query: origins,
         parse: parse_origins,
     }),
+    relations,
+    parse_relations,
+    definition,
+    parse_definition,
+    id_columns,
+    parse_id_columns,
 };
 
 /// Schemas the user doesn't browse: the system catalogs, TOAST and
@@ -435,6 +443,190 @@ pub fn parse_table_schema(
 }
 
 /// `pg_constraint.confupdtype` / `confdeltype`; NO ACTION is the default, `None`.
+/// How the current database's tables connect, in the order
+/// [`parse_relations`] takes their rows: key constraints (a row per column,
+/// with the column's NOT NULL), indexes' columns (NULL for an expression
+/// part), and the relations each view's rule depends on. The index columns
+/// come from `unnest(indkey)`: subscripting `indkey` in the join is ~60×
+/// slower at 5,000 tables.
+pub fn relations(_: &Dialect, _database: &str) -> Vec<Sql> {
+    vec![
+        Sql::new(
+            format!(
+                "SELECT n.nspname, c.relname, con.conname, con.contype, k.ord, a.attname, \
+                   fn.nspname, fc.relname, fa.attname, con.confupdtype, con.confdeltype, a.attnotnull \
+                 FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid \
+                 JOIN pg_namespace n ON n.oid = c.relnamespace \
+                 CROSS JOIN LATERAL unnest(con.conkey, COALESCE(con.confkey, con.conkey)) \
+                   WITH ORDINALITY AS k(attnum, fattnum, ord) \
+                 JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum \
+                 LEFT JOIN pg_class fc ON fc.oid = con.confrelid \
+                 LEFT JOIN pg_namespace fn ON fn.oid = fc.relnamespace \
+                 LEFT JOIN pg_attribute fa ON fa.attrelid = con.confrelid AND fa.attnum = k.fattnum \
+                 WHERE {USER_SCHEMAS} AND con.contype IN ('p', 'u', 'f') \
+                 ORDER BY n.nspname, c.relname, con.contype, con.conname, k.ord"
+            ),
+            vec![],
+        ),
+        Sql::new(
+            format!(
+                "SELECT n.nspname, c.relname, i.relname, k.ord, a.attname \
+                 FROM pg_index x JOIN pg_class c ON c.oid = x.indrelid \
+                 JOIN pg_namespace n ON n.oid = c.relnamespace \
+                 JOIN pg_class i ON i.oid = x.indexrelid \
+                 CROSS JOIN LATERAL unnest(x.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord) \
+                 LEFT JOIN pg_attribute a ON a.attrelid = x.indrelid AND a.attnum = k.attnum \
+                 WHERE {USER_SCHEMAS} AND x.indisvalid AND k.ord <= x.indnkeyatts \
+                 ORDER BY n.nspname, c.relname, i.relname, k.ord"
+            ),
+            vec![],
+        ),
+        Sql::new(
+            format!(
+                "SELECT DISTINCT n.nspname, v.relname, tn.nspname, t.relname \
+                 FROM pg_class v JOIN pg_namespace n ON n.oid = v.relnamespace \
+                 JOIN pg_rewrite r ON r.ev_class = v.oid \
+                 JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid \
+                   AND d.refclassid = 'pg_class'::regclass \
+                 JOIN pg_class t ON t.oid = d.refobjid AND t.oid <> v.oid \
+                   AND t.relkind IN ('r', 'p', 'f', 'v', 'm') \
+                 JOIN pg_namespace tn ON tn.oid = t.relnamespace \
+                 WHERE v.relkind IN ('v', 'm') AND {USER_SCHEMAS} \
+                 ORDER BY 1, 2, 3, 4"
+            ),
+            vec![],
+        ),
+    ]
+}
+
+pub fn parse_relations(
+    _: &Dialect,
+    _database: &str,
+    results: &[Vec<Vec<Value>>],
+) -> Result<Relations, DbError> {
+    let [key_rows, index_rows, view_rows] = results else {
+        return Err(unexpected("relations result count"));
+    };
+    let named = |r: &[Value]| -> Result<TableRef, DbError> {
+        Ok(TableRef::in_schema(
+            text(r, 0, "schema")?,
+            text(r, 1, "table")?,
+        ))
+    };
+    let mut tables: Vec<TableKeys> = Vec::new();
+    for (table, rows) in by_table(key_rows, 2, named)? {
+        let Keys {
+            primary_key,
+            unique_keys,
+            foreign_keys,
+            ..
+        } = parse_keys(
+            &rows,
+            ["p", "u", "f"],
+            |r| {
+                Ok(TableRef::in_schema(
+                    text(r, 4, "referenced schema")?,
+                    text(r, 5, "referenced table")?,
+                ))
+            },
+            action,
+        )?;
+        let mut nullable = Vec::new();
+        for r in &rows {
+            let column = text(r, 3, "key column")?;
+            if text(r, 9, "key column not null")? == "f" && !nullable.iter().any(|c| c == column) {
+                nullable.push(column.to_string());
+            }
+        }
+        tables.push(TableKeys {
+            primary_key,
+            unique_keys,
+            foreign_keys,
+            nullable,
+            ..TableKeys::new(table)
+        });
+    }
+    index_prefixes(&mut tables, index_rows, 2, named)?;
+    let mut views = Vec::new();
+    for (view, rows) in by_table(view_rows, 2, named)? {
+        views.push(ViewSource {
+            view,
+            tables: rows.iter().map(|r| named(r)).collect::<Result<_, _>>()?,
+        });
+    }
+    Ok(Relations { tables, views })
+}
+
+/// One object's text: a view's `CREATE`, a trigger's, or each function or
+/// procedure of the name (overloads), a blank line between.
+pub fn definition(d: &Dialect, o: &ObjectRef) -> Result<Sql, DbError> {
+    let schema = Value::text(o.schema.as_deref().unwrap_or("public"));
+    Ok(match o.kind {
+        ObjectKind::View | ObjectKind::MaterializedView => ddl(
+            d,
+            &TableRef {
+                database: None,
+                schema: o.schema.clone(),
+                name: o.name.clone(),
+            },
+        ),
+        ObjectKind::Trigger => Sql::new(
+            "SELECT pg_get_triggerdef(t.oid, true) || ';' FROM pg_trigger t \
+             JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace \
+             WHERE n.nspname = $1::text AND t.tgname = $2::text \
+               AND ($3::text IS NULL OR c.relname = $3::text) \
+             ORDER BY c.relname LIMIT 1",
+            vec![
+                schema,
+                Value::text(&o.name),
+                o.table.as_deref().map_or(Value::Null, Value::text),
+            ],
+        ),
+        ObjectKind::Function | ObjectKind::Procedure => Sql::new(
+            "SELECT string_agg(pg_get_functiondef(p.oid), E'\\n' ORDER BY p.oid) \
+             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
+             WHERE n.nspname = $1::text AND p.proname = $2::text AND p.prokind IN ('f', 'p')",
+            vec![schema, Value::text(&o.name)],
+        ),
+        ObjectKind::Table => return Err(DbError::other("a table's text is its Structure DDL")),
+    })
+}
+
+pub fn parse_definition(_: &ObjectRef, rows: &[Vec<Value>]) -> Result<Option<String>, DbError> {
+    match rows.first() {
+        Some(r) => Ok(opt_text(r, 0, "definition")?.map(str::to_string)),
+        None => Err(unexpected("no such object")),
+    }
+}
+
+/// Columns of user tables whose names end in `id` (any case), with their
+/// type's name.
+pub fn id_columns(_: &Dialect, _database: &str) -> Sql {
+    Sql::new(
+        format!(
+            "SELECT n.nspname, c.relname, a.attname, t.typname \
+             FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid \
+             JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_type t ON t.oid = a.atttypid \
+             WHERE c.relkind IN ('r', 'p', 'f') AND {USER_SCHEMAS} AND a.attnum > 0 \
+               AND NOT a.attisdropped AND lower(a.attname) LIKE '%id' \
+             ORDER BY 1, 2, a.attnum"
+        ),
+        vec![],
+    )
+}
+
+pub fn parse_id_columns(rows: &[Vec<Value>]) -> Result<Vec<IdColumn>, DbError> {
+    rows.iter()
+        .map(|r| {
+            Ok(IdColumn {
+                table: TableRef::in_schema(text(r, 0, "schema")?, text(r, 1, "table")?),
+                column: text(r, 2, "column")?.to_string(),
+                ty: text(r, 3, "type")?.to_ascii_lowercase(),
+            })
+        })
+        .collect()
+}
+
 fn action(code: &str) -> Result<Option<String>, DbError> {
     Ok(match code {
         "a" => None,

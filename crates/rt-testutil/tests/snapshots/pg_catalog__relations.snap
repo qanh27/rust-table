@@ -1,0 +1,111 @@
+---
+source: crates/rt-testutil/tests/pg_catalog.rs
+expression: "as_pg17(v, relations_text(&db, db.name()).await)"
+---
+== audit.users
+  primary ["id"]
+  indexed ["id"]
+== other schema.order
+  primary ["id"]
+  indexed ["id"]
+== public.Mixed Case
+  primary ["select"]
+  indexed ["select"]
+== public.child
+  primary ["id"]
+  foreign ["owner_id"] -> audit.users ["id"] update Some("SET NULL") delete Some("SET DEFAULT")
+  foreign ["parent_code"] -> public.parent ["code"] update Some("RESTRICT") delete None
+  foreign ["parent_id"] -> public.parent ["id"] update None delete Some("CASCADE")
+  foreign ["region", "code"] -> public.parent ["region", "code"] update None delete None
+  nullable ["owner_id", "parent_code", "parent_id", "region", "code"]
+  indexed ["email"]
+  indexed ["id"]
+  indexed ["tags"]
+== public.events
+  primary ["id", "at"]
+  indexed ["id", "at"]
+== public.events_2026
+  primary ["id", "at"]
+  indexed ["id", "at"]
+== public.k_composite
+  primary ["a", "b"]
+  indexed ["a", "b"]
+== public.k_generated
+  primary ["id"]
+  indexed ["id"]
+== public.k_pk
+  primary ["id"]
+  indexed ["id"]
+== public.k_unique_notnull
+  unique ["code"]
+  indexed ["code"]
+== public.k_unique_nullable
+  unique ["code"]
+  nullable ["code"]
+  indexed ["code"]
+== public.parent
+  primary ["id"]
+  unique ["code"]
+  unique ["region", "code"]
+  indexed ["code"]
+  indexed ["id"]
+  indexed ["region", "code"]
+== view public.child_parent reads ["public.child", "public.parent"]
+== view public.parent_counts reads ["public.child"]
+== view public.v_pk reads ["public.k_pk"]
+
+== View child_parent
+CREATE VIEW public.child_parent AS
+ SELECT c.id,
+    p.code
+   FROM child c
+     JOIN parent p ON p.id = c.parent_id;
+
+== View v_pk
+CREATE VIEW public.v_pk AS
+ SELECT id,
+    name
+   FROM k_pk;
+
+== MaterializedView parent_counts
+CREATE MATERIALIZED VIEW public.parent_counts AS
+ SELECT parent_id,
+    count(*) AS n
+   FROM child
+  GROUP BY parent_id;
+
+== Function add
+CREATE OR REPLACE FUNCTION public.add(a integer, b integer)
+ RETURNS integer
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$SELECT a + b$function$
+
+
+== Function touch
+CREATE OR REPLACE FUNCTION public.touch()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$ BEGIN NEW.updated_at := now(); RETURN NEW; END $function$
+
+
+== Procedure reset_qty
+CREATE OR REPLACE PROCEDURE public.reset_qty()
+ LANGUAGE sql
+AS $procedure$UPDATE child SET qty = 0$procedure$
+
+
+== Trigger k_pk_touch
+CREATE TRIGGER k_pk_touch BEFORE UPDATE ON k_pk FOR EACH ROW EXECUTE FUNCTION touch();
+
+== id columns
+  audit.users.id int8
+  other schema.order.id int4
+  public.child.id int4
+  public.child.parent_id int4
+  public.child.owner_id int8
+  public.events.id int4
+  public.events_2026.id int4
+  public.k_generated.id int4
+  public.k_pk.id int8
+  public.parent.id int4

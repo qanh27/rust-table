@@ -10,7 +10,13 @@
 //! - a 100k × 50 result, held as the app holds it: under 500 MB,
 //!   counted from the rows themselves (`held_mb`), not RSS: RSS moves with what
 //!   the allocator kept from earlier checks;
+//! - the database overview's relations read (keys, indexes, view sources)
+//!   of 5,000 tables with 10,000 foreign keys and 300 views, in a database
+//!   of their own (< 500 ms on Postgres and SQLite, < 2 s on MySQL and
+//!   MariaDB); the objects read before it is the sidebar's, printed only;
 //! - `rt-sql`: page queries, change sets and the splitter.
+//!
+//! `RT_PERF_ONLY=overview` runs only the overview's check.
 //!
 //! `cargo run -p rt-service --example perf --release`. Prints one line per
 //! check and exits 1 if a target is missed or a number is more than 20%
@@ -613,6 +619,112 @@ fn sql(report: &mut Report) {
     );
 }
 
+/// 5,000 tables (500 with `RT_PERF_QUICK`), each with a key and two
+/// foreign keys to earlier tables, and a view over two tables for every
+/// 16 tables (300 at full size).
+fn overview_schema() -> Vec<String> {
+    let n: usize = if std::env::var_os("RT_PERF_QUICK").is_some() {
+        500
+    } else {
+        5000
+    };
+    let mut out = Vec::with_capacity(n + n / 16);
+    for i in 0..n {
+        let (a, b) = (i * 7 / 10, i / 3);
+        out.push(if i == 0 {
+            "CREATE TABLE t0 (id INT PRIMARY KEY, p INT, q INT)".to_string()
+        } else {
+            format!(
+                "CREATE TABLE t{i} (id INT PRIMARY KEY, p INT, q INT, \
+                 FOREIGN KEY (p) REFERENCES t{a} (id), FOREIGN KEY (q) REFERENCES t{b} (id))"
+            )
+        });
+    }
+    for v in 0..n / 16 {
+        let (a, b) = (v * 16 + 1, v * 16 / 2);
+        out.push(format!(
+            "CREATE VIEW v{v} AS SELECT x.id, y.p FROM t{a} x JOIN t{b} y ON y.id = x.p"
+        ));
+    }
+    out
+}
+
+/// The overview's first picture: the objects, then the relations, through
+/// the service as the app reads them.
+fn overview(
+    rt: &tokio::runtime::Runtime,
+    engine: &str,
+    db: &TestDb,
+    mysql: bool,
+    report: &mut Report,
+) {
+    let made = Instant::now();
+    let setup = overview_schema();
+    let statements: Vec<&str> = setup.iter().map(String::as_str).collect();
+    db.exec_statements(&statements).unwrap();
+    println!(
+        "{engine:<9} (overview schema made in {:.0} s)",
+        made.elapsed().as_secs_f64()
+    );
+    let (cfg, secret) = db.config().unwrap();
+    let (service, events) = SessionService::new(
+        Arc::new(rt_service::Drivers::default()),
+        Arc::new(Password(secret)),
+    )
+    .unwrap();
+    let database = match engine {
+        "SQLite" => "main".to_string(),
+        _ => db.name().to_string(),
+    };
+    rt.block_on(async {
+        let c = service.connect(cfg);
+        loop {
+            match next_of(&events, c.job).await {
+                EventKind::Finished => break,
+                EventKind::Failed(e) => panic!("{engine}: {e:?}"),
+                _ => {}
+            }
+        }
+        // Objects is the sidebar's, cached by the time the overview opens:
+        // printed, not checked.
+        let mut relations = Duration::ZERO;
+        for request in [
+            CatalogRequest::Objects {
+                database: database.clone(),
+            },
+            CatalogRequest::Relations {
+                database: database.clone(),
+            },
+        ] {
+            let one = Instant::now();
+            let what = format!("{request:?}");
+            let job = service.load(c.connection, request);
+            let (_, data) = finish(&events, job, engine).await;
+            let what = what.split([' ', '(']).next().unwrap_or_default();
+            println!(
+                "{engine:<9}   {what}: {:.0} ms",
+                one.elapsed().as_secs_f64() * 1000.0
+            );
+            if what == "Relations" {
+                relations = one.elapsed();
+            }
+            if let Some(CatalogData::Relations(r)) = data {
+                assert_eq!(r.tables.len() + r.views.len(), setup.len(), "{engine}");
+            }
+        }
+        let took = relations.as_secs_f64() * 1000.0;
+        let target = if mysql { 2000.0 } else { 500.0 };
+        report.check(
+            engine,
+            "overview: relations",
+            took,
+            "ms",
+            Some(target),
+            50.0,
+        );
+    });
+}
+
 fn main() {
     const ENGINES: [&str; 4] = ["SQLite", "Postgres", "MySQL", "MariaDB"];
     let Some(engine) = std::env::args().nth(1) else {
@@ -646,9 +758,24 @@ fn main() {
         println!("{engine:<9} not in the test environment: skipped");
         return;
     };
-    bench(&rt, &engine, &db, mysql, &mut report);
+    // `RT_PERF_ONLY=overview`: only the overview's check.
+    if std::env::var("RT_PERF_ONLY").as_deref() != Ok("overview") {
+        bench(&rt, &engine, &db, mysql, &mut report);
+    }
+    // The overview's schema gets a database of its own.
+    let own = match engine.as_str() {
+        "SQLite" => Some(rt_testutil::sqlite()),
+        "Postgres" => rt_testutil::pg(17),
+        "MySQL" => rt_testutil::mysql("8.4"),
+        _ => rt_testutil::mariadb("11.4"),
+    };
+    if let Some(own) = &own {
+        overview(&rt, &engine, own, mysql, &mut report);
+    }
     report.save();
-    // Its database goes now: `exit` runs no destructors.
+    // Its databases go now: `exit` runs no destructors, and a 5,000-table
+    // schema left behind slows every later catalog read on that server.
+    drop(own);
     drop(db);
     if report.missed {
         std::process::exit(1);

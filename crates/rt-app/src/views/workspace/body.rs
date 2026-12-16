@@ -184,21 +184,16 @@ impl WorkspaceWindow {
                 {
                     self.structure_body(sv, p)
                 }
-                // A function: listed, not opened, in this version.
+                // The database's map and objects.
+                State::Connected { .. } if let Some(v) = self.overview() => {
+                    self.overview_body(v, p, cx)
+                }
+                // A function: its definition.
                 State::Connected { .. }
-                    if let Some(t) = c
-                        .active_tab
-                        .and_then(|i| c.tabs.get(i))
-                        .filter(|t| t.kind == ObjectKind::Function) =>
+                    if c.current_tab()
+                        .is_some_and(|t| t.kind == ObjectKind::Function) =>
                 {
-                    centred(
-                        empty_state(
-                            format!("{} is a function", t.name),
-                            "This version lists functions but doesn't open them.",
-                            p,
-                        )
-                        .into_any_element(),
-                    )
+                    self.function_body(p)
                 }
                 // A table's or view's rows.
                 State::Connected { .. } => {

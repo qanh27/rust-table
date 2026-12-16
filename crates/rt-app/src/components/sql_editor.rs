@@ -70,3 +70,13 @@ pub fn view(state: &Entity<EditorState>, size: u8) -> impl IntoElement {
         .line_height(px(f32::from(size) + 8.))
         .child(Editor::new(state).h_full().bordered(false))
 }
+
+/// SQL to read, highlighted (a definition): full contrast, so it can be
+/// selected and copied; what is typed into it is not kept anywhere.
+pub fn read_only(state: &Entity<EditorState>, size: u8) -> impl IntoElement {
+    div()
+        .size_full()
+        .text_size(px(f32::from(size)))
+        .line_height(px(f32::from(size) + 8.))
+        .child(Editor::new(state).h_full().bordered(false))
+}

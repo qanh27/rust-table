@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// How long the review sheet waits for its delete counts.
+const EFFECTS_TIME: std::time::Duration = std::time::Duration::from_secs(3);
+
 impl WorkspaceWindow {
     /// Shows the SQL preview sheet for `job`; `note` is its `muted` line,
     /// where the job says more than its statements (an import's rows).
@@ -246,6 +249,7 @@ impl WorkspaceWindow {
             self.revision_number(),
             crate::model::text::plural(n as u64, "line")
         );
+        let for_effects = (table.clone(), columns.clone(), changes.clone());
         let job = Job::Commit {
             table: table.clone(),
             columns,
@@ -274,7 +278,163 @@ impl WorkspaceWindow {
                 changes,
                 then,
                 stopped: None,
+                effects: Effects::default(),
             });
+            let (table, columns, changes) = for_effects;
+            self.read_effects(sent, table, columns, changes, cx);
+        }
+    }
+
+    /// Reads the review sheet's notes for the revision `sent`: the
+    /// table's triggers it fires (from its cached structure), and the rows
+    /// its deletes reach through other tables' keys, each counted within
+    /// [`EFFECTS_TIME`]. Notes only: what is sent doesn't change.
+    fn read_effects(
+        &mut self,
+        sent: u64,
+        table: rt_core::TableRef,
+        columns: Vec<rt_core::Column>,
+        changes: rt_core::ChangeSet,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::model::effects::{self, Count};
+        let Some(c) = self.ws.current() else { return };
+        let (Some(handle), Some(d)) = (c.handle(), c.dialect()) else {
+            return;
+        };
+        let Some(b) = cx.try_global::<Backend>() else {
+            return;
+        };
+        if let Some(CatalogData::Table(s)) = b
+            .service
+            .cached(handle, &CatalogRequest::Table(table.clone()))
+            && let Some(i) = self.issuing.as_mut().filter(|i| i.sent == sent)
+        {
+            i.effects.triggers = effects::fired(&s.triggers, &changes);
+        }
+        let key = changes.key().to_vec();
+        let keys: Vec<Vec<Value>> = changes
+            .deletes()
+            .map(|row| key.iter().map(|&k| row[k].clone()).collect())
+            .collect();
+        let database = table
+            .database
+            .clone()
+            .or_else(|| c.catalog.database.clone());
+        let (false, Some(database)) = (keys.is_empty(), database) else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let request = CatalogRequest::Relations { database };
+            let cached = cx.update(|cx| cx.global::<Backend>().service.cached(handle, &request));
+            let relations = match cached {
+                Some(CatalogData::Relations(r)) => r,
+                _ => {
+                    let events = cx.update(|cx| cx.global::<Backend>().load(handle, request));
+                    match catalog(&events).await {
+                        Ok(CatalogData::Relations(r)) => r,
+                        _ => return,
+                    }
+                }
+            };
+            let reach = effects::delete_reach(&relations, &table, effects::REACH_DEPTH);
+            let parts: Vec<Vec<rt_sql::write::KeyPart>> = keys
+                .iter()
+                .map(|k| {
+                    key.iter()
+                        .zip(k)
+                        .map(|(&i, value)| rt_sql::write::KeyPart {
+                            column: &columns[i].name,
+                            ty: &columns[i].ty,
+                            value,
+                        })
+                        .collect()
+                })
+                .collect();
+            let reads: Vec<Option<rt_sql::Sql>> = reach
+                .iter()
+                .map(|r| rt_sql::relations::count_reached(&d, &r.links, &parts))
+                .collect();
+            let watching = this.update(cx, |this, cx| {
+                let i = this.issuing.as_mut().filter(|i| i.sent == sent)?;
+                let b = cx.global::<Backend>();
+                let mut watching = Vec::new();
+                for (k, (r, sql)) in reach.into_iter().zip(reads).enumerate() {
+                    let count = match sql {
+                        Some(sql) => {
+                            let job = b.service.fetch_value(handle, sql);
+                            i.effects.jobs.push(job);
+                            watching.push((k, b.watch(job)));
+                            Count::Counting
+                        }
+                        None => Count::Unknown,
+                    };
+                    i.effects.reach.push((r, count));
+                }
+                cx.notify();
+                Some(watching)
+            });
+            let Ok(Some(watching)) = watching else { return };
+            // Past the time limit, what is still counting is given up.
+            let late = this.clone();
+            cx.spawn(async move |cx| {
+                cx.background_executor().timer(EFFECTS_TIME).await;
+                let _ = late.update(cx, |this, cx| {
+                    let Some(i) = this.issuing.as_mut().filter(|i| i.sent == sent) else {
+                        return;
+                    };
+                    for (_, count) in &mut i.effects.reach {
+                        if *count == Count::Counting {
+                            *count = Count::Unknown;
+                        }
+                    }
+                    let b = cx.global::<Backend>();
+                    for &job in &i.effects.jobs {
+                        b.service.cancel(job);
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+            for (k, events) in watching {
+                let rows = fetch(&events)
+                    .await
+                    .ok()
+                    .and_then(|f| f.rows().first()?.first()?.as_text()?.parse::<u64>().ok());
+                let _ = this.update(cx, |this, cx| {
+                    let Some(i) = this.issuing.as_mut().filter(|i| i.sent == sent) else {
+                        return;
+                    };
+                    if let Some((_, count)) = i.effects.reach.get_mut(k)
+                        && *count == Count::Counting
+                    {
+                        *count = rows.map_or(Count::Unknown, Count::Rows);
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// The review sheet's notes for `i`, in the order shown.
+    fn effect_notes(i: &Issuing) -> Vec<(bool, String)> {
+        let triggers = i.effects.triggers.iter().map(|t| (false, t.clone()));
+        let reach = i
+            .effects
+            .reach
+            .iter()
+            .filter_map(|(r, count)| crate::model::effects::reach_note(r, *count))
+            .map(|n| (true, n));
+        triggers.chain(reach).collect()
+    }
+
+    /// Cancels `i`'s count reads still running.
+    fn drop_effects(i: &Issuing, cx: &App) {
+        if let Some(b) = cx.try_global::<Backend>() {
+            for &job in &i.effects.jobs {
+                b.service.cancel(job);
+            }
         }
     }
 
@@ -294,6 +454,7 @@ impl WorkspaceWindow {
         let Some(mut i) = self.issuing.take() else {
             return;
         };
+        Self::drop_effects(&i, cx);
         if let Some(e) = failed {
             // Rolled back at a statement: its lines are marked.
             let lines = i.stopped.and_then(|k| {
@@ -342,7 +503,10 @@ impl WorkspaceWindow {
     ) {
         self.only_if_unchanged = !self.only_if_unchanged;
         if self.reviewing() {
-            let then = self.issuing.take().and_then(|mut i| i.then.take());
+            let then = self.issuing.take().and_then(|mut i| {
+                Self::drop_effects(&i, cx);
+                i.then.take()
+            });
             self.answer(false, window, cx);
             self.issue(then, window, cx);
         }
@@ -406,6 +570,7 @@ impl WorkspaceWindow {
         let production = conn.cfg.env == rt_core::EnvTag::Production;
         let revision = self.revision_number_of(i.connection);
         let n = i.lines.len();
+        let notes = Self::effect_notes(i);
         let mut groups = crate::model::grid::revision::statements(&i.lines);
         // Lines that don't match the statements one to one aren't shown.
         if groups.len() != c.statements.len() {
@@ -476,6 +641,20 @@ impl WorkspaceWindow {
                     .id("review-rows")
                     .max_h(window.viewport_size().height * 0.6)
                     .overflow_y_scroll()
+                    .when(!notes.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(metrics::SPACE[1]))
+                                .pb(px(metrics::SPACE[3]))
+                                .children(notes.into_iter().map(|(reach, n)| {
+                                    div()
+                                        .text_color(color(if reach { p.warn } else { p.muted }))
+                                        .child(n)
+                                })),
+                        )
+                    })
                     .children(rows)
                     .into_any_element(),
                 if production {
@@ -498,6 +677,14 @@ impl WorkspaceWindow {
     }
 
     /// The statements the open SQL preview sheet shows (tests).
+    /// The review sheet's notes: triggers fired and rows reached (tests).
+    pub fn review_notes(&self) -> Vec<String> {
+        self.issuing
+            .as_ref()
+            .map(|i| Self::effect_notes(i).into_iter().map(|(_, n)| n).collect())
+            .unwrap_or_default()
+    }
+
     pub fn confirming(&self) -> Option<Vec<String>> {
         self.sheet
             .as_ref()

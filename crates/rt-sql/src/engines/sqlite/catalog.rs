@@ -6,12 +6,14 @@
 //! DDL view shows `sqlite_master.sql`) and comments (SQLite has none).
 
 use rt_core::{
-    ColumnType, DbError, DbObject, ForeignKey, Index, ObjectKind, TableKind, TableRef, TableSchema,
-    Trigger, UniqueKey, Value,
+    ColumnType, DbError, DbObject, ForeignKey, IdColumn, Index, ObjectKind, ObjectRef, Relations,
+    TableKeys, TableKind, TableRef, TableSchema, Trigger, UniqueKey, Value, ViewSource,
 };
 
 use super::type_category;
-use crate::catalog::{Catalog, Sql, int, no_such_table, opt_text, text, unexpected};
+use crate::catalog::{
+    Catalog, Sql, by_table, int, no_such_table, opt_text, text, unexpected, view_tables,
+};
 use crate::dialect::Dialect;
 use crate::quote::quote_ident;
 use crate::tokens::{TokenKind, tokenize};
@@ -26,6 +28,12 @@ pub(crate) static CATALOG: Catalog = Catalog {
     parse_ddl,
     // SQLite's driver names origins itself.
     origins: None,
+    relations,
+    parse_relations,
+    definition,
+    parse_definition,
+    id_columns,
+    parse_id_columns,
 };
 
 /// Attached databases, `main` first.
@@ -253,6 +261,180 @@ pub fn parse_table_schema(
             .map(|r| trigger(d, text(r, 0, "trigger name")?, text(r, 1, "trigger sql")?))
             .collect::<Result<_, DbError>>()?,
     })
+}
+
+/// User tables of the attached database `?1`, as `m` (for the pragmas).
+const TABLES: &str = "m.type = 'table' AND m.name NOT LIKE 'sqlite\\_%' ESCAPE '\\'";
+
+/// How the database's tables connect, in the order [`parse_relations`]
+/// takes their rows, each led by the table's name: foreign keys (as
+/// [`table_schema`] reads them), the columns that are in a key, indexes
+/// (likewise), and the views' SQL, which is read for the tables they name.
+pub fn relations(d: &Dialect, database: &str) -> Vec<Sql> {
+    let db = quote_ident(d, database);
+    let params = vec![Value::text(database)];
+    vec![
+        Sql::new(
+            format!(
+                "SELECT m.name, fk.id, fk.seq, fk.\"table\", fk.\"from\", \
+                 COALESCE(fk.\"to\", (SELECT p.name FROM pragma_table_info(fk.\"table\", ?1) p \
+                   WHERE p.pk = fk.seq + 1)), fk.on_update, fk.on_delete \
+                 FROM {db}.sqlite_master m JOIN pragma_foreign_key_list(m.name, ?1) fk \
+                 WHERE {TABLES} ORDER BY m.name, fk.id, fk.seq"
+            ),
+            params.clone(),
+        ),
+        Sql::new(
+            format!(
+                "SELECT m.name, p.name, p.pk, p.\"notnull\" \
+                 FROM {db}.sqlite_master m JOIN pragma_table_info(m.name, ?1) p \
+                 WHERE {TABLES} AND (p.pk > 0 \
+                   OR EXISTS (SELECT 1 FROM pragma_foreign_key_list(m.name, ?1) f \
+                     WHERE f.\"from\" = p.name) \
+                   OR EXISTS (SELECT 1 FROM pragma_index_list(m.name, ?1) il \
+                     JOIN pragma_index_info(il.name, ?1) ii WHERE il.\"unique\" AND ii.name = p.name)) \
+                 ORDER BY m.name, p.cid"
+            ),
+            params.clone(),
+        ),
+        Sql::new(
+            format!(
+                "SELECT m.name, il.name, il.\"unique\", il.origin, il.partial, ii.seqno, ii.name, x.sql \
+                 FROM {db}.sqlite_master m JOIN pragma_index_list(m.name, ?1) il \
+                 JOIN pragma_index_info(il.name, ?1) ii \
+                 LEFT JOIN {db}.sqlite_master x ON x.type = 'index' AND x.name = il.name \
+                 WHERE {TABLES} ORDER BY m.name, il.name, ii.seqno"
+            ),
+            params.clone(),
+        ),
+        Sql::new(
+            format!("SELECT name, sql FROM {db}.sqlite_master WHERE type = 'view' ORDER BY name"),
+            vec![],
+        ),
+    ]
+}
+
+pub fn parse_relations(
+    d: &Dialect,
+    database: &str,
+    results: &[Vec<Vec<Value>>],
+) -> Result<Relations, DbError> {
+    let [fk_rows, key_rows, index_rows, view_rows] = results else {
+        return Err(unexpected("relations result count"));
+    };
+    let named = |r: &[Value]| -> Result<TableRef, DbError> {
+        Ok(TableRef {
+            database: Some(database.to_string()),
+            schema: None,
+            name: text(r, 0, "table")?.to_string(),
+        })
+    };
+    let mut tables: std::collections::BTreeMap<TableRef, TableKeys> = Default::default();
+    fn entry(
+        tables: &mut std::collections::BTreeMap<TableRef, TableKeys>,
+        t: TableRef,
+    ) -> &mut TableKeys {
+        tables.entry(t.clone()).or_insert_with(|| TableKeys::new(t))
+    }
+    for (table, rows) in by_table(fk_rows, 1, named)? {
+        entry(&mut tables, table.clone()).foreign_keys = parse_foreign_keys(&table, &rows)?;
+    }
+    for (table, rows) in by_table(key_rows, 1, named)? {
+        let keys = entry(&mut tables, table);
+        let mut primary: Vec<(i64, String)> = Vec::new();
+        for r in &rows {
+            let column = text(r, 0, "key column")?.to_string();
+            match int(r, 1, "column pk")? {
+                0 if int(r, 2, "column notnull")? == 0 => keys.nullable.push(column),
+                0 => {}
+                pk => primary.push((pk, column)),
+            }
+        }
+        primary.sort();
+        keys.primary_key =
+            (!primary.is_empty()).then(|| primary.into_iter().map(|(_, c)| c).collect());
+    }
+    for (table, rows) in by_table(index_rows, 1, named)? {
+        let (unique_keys, indexes) = parse_indexes(&rows)?;
+        let keys = entry(&mut tables, table);
+        keys.unique_keys = unique_keys;
+        keys.indexed = indexes.into_iter().filter_map(|i| i.key).collect();
+    }
+    // A nullable column is listed only where it is in some key.
+    for keys in tables.values_mut() {
+        let in_key = |c: &String| {
+            keys.foreign_keys.iter().any(|f| f.columns.contains(c))
+                || keys.unique_keys.iter().any(|u| u.columns.contains(c))
+        };
+        let nullable = std::mem::take(&mut keys.nullable);
+        keys.nullable = nullable.into_iter().filter(|c| in_key(c)).collect();
+    }
+    let views = view_rows
+        .iter()
+        .map(|r| {
+            Ok(ViewSource {
+                view: named(r)?,
+                tables: view_tables(d, opt_text(r, 1, "view sql")?.unwrap_or(""), Some(database)),
+            })
+        })
+        .collect::<Result<_, DbError>>()?;
+    Ok(Relations {
+        tables: tables.into_values().collect(),
+        views,
+    })
+}
+
+/// A view's or trigger's `CREATE` as stored.
+pub fn definition(d: &Dialect, o: &ObjectRef) -> Result<Sql, DbError> {
+    let kind = match o.kind {
+        ObjectKind::View => "view",
+        ObjectKind::Trigger => "trigger",
+        _ => return Err(DbError::other("SQLite has no text for this object")),
+    };
+    Ok(Sql::new(
+        format!(
+            "SELECT sql || ';' FROM {}.sqlite_master WHERE type = ?1 AND name = ?2",
+            quote_ident(d, &o.database)
+        ),
+        vec![Value::text(kind), Value::text(&o.name)],
+    ))
+}
+
+pub fn parse_definition(_: &ObjectRef, rows: &[Vec<Value>]) -> Result<Option<String>, DbError> {
+    match rows.first() {
+        Some(r) => Ok(opt_text(r, 0, "definition")?.map(str::to_string)),
+        None => Err(unexpected("no such object")),
+    }
+}
+
+/// Columns whose names end in `id`, with their declared type.
+pub fn id_columns(d: &Dialect, database: &str) -> Sql {
+    Sql::new(
+        format!(
+            "SELECT ?1, m.name, p.name, p.type FROM {}.sqlite_master m \
+             JOIN pragma_table_info(m.name, ?1) p \
+             WHERE {TABLES} AND lower(p.name) LIKE '%id' ORDER BY m.name, p.cid",
+            quote_ident(d, database)
+        ),
+        vec![Value::text(database)],
+    )
+}
+
+pub fn parse_id_columns(rows: &[Vec<Value>]) -> Result<Vec<IdColumn>, DbError> {
+    rows.iter()
+        .map(|r| {
+            let declared = opt_text(r, 3, "column type")?.unwrap_or("");
+            Ok(IdColumn {
+                table: TableRef {
+                    database: Some(text(r, 0, "database")?.to_string()),
+                    schema: None,
+                    name: text(r, 1, "table")?.to_string(),
+                },
+                column: text(r, 2, "column")?.to_string(),
+                ty: crate::catalog::base_type(declared),
+            })
+        })
+        .collect()
 }
 
 fn database_of(table: &TableRef) -> &str {

@@ -92,3 +92,100 @@ pub async fn catalog_text(db: &TestDb) -> String {
     }
     out
 }
+
+/// How the test database's tables connect (`Relations`), each view's,
+/// trigger's and routine's text (`Definition`), and its id columns, as
+/// text for a snapshot. `database` names the MySQL or SQLite database.
+pub async fn relations_text(db: &TestDb, database: &str) -> String {
+    let mut s = session(db).await;
+    let mut out = String::new();
+    let CatalogData::Relations(r) = load(
+        &mut s,
+        &CatalogRequest::Relations {
+            database: database.to_string(),
+        },
+    )
+    .await
+    else {
+        panic!()
+    };
+    let name = |t: &TableRef| match &t.schema {
+        Some(s) => format!("{s}.{}", t.name),
+        None => t.name.clone(),
+    };
+    for t in &r.tables {
+        out += &format!("== {}\n", name(&t.table));
+        if let Some(pk) = &t.primary_key {
+            out += &format!("  primary {pk:?}\n");
+        }
+        for u in &t.unique_keys {
+            out += &format!("  unique {:?}\n", u.columns);
+        }
+        for f in &t.foreign_keys {
+            out += &format!(
+                "  foreign {:?} -> {} {:?} update {:?} delete {:?}\n",
+                f.columns,
+                name(&f.references),
+                f.referenced_columns,
+                f.on_update,
+                f.on_delete
+            );
+        }
+        if !t.nullable.is_empty() {
+            out += &format!("  nullable {:?}\n", t.nullable);
+        }
+        for i in &t.indexed {
+            out += &format!("  indexed {i:?}\n");
+        }
+    }
+    for v in &r.views {
+        let tables: Vec<String> = v.tables.iter().map(name).collect();
+        out += &format!("== view {} reads {tables:?}\n", name(&v.view));
+    }
+    let CatalogData::Objects(objects) = load(
+        &mut s,
+        &CatalogRequest::Objects {
+            database: database.to_string(),
+        },
+    )
+    .await
+    else {
+        panic!()
+    };
+    for o in objects {
+        if matches!(o.kind, ObjectKind::Table) {
+            continue;
+        }
+        let request = CatalogRequest::Definition(rt_core::ObjectRef {
+            database: database.to_string(),
+            schema: o.schema.clone(),
+            name: o.name.clone(),
+            kind: o.kind,
+            table: o.table.clone(),
+        });
+        let CatalogData::Definition(text) = load(&mut s, &request).await else {
+            panic!()
+        };
+        out += &format!(
+            "\n== {:?} {}\n{}\n",
+            o.kind,
+            o.name,
+            text.unwrap_or_default()
+        );
+    }
+    let CatalogData::IdColumns(columns) = load(
+        &mut s,
+        &CatalogRequest::IdColumns {
+            database: database.to_string(),
+        },
+    )
+    .await
+    else {
+        panic!()
+    };
+    out += "\n== id columns\n";
+    for c in columns {
+        out += &format!("  {}.{} {}\n", name(&c.table), c.column, c.ty);
+    }
+    out
+}

@@ -8,7 +8,7 @@
 
 mod catalog_common;
 
-use catalog_common::{catalog_text, session};
+use catalog_common::{catalog_text, relations_text, session};
 use rt_core::{CatalogRequest, TableRef};
 use rt_driver::ExecOutcome;
 use rt_sql::{Dialect, catalog};
@@ -48,14 +48,16 @@ fn as_pg17(version: u32, text: String) -> String {
     out
 }
 
-/// `line` without `word.` before a column name.
+/// `line` without `table.` before a column name. Postgres before 16
+/// prints a one-table view's columns qualified by the table; the
+/// fixtures' join views use one-letter aliases, which every version keeps.
 fn unqualified(line: &str) -> String {
     let mut out = String::new();
     let mut word = String::new();
     for ch in line.chars() {
         if ch.is_ascii_alphanumeric() || ch == '_' {
             word.push(ch);
-        } else if ch == '.' && !word.is_empty() && !word.starts_with(|c: char| c.is_ascii_digit()) {
+        } else if ch == '.' && word.len() > 1 && !word.starts_with(|c: char| c.is_ascii_digit()) {
             word.clear();
         } else {
             out += &word;
@@ -87,6 +89,20 @@ async fn catalog_shapes() {
     for (v, db) in servers() {
         db.load_fixture("postgres/catalog.sql").unwrap();
         insta::assert_snapshot!("catalog_shapes", as_pg17(v, catalog_text(&db).await));
+    }
+}
+
+/// The overview's reads: keys, indexes, view sources, definitions and id
+/// columns, over both fixtures with keys.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn relations() {
+    for (v, db) in servers() {
+        db.load_fixture("postgres/catalog.sql").unwrap();
+        db.load_fixture("postgres/keys.sql").unwrap();
+        insta::assert_snapshot!(
+            "relations",
+            as_pg17(v, relations_text(&db, db.name()).await)
+        );
     }
 }
 

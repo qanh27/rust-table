@@ -9,7 +9,7 @@
 
 mod catalog_common;
 
-use catalog_common::catalog_text;
+use catalog_common::{catalog_text, relations_text};
 use rt_testutil::TestDb;
 
 fn servers() -> Vec<(&'static str, TestDb)> {
@@ -28,6 +28,19 @@ async fn check(fixture: &str, name: &str) {
         // analyzed tables: each fixture analyzes the tables it has rows in.
         let text = catalog_text(&db).await.replace(db.name(), "<db>");
         insta::assert_snapshot!(format!("{flavour}_{name}"), text);
+    }
+}
+
+/// The overview's reads: keys, indexes, view sources, definitions and id
+/// columns.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn relations() {
+    for (flavour, db) in servers() {
+        db.load_fixture("mysql/catalog.sql").unwrap();
+        let text = relations_text(&db, db.name())
+            .await
+            .replace(db.name(), "<db>");
+        insta::assert_snapshot!(format!("{flavour}_relations"), text);
     }
 }
 

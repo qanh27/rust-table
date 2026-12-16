@@ -1,0 +1,44 @@
+---
+source: crates/rt-testutil/tests/mysql_catalog.rs
+expression: text
+---
+== child
+  primary ["id"]
+  foreign ["region", "code"] -> parent ["region", "code"] update None delete None
+  foreign ["parent_id"] -> parent ["id"] update None delete Some("CASCADE")
+  foreign ["parent_code"] -> parent ["code"] update Some("SET NULL") delete None
+  nullable ["region", "code", "parent_id", "parent_code"]
+  indexed ["id"]
+  indexed ["body"]
+  indexed ["email", "parent_id"]
+  indexed ["parent_id"]
+  indexed ["parent_code"]
+  indexed ["region", "code"]
+== parent
+  primary ["id"]
+  unique ["code"]
+  unique ["region", "code"]
+  indexed ["id"]
+  indexed ["code"]
+  indexed ["region", "code"]
+== view child_parent reads ["child", "parent"]
+
+== View child_parent
+CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`%` SQL SECURITY DEFINER VIEW `child_parent` AS select `c`.`id` AS `id`,`p`.`code` AS `code` from (`child` `c` join `parent` `p` on((`p`.`id` = `c`.`parent_id`)));
+
+== Function add_one
+CREATE DEFINER=`root`@`%` FUNCTION `add_one`(a INT) RETURNS int
+    DETERMINISTIC
+RETURN a + 1;
+
+== Procedure reset_qty
+CREATE DEFINER=`root`@`%` PROCEDURE `reset_qty`()
+UPDATE child SET qty = 0;
+
+== Trigger child_qty
+CREATE DEFINER=`root`@`%` TRIGGER `child_qty` BEFORE INSERT ON `child` FOR EACH ROW SET NEW.qty = GREATEST(NEW.qty, 0);
+
+== id columns
+  child.id int
+  child.parent_id int
+  parent.id int
