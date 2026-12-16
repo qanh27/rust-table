@@ -11,7 +11,7 @@ use rt_core::Value;
 
 use crate::components::{frame, panel_header};
 use crate::model::grid;
-use crate::shell::actions::{EditRowValue, ViewRowValue};
+use crate::shell::actions::{EditRowValue, FollowReference, ViewRowValue};
 use crate::shell::fonts;
 use crate::shell::theme::{Palette, color, metrics, radius, type_scale};
 
@@ -48,13 +48,15 @@ pub fn empty(p: &Palette) -> Div {
 }
 
 /// `editable`: the rows are an editable table's. `editor`: the column whose
-/// field has the open editor, and that editor.
+/// field has the open editor, and that editor. `referenced`: the keys into
+/// the row, one line each ("order_lines: 4"), under the fields.
 pub fn panel(
     title: String,
     fields: Vec<Field>,
     editable: bool,
     editor: Option<(usize, AnyElement)>,
     null: SharedString,
+    referenced: Vec<String>,
     p: &Palette,
 ) -> Div {
     let n = fields.len();
@@ -78,7 +80,10 @@ pub fn panel(
             .children(fields.into_iter().map(|f| {
                 let open = editor.take_if(|(i, _)| *i == f.column).map(|(_, el)| el);
                 field(f, open, null.clone(), p)
-            })),
+            }))
+            .when(!referenced.is_empty(), |d| {
+                d.child(references(referenced, p))
+            }),
     )
 }
 
@@ -173,4 +178,36 @@ fn value_box(staged: bool, column: usize, value: Div, p: &Palette) -> Stateful<D
         .on_click(move |_, window, cx| {
             window.dispatch_action(Box::new(EditRowValue { column }), cx)
         })
+}
+
+/// "Referenced by": a line per key into the row; a click opens the rows
+/// it counts (`FollowReference`).
+fn references(lines: Vec<String>, p: &Palette) -> Div {
+    div()
+        .mt(px(metrics::SPACE[3]))
+        .flex()
+        .flex_col()
+        .gap(px(metrics::NUDGE))
+        .child(
+            div()
+                .font(fonts::ui(FontWeight::BOLD))
+                .text_size(px(type_scale::BLOCK_LABEL))
+                .text_color(color(p.faint))
+                .child("REFERENCED BY"),
+        )
+        .children(lines.into_iter().enumerate().map(|(line, text)| {
+            div()
+                .id(("referenced-by", line))
+                .flex()
+                .items_center()
+                .gap(px(metrics::SPACE[1]))
+                .cursor_pointer()
+                .text_color(color(p.ink))
+                .hover(|d| d.text_color(color(p.focus)))
+                .child(Icon::new(IconName::Link).size(px(type_scale::META)))
+                .child(div().min_w_0().truncate().child(text))
+                .on_click(move |_, window, cx| {
+                    window.dispatch_action(Box::new(FollowReference { line }), cx);
+                })
+        }))
 }

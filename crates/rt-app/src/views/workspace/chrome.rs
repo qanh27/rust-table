@@ -149,7 +149,12 @@ impl WorkspaceWindow {
             .null_text
             .clone()
             .into();
-        row_detail::panel(title, fields, dg.is_editable(), editor, null, p).into_any_element()
+        let referenced = self
+            .browsing_key()
+            .map(|k| self.referenced_lines(&k))
+            .unwrap_or_default();
+        row_detail::panel(title, fields, dg.is_editable(), editor, null, referenced, p)
+            .into_any_element()
     }
 
     /// The cell viewer: a sheet over the window.

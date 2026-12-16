@@ -207,6 +207,127 @@ impl WorkspaceWindow {
         }
     }
 
+    /// A foreign-key cell's link: the referenced table's tab, filtered to
+    /// the row the cell's key points at. Nothing when a part of the key is
+    /// NULL or the table is in another database.
+    pub(super) fn follow_key(
+        &mut self,
+        a: &FollowKey,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(key) = self.browsing_key() else {
+            return;
+        };
+        let Some(c) = self.ws.current() else { return };
+        let Some(here) = c.browsing().map(|t| c.table_ref(t)) else {
+            return;
+        };
+        let picked = self.tables.get(&key).and_then(|tv| {
+            let schema = tv.schema.as_ref()?;
+            let data = tv.grid.as_ref()?.read(cx).delegate().data();
+            let name = &data.columns.get(a.column)?.name;
+            let row = data.rows.get(a.row)?;
+            let fk = schema
+                .foreign_keys
+                .iter()
+                .find(|f| f.columns.contains(name))?;
+            let values = fk
+                .columns
+                .iter()
+                .zip(&fk.referenced_columns)
+                .map(|(column, referenced)| {
+                    let i = data.columns.iter().position(|c| c.name == *column)?;
+                    match row.get(i)? {
+                        Value::Text(t) => Some((referenced.clone(), t.to_string())),
+                        _ => None,
+                    }
+                })
+                .collect::<Option<Vec<_>>>()?;
+            Some((fk.references.clone(), values))
+        });
+        let Some((target, values)) = picked else {
+            return;
+        };
+        if target.database.is_some() && target.database != here.database {
+            return;
+        }
+        self.open_followed(&target, values, window, cx);
+    }
+
+    /// `target`'s tab, opened (or brought forward) and filtered to the rows
+    /// whose columns hold `values`.
+    pub(super) fn open_followed(
+        &mut self,
+        target: &rt_core::TableRef,
+        values: Vec<(String, String)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ws.open_tab(crate::model::workspace::ObjectTab::new(
+            ObjectKind::Table,
+            target.schema.clone(),
+            target.name.as_str(),
+        ));
+        let Some(key) = self.browsing_key() else {
+            return;
+        };
+        // Open already, with its columns: filtered now. Else when its
+        // structure is read (`load_page`).
+        let ready = self
+            .tables
+            .get(&key)
+            .is_some_and(|tv| !tv.columns.is_empty());
+        if ready {
+            let _ = self.apply_follow(&key, &values, window, cx);
+        } else {
+            self.follows.insert(key, values);
+        }
+        cx.notify();
+    }
+
+    /// The tab `key`'s bar set to a followed key's row and applied (which
+    /// loads its first page); false when it couldn't be.
+    pub(super) fn apply_follow(
+        &mut self,
+        key: &str,
+        values: &[(String, String)],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.browsing_key().as_deref() != Some(key) {
+            return false;
+        }
+        let Some(bar) = self.bar(window, cx) else {
+            return false;
+        };
+        let pairs: Vec<(&str, &str)> = values
+            .iter()
+            .map(|(c, v)| (c.as_str(), v.as_str()))
+            .collect();
+        bar.update(cx, |b, cx| b.follow(&pairs, window, cx))
+    }
+
+    /// The active table tab's filters as its rows were read with them: each
+    /// line's column and first value (tests).
+    pub fn browsing_filters(&self) -> Vec<(String, String)> {
+        self.browsing_key()
+            .and_then(|k| self.tables.get(&k))
+            .map(|tv| {
+                tv.filters
+                    .items
+                    .iter()
+                    .map(|f| {
+                        (
+                            f.column.clone(),
+                            f.values.first().cloned().unwrap_or_default(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// The active table tab's filter bar (tests).
     pub fn filter_bar(
         &mut self,

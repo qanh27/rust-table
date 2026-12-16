@@ -5,11 +5,13 @@
 //! - [`layout`]: where everything goes, off the UI thread.
 //! - [`objects`]: the Objects tab's list and code search.
 //! - [`export`]: the map as Mermaid or DBML text.
+//! - [`image`]: the map as SVG or PNG.
 //!
 //! This module holds the camera and the zoom levels the map draws at.
 
 pub mod export;
 pub mod graph;
+pub mod image;
 pub mod layout;
 pub mod objects;
 

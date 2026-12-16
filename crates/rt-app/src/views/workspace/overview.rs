@@ -77,6 +77,11 @@ pub(super) struct OverviewView {
     focus: Option<(usize, u8)>,
     hops: u8,
     only_matches: bool,
+    /// Saved subsets, and the one shown (by name).
+    subsets: Vec<crate::storage::store::Subset>,
+    subset: Option<String>,
+    subset_name: Entity<InputState>,
+    _subset_events: Subscription,
     options: layout::Options,
     inferred: bool,
     id_columns: Option<Vec<IdColumn>>,
@@ -91,6 +96,8 @@ pub(super) struct OverviewView {
     /// Places dragged to, by label.
     places: BTreeMap<String, (f32, f32)>,
     fingerprint: u64,
+    /// What the last Save as Image did, under the Export buttons.
+    saved: Option<String>,
     list: ObjectList,
     list_row: Option<usize>,
     list_scroll: UniformListScrollHandle,
@@ -131,6 +138,11 @@ pub(super) fn sizes() -> Sizes {
 }
 
 impl OverviewView {
+    /// The map shows a part of the database, not all of it.
+    fn part(&self) -> bool {
+        self.focus.is_some() || self.only_matches || self.subset.is_some()
+    }
+
     fn node_of_full(&self, i: usize) -> Option<usize> {
         self.shown_from.iter().position(|&f| f == i)
     }
@@ -210,6 +222,16 @@ impl WorkspaceWindow {
                 _ => {}
             },
         );
+        let subset_name = cx.new(|cx| InputState::new(window, cx).placeholder("Save as subset"));
+        let _subset_events = cx.subscribe_in(
+            &subset_name,
+            window,
+            |this, _, ev: &InputEvent, window, cx| {
+                if let InputEvent::PressEnter { .. } = ev {
+                    this.save_subset(&SaveSubset, window, cx);
+                }
+            },
+        );
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter objects"));
         let _filter_events =
             cx.subscribe_in(&filter, window, |this, input, ev: &InputEvent, _, cx| {
@@ -244,6 +266,10 @@ impl WorkspaceWindow {
             focus: None,
             hops: 1,
             only_matches: false,
+            subsets: Vec::new(),
+            subset: None,
+            subset_name,
+            _subset_events,
             options: layout::Options::default(),
             inferred: false,
             id_columns: None,
@@ -255,6 +281,7 @@ impl WorkspaceWindow {
             map_focus: cx.focus_handle(),
             places: BTreeMap::new(),
             fingerprint: 0,
+            saved: None,
             list: ObjectList::default(),
             list_row: None,
             list_scroll: UniformListScrollHandle::new(),
@@ -362,6 +389,7 @@ impl WorkspaceWindow {
         if let Some(state) = saved.flatten() {
             let map_key = crate::storage::store::AppState::map_key(key.0, &key.1);
             v.places = state.map_places(&map_key, v.fingerprint);
+            v.subsets = state.subsets(&map_key).to_vec();
         }
         v.full = Arc::new(g);
         self.reshow(key, cx);
@@ -382,7 +410,16 @@ impl WorkspaceWindow {
                 m.sort_unstable();
                 (!q.trim().is_empty()).then_some(m)
             }
-            None => None,
+            None => v
+                .subset
+                .as_ref()
+                .and_then(|name| v.subsets.iter().find(|s| s.name == *name))
+                .map(|s| {
+                    let want: HashSet<&str> = s.tables.iter().map(String::as_str).collect();
+                    (0..v.full.nodes.len())
+                        .filter(|&i| want.contains(v.full.nodes[i].label().as_str()))
+                        .collect()
+                }),
         };
         let (shown, from) = match keep {
             Some(keep) => {
@@ -403,7 +440,7 @@ impl WorkspaceWindow {
         let generation = v.laying_out;
         let options = v.options;
         // Places apply to the whole map; a part is laid out fresh.
-        let places: HashMap<String, (f32, f32)> = if v.focus.is_none() && !v.only_matches {
+        let places: HashMap<String, (f32, f32)> = if !v.part() {
             v.places.clone().into_iter().collect()
         } else {
             HashMap::new()
@@ -705,6 +742,7 @@ impl WorkspaceWindow {
             return;
         };
         v.focus = Some((node, v.hops));
+        v.subset = None;
         self.reshow(&key, cx);
     }
 
@@ -737,6 +775,7 @@ impl WorkspaceWindow {
         };
         v.focus = None;
         v.only_matches = false;
+        v.subset = None;
         self.reshow(&key, cx);
     }
 
@@ -754,6 +793,7 @@ impl WorkspaceWindow {
         };
         v.only_matches = !v.only_matches;
         v.focus = None;
+        v.subset = None;
         self.reshow(&key, cx);
     }
 
@@ -842,6 +882,134 @@ impl WorkspaceWindow {
         self.reshow(&key, cx);
     }
 
+    /// The shown part kept under the toolbar field's name (one of that
+    /// name is replaced).
+    pub(super) fn save_subset(
+        &mut self,
+        _: &SaveSubset,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(key) = self.overview_key() else {
+            return;
+        };
+        let Some(v) = self.overviews.get(&key) else {
+            return;
+        };
+        let name = v.subset_name.read(cx).value().trim().to_string();
+        if name.is_empty() || !v.part() {
+            return;
+        }
+        let subset = crate::storage::store::Subset {
+            name: name.clone(),
+            tables: v.shown.nodes.iter().map(|n| n.label()).collect(),
+        };
+        let field = v.subset_name.clone();
+        field.update(cx, |f, cx| f.set_value(String::new(), window, cx));
+        self.change_subsets(&key, cx, |state, map_key| {
+            state.set_subset(map_key, subset.clone())
+        });
+        if let Some(v) = self.overviews.get_mut(&key) {
+            v.focus = None;
+            v.only_matches = false;
+            v.subset = Some(name);
+        }
+        self.reshow(&key, cx);
+    }
+
+    pub(super) fn show_subset(&mut self, a: &ShowSubset, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(key) = self.overview_key() else {
+            return;
+        };
+        let Some(v) = self.overviews.get_mut(&key) else {
+            return;
+        };
+        let Some(s) = v.subsets.get(a.index) else {
+            return;
+        };
+        v.subset = Some(s.name.clone());
+        v.focus = None;
+        v.only_matches = false;
+        self.reshow(&key, cx);
+    }
+
+    pub(super) fn forget_subset(
+        &mut self,
+        a: &ForgetSubset,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(key) = self.overview_key() else {
+            return;
+        };
+        let Some(v) = self.overviews.get(&key) else {
+            return;
+        };
+        let Some(name) = v.subsets.get(a.index).map(|s| s.name.clone()) else {
+            return;
+        };
+        self.change_subsets(&key, cx, |state, map_key| {
+            state.forget_subset(map_key, &name)
+        });
+        if let Some(v) = self.overviews.get_mut(&key)
+            && v.subset.as_ref() == Some(&name)
+        {
+            v.subset = None;
+            self.reshow(&key, cx);
+        }
+        cx.notify();
+    }
+
+    /// The subsets changed by `change`: the map's list, and the saved
+    /// state when there is a store.
+    fn change_subsets(
+        &mut self,
+        key: &(ConnectionId, String),
+        cx: &mut Context<Self>,
+        change: impl Fn(&mut crate::storage::store::AppState, &str),
+    ) {
+        use crate::storage::store::{AppState, Store};
+        let map_key = AppState::map_key(key.0, &key.1);
+        if let Some(v) = self.overviews.get_mut(key) {
+            let mut here = AppState::default();
+            here.subsets
+                .insert(map_key.clone(), std::mem::take(&mut v.subsets));
+            change(&mut here, &map_key);
+            v.subsets = here.subsets(&map_key).to_vec();
+        }
+        let Some(store) = cx.try_global::<Store>().cloned() else {
+            return;
+        };
+        let saved = store.load_state().and_then(|l| {
+            let mut state = l.value;
+            change(&mut state, &map_key);
+            store.save_state(&state)
+        });
+        if let Err(e) = saved {
+            tracing::warn!("map subsets not saved: {e:#}");
+        }
+    }
+
+    /// The saved subsets' names (tests).
+    pub fn overview_subsets(&self) -> Vec<String> {
+        self.overview()
+            .map(|v| v.subsets.iter().map(|s| s.name.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    /// Types `name` in the toolbar's Save as subset field (tests).
+    pub fn overview_subset_name(
+        &mut self,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(v) = self.overview() {
+            let field = v.subset_name.clone();
+            field.update(cx, |f, cx| f.set_value(name.to_string(), window, cx));
+        }
+    }
+
     fn save_places(&mut self, key: &(ConnectionId, String), cx: &mut Context<Self>) {
         let Some(v) = self.overviews.get(key) else {
             return;
@@ -873,6 +1041,77 @@ impl WorkspaceWindow {
             let text = ov::export::dbml(&v.shown);
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
+    }
+
+    pub(super) fn save_map_image(
+        &mut self,
+        _: &SaveMapImage,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(v) = self.overview() else { return };
+        if v.layout.is_none() {
+            return;
+        }
+        let dir = std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from("/"));
+        let name = format!("{} map.png", v.database);
+        let chosen = cx.prompt_for_new_path(&dir, Some(&name));
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(path))) = chosen.await {
+                let _ = this.update(cx, |this, cx| this.save_map_to(path, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// The map in front drawn to `path`: PNG, or SVG for a name ending
+    /// `.svg`. Drawn off the UI thread; the outcome shows under Export.
+    pub fn save_map_to(&mut self, path: std::path::PathBuf, cx: &mut Context<Self>) {
+        let Some(key) = self.overview_key() else {
+            return;
+        };
+        let Some(v) = self.overviews.get(&key) else {
+            return;
+        };
+        let Some(l) = v.layout.clone() else { return };
+        let g = v.shown.clone();
+        let p = *Theme::get(cx).palette();
+        let as_svg = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+        let written = cx.background_spawn({
+            let path = path.clone();
+            async move {
+                let svg = ov::image::svg(&g, &l, &sizes(), &p);
+                let bytes = if as_svg {
+                    svg.into_bytes()
+                } else {
+                    ov::image::png(&svg)?
+                };
+                std::fs::write(&path, bytes)?;
+                anyhow::Ok(())
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            let note = match written.await {
+                Ok(()) => format!("Saved {}.", path.display()),
+                Err(e) => format!("The picture wasn't saved: {e:#}"),
+            };
+            let _ = this.update(cx, |this, cx| {
+                if let Some(v) = this.overviews.get_mut(&key) {
+                    v.saved = Some(note);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// What the last Save as Image did (tests).
+    pub fn map_saved(&self) -> Option<String> {
+        self.overview()?.saved.clone()
     }
 
     /// The first join path's SQL, built in rt-sql.
@@ -1553,6 +1792,23 @@ impl WorkspaceWindow {
                 p,
             ))
         })
+        .when(v.focus.is_some() || v.only_matches, |d| {
+            d.child(
+                div().w(px(metrics::FILTER_COLUMN)).child(
+                    form::field(p)
+                        .child(
+                            Icon::new(IconName::Plus)
+                                .size_3p5()
+                                .text_color(color(p.muted)),
+                        )
+                        .child(
+                            Input::new(&v.subset_name)
+                                .appearance(false)
+                                .with_size(Size::XSmall),
+                        ),
+                ),
+            )
+        })
         .child(crate::components::segmented(
             "map-links",
             vec![
@@ -1799,6 +2055,13 @@ impl WorkspaceWindow {
                 .child(legend("On delete cascade", p.warn, p))
                 .child(legend("View reads a table", p.teal, p))
                 .child(legend("Inferred from a column name", p.faint, p))
+                .when(!v.subsets.is_empty(), |d| {
+                    d.child(group_label("Subsets", None, p)).children(
+                        v.subsets.iter().enumerate().map(|(i, s)| {
+                            subset_line(i, &s.name, v.subset.as_ref() == Some(&s.name), p)
+                        }),
+                    )
+                })
                 .child(group_label("Export", None, p))
                 .child(
                     div()
@@ -1819,8 +2082,17 @@ impl WorkspaceWindow {
                             ButtonKind::Ghost,
                             Box::new(CopyDbml),
                             p,
+                        ))
+                        .child(button(
+                            "save-map-image",
+                            "Image…",
+                            Some(IconName::ArrowDown),
+                            ButtonKind::Ghost,
+                            Box::new(SaveMapImage),
+                            p,
                         )),
                 )
+                .children(v.saved.clone().map(&muted))
                 .child(button(
                     "tidy-map",
                     "Tidy",
@@ -2401,10 +2673,42 @@ fn summary(v: &OverviewView) -> String {
         crate::model::text::plural(views as u64, "view"),
         crate::model::text::plural(keys as u64, "key"),
     );
-    if v.focus.is_some() || v.only_matches {
+    if v.part() {
         out = format!("{out} of {}", v.full.nodes.len());
     }
+    if let Some(name) = &v.subset {
+        out = format!("{name}: {out}");
+    }
     out
+}
+
+/// A saved subset in the side panel: a click shows it, the mark after it
+/// forgets it.
+fn subset_line(index: usize, name: &str, shown: bool, p: &Palette) -> Stateful<Div> {
+    div()
+        .id(("map-subset", index))
+        .flex()
+        .items_center()
+        .gap(px(metrics::SPACE[1]))
+        .cursor_pointer()
+        .text_color(color(if shown { p.focus } else { p.ink }))
+        .when(shown, |d| d.font(fonts::ui(FontWeight::BOLD)))
+        .hover(|d| d.text_color(color(p.focus)))
+        .on_click(move |_, window, cx| {
+            window.dispatch_action(Box::new(ShowSubset { index }), cx);
+        })
+        .child(div().flex_1().min_w_0().truncate().child(name.to_string()))
+        .child(
+            div()
+                .id(("map-subset-forget", index))
+                .text_color(color(p.faint))
+                .hover(|d| d.text_color(color(p.ink)))
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(ForgetSubset { index }), cx);
+                })
+                .child(Icon::new(IconName::Close).size_3()),
+        )
 }
 
 /// A line's colour in the panel's key.

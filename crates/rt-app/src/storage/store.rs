@@ -36,6 +36,18 @@ pub struct AppState {
     /// The overview's dragged cards, by [`AppState::map_key`].
     #[serde(default)]
     pub maps: BTreeMap<String, SavedMap>,
+    /// The overview's named subsets, by [`AppState::map_key`], in the
+    /// order they were saved.
+    #[serde(default)]
+    pub subsets: BTreeMap<String, Vec<Subset>>,
+}
+
+/// A part of a database's map kept under a name: its tables and views by
+/// `schema.name`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Subset {
+    pub name: String,
+    pub tables: Vec<String>,
 }
 
 /// Where cards were dragged on a database's map, by `schema.name`; kept
@@ -156,11 +168,35 @@ impl AppState {
         }
     }
 
-    /// A deleted connection's tables, maps and SQL tabs are forgotten.
+    pub fn subsets(&self, key: &str) -> &[Subset] {
+        self.subsets.get(key).map_or(&[], Vec::as_slice)
+    }
+
+    /// Keeps `subset`, in place of one of the same name.
+    pub fn set_subset(&mut self, key: &str, subset: Subset) {
+        let list = self.subsets.entry(key.to_string()).or_default();
+        match list.iter_mut().find(|s| s.name == subset.name) {
+            Some(s) => *s = subset,
+            None => list.push(subset),
+        }
+    }
+
+    pub fn forget_subset(&mut self, key: &str, name: &str) {
+        if let Some(list) = self.subsets.get_mut(key) {
+            list.retain(|s| s.name != name);
+            if list.is_empty() {
+                self.subsets.remove(key);
+            }
+        }
+    }
+
+    /// A deleted connection's tables, maps, subsets and SQL tabs are
+    /// forgotten.
     pub fn forget_connection(&mut self, connection: ConnectionId) {
         let prefix = format!("{}/", connection.0);
         self.tables.retain(|k, _| !k.starts_with(&prefix));
         self.maps.retain(|k, _| !k.starts_with(&prefix));
+        self.subsets.retain(|k, _| !k.starts_with(&prefix));
         self.sql.remove(&connection.0.to_string());
     }
 
@@ -557,6 +593,35 @@ mod tests {
         let mut back = back;
         back.forget_connection(id);
         assert!(back.tables.is_empty());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn subsets_are_kept_by_name() {
+        let d = dir("subsets");
+        let id = ConnectionId::new();
+        let key = AppState::map_key(id, "shop");
+        let subset = |name: &str, tables: &[&str]| Subset {
+            name: name.into(),
+            tables: tables.iter().map(|t| t.to_string()).collect(),
+        };
+        let mut state = AppState::default();
+        state.set_subset(&key, subset("billing", &["orders"]));
+        state.set_subset(&key, subset("people", &["customers"]));
+        state.set_subset(&key, subset("billing", &["orders", "invoices"]));
+        Store::new(&d).save_state(&state).unwrap();
+        let mut back = Store::new(&d).load_state().unwrap().value;
+        assert_eq!(
+            back.subsets(&key),
+            [
+                subset("billing", &["orders", "invoices"]),
+                subset("people", &["customers"])
+            ]
+        );
+        back.forget_subset(&key, "billing");
+        assert_eq!(back.subsets(&key), [subset("people", &["customers"])]);
+        back.forget_connection(id);
+        assert!(back.subsets.is_empty());
         fs::remove_dir_all(&d).unwrap();
     }
 

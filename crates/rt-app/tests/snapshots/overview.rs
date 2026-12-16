@@ -11,8 +11,8 @@ pub(super) fn overview_flow() -> Vec<PathBuf> {
     use rt_app::model::overview::graph::EdgeKind;
     use rt_app::model::workspace::{ObjectKind, State};
     use rt_app::shell::actions::{
-        FocusSelected, OpenOverview, SearchCode, ShowObjects, ShowWholeDatabase,
-        ToggleInferredLinks,
+        FocusSelected, ForgetSubset, OpenOverview, SaveSubset, SearchCode, ShowObjects, ShowSubset,
+        ShowWholeDatabase, ToggleInferredLinks,
     };
     use rt_app::views::workspace::WorkspaceWindow;
 
@@ -191,6 +191,20 @@ pub(super) fn overview_flow() -> Vec<PathBuf> {
             in_window(&mut cx, &|w, _, cx| w.overview_zoom(0.1, cx));
             written.extend(shot(&mut cx, handle, "overview-map-far"));
         }
+        // The whole map saved as a picture, PNG then SVG.
+        let dir = std::env::temp_dir().join(format!("rt-map-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (file, start) in [("map.png", &b"\x89PNG"[..]), ("map.svg", &b"<svg"[..])] {
+            let path = dir.join(file);
+            in_window(&mut cx, &|w, _, cx| w.save_map_to(path.clone(), cx));
+            wait_for(&mut cx, "the saved picture", &|cx| {
+                cx.update(|cx| w.read(cx).map_saved())
+                    .is_some_and(|n| n.contains(file))
+            });
+            let bytes = std::fs::read(&path).unwrap();
+            assert!(bytes.starts_with(start), "{name}: {file}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
 
         // Focus: the selected table and its neighbours only.
         in_window(&mut cx, &|w, _, cx| {
@@ -212,6 +226,45 @@ pub(super) fn overview_flow() -> Vec<PathBuf> {
                     .is_some_and(|(g, ready)| ready && g.nodes.len() == graph.nodes.len())
             })
         });
+        // The focused part kept as a named subset, then shown again from
+        // the whole map.
+        act(&mut cx, Box::new(FocusSelected));
+        wait_for(&mut cx, "the focused map again", &|cx| {
+            cx.update(|cx| w.read(cx).overview_map())
+                .is_some_and(|(g, ready)| ready && g.nodes.len() < graph.nodes.len())
+        });
+        let part = cx
+            .update(|cx| w.read(cx).overview_map())
+            .map(|(g, _)| g.nodes.len())
+            .unwrap();
+        in_window(&mut cx, &|w, window, cx| {
+            w.overview_subset_name("customers' part", window, cx)
+        });
+        act(&mut cx, Box::new(SaveSubset));
+        assert_eq!(
+            cx.update(|cx| w.read(cx).overview_subsets()),
+            ["customers' part"],
+            "{name}"
+        );
+        act(&mut cx, Box::new(ShowWholeDatabase));
+        wait_for(&mut cx, "the whole map again", &|cx| {
+            cx.update(|cx| w.read(cx).overview_map())
+                .is_some_and(|(g, ready)| ready && g.nodes.len() == graph.nodes.len())
+        });
+        act(&mut cx, Box::new(ShowSubset { index: 0 }));
+        wait_for(&mut cx, "the subset", &|cx| {
+            cx.update(|cx| w.read(cx).overview_map())
+                .is_some_and(|(g, ready)| ready && g.nodes.len() == part)
+        });
+        if engine == Engine::Sqlite {
+            written.extend(shot(&mut cx, handle, "overview-subset"));
+        }
+        act(&mut cx, Box::new(ForgetSubset { index: 0 }));
+        wait_for(&mut cx, "the whole map, the subset gone", &|cx| {
+            cx.update(|cx| w.read(cx).overview_map())
+                .is_some_and(|(g, ready)| ready && g.nodes.len() == graph.nodes.len())
+        });
+        assert!(cx.update(|cx| w.read(cx).overview_subsets()).is_empty());
         // Inferred links: notes.product_id → products.
         {
             act(&mut cx, Box::new(ToggleInferredLinks));
@@ -268,10 +321,64 @@ pub(super) fn overview_flow() -> Vec<PathBuf> {
             "{name}: {found:?}"
         );
 
+        // Following keys from the grid: an order's customer, by the link
+        // in its customer_id cell; then, in row detail, the orders that
+        // point at that customer, counted and followed back.
+        use rt_app::shell::actions::{FollowKey, FollowReference};
+        let schema = pg.then(|| "public".to_string());
+        let page = |cx: &mut HeadlessAppContext| {
+            cx.update(|cx| w.read(cx).table_page(cx))
+                .and_then(|(k, _, d)| Some((k, d?)))
+        };
+        in_window(&mut cx, &|w, _, cx| {
+            w.open_object(ObjectKind::Table, schema.clone(), "orders", cx)
+        });
+        wait_for(&mut cx, "orders' linked rows", &|cx| {
+            page(cx).is_some_and(|(_, d)| d.rows.len() == 1 && d.columns.iter().any(|c| c.link))
+        });
+        let (_, data) = page(&mut cx).unwrap();
+        let linked: Vec<&str> = data
+            .columns
+            .iter()
+            .filter(|c| c.link)
+            .map(|c| c.name.as_str())
+            .collect();
+        assert_eq!(linked, ["customer_id"], "{name}");
+        let column = data
+            .columns
+            .iter()
+            .position(|c| c.name == "customer_id")
+            .unwrap();
+        in_window(&mut cx, &|w, window, cx| w.focus_sidebar(window, cx));
+        act(&mut cx, Box::new(FollowKey { row: 0, column }));
+        wait_for(&mut cx, "the order's customer", &|cx| {
+            page(cx).is_some_and(|(k, d)| k.ends_with("customers") && d.rows.len() == 1)
+        });
+        let filtered = cx.update(|cx| w.read(cx).browsing_filters());
+        assert_eq!(filtered, [("id".to_string(), "1".to_string())], "{name}");
+        cx.update(|cx| w.update(cx, |w, cx| w.set_row_detail(true, Some((0, 0)), cx)));
+        wait_for(&mut cx, "the counted references", &|cx| {
+            cx.update(|cx| w.read(cx).referenced_by()) == ["orders: 1"]
+        });
+        if engine == Engine::Sqlite {
+            written.extend(shot(&mut cx, handle, "overview-referenced-by"));
+        }
+        in_window(&mut cx, &|w, window, cx| w.focus_sidebar(window, cx));
+        act(&mut cx, Box::new(FollowReference { line: 0 }));
+        wait_for(&mut cx, "the customer's orders", &|cx| {
+            page(cx).is_some_and(|(k, d)| k.ends_with("orders") && d.rows.len() == 1)
+        });
+        let filtered = cx.update(|cx| w.read(cx).browsing_filters());
+        assert_eq!(
+            filtered,
+            [("customer_id".to_string(), "1".to_string())],
+            "{name}"
+        );
+        cx.update(|cx| w.update(cx, |w, cx| w.set_row_detail(false, None, cx)));
+
         // Deleting a customer: the review sheet names the trigger-free
         // table's cascades, counted.
         use rt_app::shell::actions::{Cancel, IssueRevision};
-        let schema = pg.then(|| "public".to_string());
         in_window(&mut cx, &|w, _, cx| {
             w.open_object(ObjectKind::Table, schema.clone(), "customers", cx)
         });

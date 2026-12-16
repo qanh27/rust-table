@@ -28,8 +28,8 @@ use crate::components::popup;
 use crate::model::grid::cell_edit::{self, Editor, Invalid, Kind};
 use crate::model::grid::{self, Align, GridColumn, Layout, Move, Pos, Selection, Shown};
 use crate::shell::actions::{
-    CELL_EDITOR, CopyAs, CopyCells, DeleteRow, DuplicateRow, EditCell, FilterByCell, GRID,
-    HideColumn, InsertRow, MoveSelection, OpenCalendar, ResetColumns, SelectAllCells,
+    CELL_EDITOR, CopyAs, CopyCells, DeleteRow, DuplicateRow, EditCell, FilterByCell, FollowKey,
+    GRID, HideColumn, InsertRow, MoveSelection, OpenCalendar, ResetColumns, SelectAllCells,
     SelectGridColumn, SelectGridRow, SetDefault, SetEmptyString, SetNull, ShowAllColumns,
     SortColumn, label,
 };
@@ -189,6 +189,8 @@ enum How {
 /// The calendar: its icons, its ‹ › and a
 /// day's cell, in px.
 const CALENDAR_ICON: f32 = 14.;
+/// A foreign-key cell's link mark.
+const LINK_ICON: f32 = 12.;
 const CALENDAR_ARROW: f32 = 24.;
 const CALENDAR_DAY: (f32, f32) = (30., 24.);
 /// An `XSmall` input's own left and right padding.

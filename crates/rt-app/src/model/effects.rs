@@ -136,6 +136,22 @@ pub enum Count {
     Unknown,
 }
 
+/// Row detail's "Referenced by" line for a key into the row: "order_lines:
+/// 4". The key's columns follow the table's name when `named` (the table
+/// has more than one key into the row).
+pub fn referenced_line(link: &Link, named: bool, count: Count) -> String {
+    let table = if named {
+        format!("{} ({})", link.child.name, link.columns.join(", "))
+    } else {
+        link.child.name.clone()
+    };
+    match count {
+        Count::Counting => format!("{table}: counting…"),
+        Count::Rows(n) => format!("{table}: {}", crate::model::text::thousands(n)),
+        Count::Unknown => format!("{table}: couldn't count"),
+    }
+}
+
 /// The sheet's line for `r`, or none when no rows are reached.
 pub fn reach_note(r: &Reach, count: Count) -> Option<String> {
     let last = r.links.last()?;
@@ -173,6 +189,28 @@ mod tests {
     use super::*;
     use crate::model::overview::graph::tests::keys;
     use rt_core::{Value, ViewSource};
+
+    #[test]
+    fn referenced_lines_name_the_table_and_count() {
+        let link = Link {
+            child: TableRef::new("orders"),
+            columns: vec!["billing_id".into()],
+            parent: TableRef::new("customers"),
+            referenced: vec!["id".into()],
+        };
+        assert_eq!(
+            referenced_line(&link, false, Count::Rows(1200)),
+            "orders: 1,200"
+        );
+        assert_eq!(
+            referenced_line(&link, true, Count::Counting),
+            "orders (billing_id): counting…"
+        );
+        assert_eq!(
+            referenced_line(&link, false, Count::Unknown),
+            "orders: couldn't count"
+        );
+    }
 
     fn shop() -> Relations {
         Relations {

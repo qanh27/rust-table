@@ -255,9 +255,15 @@ gpui_kit::actions!(
         FilterToMatches,
         /// Lays the map out again, forgetting dragged places.
         TidyMap,
+        /// The part of the map shown (Focus, Only matches) kept under the
+        /// name typed in the toolbar.
+        SaveSubset,
         /// The map as Mermaid or DBML text, to the clipboard.
         CopyMermaid,
         CopyDbml,
+        /// The whole map as a picture: a save panel, PNG or SVG by the
+        /// name's extension.
+        SaveMapImage,
         /// The two selected tables' shortest join, as SQL: to the
         /// clipboard, or in a new SQL tab.
         CopyJoinSql,
@@ -281,6 +287,20 @@ gpui_kit::actions!(
 pub struct StepOnMap {
     /// 0 left, 1 right, 2 up, 3 down.
     pub dir: u8,
+}
+
+/// A saved subset of the map, by its place in the list: shown alone, or
+/// forgotten.
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = overview, no_json)]
+pub struct ShowSubset {
+    pub index: usize,
+}
+
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = overview, no_json)]
+pub struct ForgetSubset {
+    pub index: usize,
 }
 
 /// Focus's reach: the selected table and tables this many keys away.
@@ -503,6 +523,24 @@ pub struct FilterByCell {
     pub column: usize,
 }
 
+/// A foreign-key cell's link mark, or its menu: the referenced table opened
+/// on the row the cell's key points at (`row`, `column` as for
+/// [`FilterByCell`]).
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = grid, no_json)]
+pub struct FollowKey {
+    pub row: usize,
+    pub column: usize,
+}
+
+/// A row detail "Referenced by" line: the rows of that line's table whose
+/// key points at the active row.
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = grid, no_json)]
+pub struct FollowReference {
+    pub line: usize,
+}
+
 /// A click on a row detail value: the active row's `column` (its index in
 /// the grid's data) in the cell viewer.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
@@ -594,6 +632,7 @@ pub mod label {
     pub const MARKDOWN: &str = "Markdown";
     pub const SQL_INSERT: &str = "SQL INSERT";
     pub const SET_NULL: &str = "Set NULL";
+    pub const OPEN_REFERENCED_ROW: &str = "Open Referenced Row";
     pub const SET_DEFAULT: &str = "Set DEFAULT";
     pub const SET_EMPTY_STRING: &str = "Set Empty String";
     pub const INSERT_ROW: &str = "Insert Row";

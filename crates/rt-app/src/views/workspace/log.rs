@@ -10,6 +10,7 @@ impl WorkspaceWindow {
         cx: &mut Context<Self>,
     ) {
         self.detail = !self.detail;
+        self.refresh_referenced(cx);
         cx.notify();
     }
 

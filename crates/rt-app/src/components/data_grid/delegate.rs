@@ -409,6 +409,11 @@ impl TableDelegate for DataGrid {
                 )
             }
         };
+        // A foreign-key cell with a value: its mark opens the row it points at.
+        let follow = c.link && loaded.is_some_and(|v| !matches!(v, Value::Null));
+        let cell = cell.when(follow && editing.is_none(), |d| {
+            d.child(link_mark(row, i, p))
+        });
         // The box or menu under an edited cell.
         if let Some(e) = editing {
             let cell = cell.child(ring(p.focus));
@@ -437,6 +442,7 @@ impl TableDelegate for DataGrid {
             focus: self.focus.clone(),
             at,
             quick,
+            follow,
             editable: self.editable.is_some(),
             row,
             column: i,
@@ -454,6 +460,8 @@ struct CellMenu {
     at: Pos,
     /// The column name and loaded value a quick filter filters on.
     quick: Option<(String, Value)>,
+    /// A foreign-key cell with a value: Open Referenced Row.
+    follow: bool,
     editable: bool,
     row: usize,
     /// Index into `data.columns`.
@@ -504,6 +512,15 @@ fn cell_menu(
         ),
         None => menu,
     };
+    let at = FollowKey {
+        row: m.row,
+        column: m.column,
+    };
+    let menu = if m.follow {
+        menu.menu(label::OPEN_REFERENCED_ROW, Box::new(at))
+    } else {
+        menu
+    };
     if !m.editable {
         return menu;
     }
@@ -529,4 +546,21 @@ fn cell_menu(
             },
             Box::new(DeleteRow),
         )
+}
+
+/// A foreign-key cell's link mark: a press opens the row the key points at
+/// (`FollowKey`), not the cell.
+fn link_mark(row: usize, column: usize, p: &Palette) -> impl IntoElement {
+    div()
+        .id(SharedString::from(format!("follow-{row}-{column}")))
+        .flex_none()
+        .ml(px(metrics::SPACE[0]))
+        .cursor_pointer()
+        .text_color(color(p.faint))
+        .hover(|d| d.text_color(color(p.ink)))
+        .child(Icon::new(IconName::Link).size(px(LINK_ICON)))
+        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            cx.stop_propagation();
+            window.dispatch_action(Box::new(FollowKey { row, column }), cx);
+        })
 }

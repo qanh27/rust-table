@@ -36,6 +36,8 @@ lsp-types = "0.97"
 rusqlite.workspace = true
 # settings.toml; already in the tree through gpui.
 toml = "0.8"
+# The Overview map as PNG: the same resvg GPUI draws its SVG icons with.
+resvg = { version = "0.49", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
 
 # The first key event's one-time AppKit setup, done at launch (warm.rs);
 # the versions gpui-macos already builds, safe calls only.

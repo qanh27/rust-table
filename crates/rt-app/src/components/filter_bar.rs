@@ -350,24 +350,61 @@ impl FilterBar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(c) = self.column_index(column) else {
-            return;
+        self.quick_lines(&[(column, value)], false, window, cx);
+    }
+
+    /// A followed foreign key: the bar becomes one line per key column
+    /// (`column` = `value`), joined by AND, applied at once. False (and
+    /// nothing applied) when a column isn't the table's.
+    pub fn follow(
+        &mut self,
+        key: &[(&str, &str)],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let key: Vec<(&str, Option<&str>)> = key.iter().map(|&(c, v)| (c, Some(v))).collect();
+        self.quick_lines(&key, true, window, cx)
+    }
+
+    /// Lines of `column` = `value` (or is NULL) added, in place of the
+    /// others when `replace`, then applied. Nothing changes when a column
+    /// isn't the table's; whether they were applied.
+    fn quick_lines(
+        &mut self,
+        lines: &[(&str, Option<&str>)],
+        replace: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(columns) = lines
+            .iter()
+            .map(|(c, _)| self.column_index(c))
+            .collect::<Option<Vec<usize>>>()
+        else {
+            return false;
         };
         let editing = self.editing;
         // A quick filter is a line: it takes the place of a raw condition.
         self.raw = false;
         self.refused = None;
-        let line = self.add_line(window, cx);
-        self.set_column(line, c, cx);
-        match value {
-            Some(v) => {
-                self.set_op(line, Op::Eq, cx);
-                self.set_values(line, &[v], window, cx);
+        if replace {
+            self.lines.clear();
+            self.any = false;
+        }
+        for (c, (_, value)) in columns.into_iter().zip(lines) {
+            let line = self.add_line(window, cx);
+            self.set_column(line, c, cx);
+            match value {
+                Some(v) => {
+                    self.set_op(line, Op::Eq, cx);
+                    self.set_values(line, &[v], window, cx);
+                }
+                None => self.set_op(line, Op::IsNull, cx),
             }
-            None => self.set_op(line, Op::IsNull, cx),
         }
         self.editing = editing;
         self.apply(cx);
+        true
     }
 
     fn ops(&self, column: usize) -> &'static [Op] {

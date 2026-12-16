@@ -17,9 +17,9 @@ macro_rules! font_bytes {
     };
 }
 
-/// Register the bundled fonts with GPUI. Call once at startup.
-pub fn load(cx: &App) -> anyhow::Result<()> {
-    cx.text_system().add_fonts(vec![
+/// The bundled faces' files.
+pub fn faces() -> Vec<Cow<'static, [u8]>> {
+    vec![
         font_bytes!("SofiaSansSemiCondensed-Regular.ttf"),
         font_bytes!("SofiaSansSemiCondensed-Medium.ttf"),
         font_bytes!("SofiaSansSemiCondensed-SemiBold.ttf"),
@@ -28,7 +28,12 @@ pub fn load(cx: &App) -> anyhow::Result<()> {
         font_bytes!("SofiaSansSemiCondensed-BoldItalic.ttf"),
         font_bytes!("RedHatMono-Regular.ttf"),
         font_bytes!("RedHatMono-Medium.ttf"),
-    ])
+    ]
+}
+
+/// Register the bundled fonts with GPUI. Call once at startup.
+pub fn load(cx: &App) -> anyhow::Result<()> {
+    cx.text_system().add_fonts(faces())
 }
 
 /// The UI face with tabular, lining figures, so numbers align in columns.

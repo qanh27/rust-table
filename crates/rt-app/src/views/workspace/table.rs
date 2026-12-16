@@ -193,7 +193,14 @@ impl WorkspaceWindow {
                         tv.columns = columns;
                         tv.not_null = not_null;
                         tv.schema = schema;
-                        this.load_page(&key, page, window, cx);
+                        // A followed key: its filter loads the first page.
+                        let followed = this
+                            .follows
+                            .remove(&key)
+                            .is_some_and(|v| this.apply_follow(&key, &v, window, cx));
+                        if !followed {
+                            this.load_page(&key, page, window, cx);
+                        }
                     }
                 });
             })
@@ -279,7 +286,12 @@ impl WorkspaceWindow {
             columns: fetched
                 .columns
                 .iter()
-                .map(|m| GridColumn::from_meta(m, order.contains(&m.name)))
+                .map(|m| GridColumn {
+                    link: tv.schema.as_ref().is_some_and(|s| {
+                        s.foreign_keys.iter().any(|f| f.columns.contains(&m.name))
+                    }),
+                    ..GridColumn::from_meta(m, order.contains(&m.name))
+                })
                 .collect(),
             rows: fetched.rows,
         };
@@ -472,6 +484,9 @@ pub(super) fn watch(
     // The row detail follows the selection; the revision table, the
     // toolbar and the title block follow the pending lines.
     cx.observe(grid, |this, grid, cx| {
+        if this.detail {
+            this.refresh_referenced(cx);
+        }
         if this.detail || grid.read(cx).delegate().is_editable() {
             cx.notify();
         }

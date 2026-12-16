@@ -31,6 +31,9 @@ pub struct GridColumn {
     pub align: Align,
     /// Part of the row key: its values are 700.
     pub key: bool,
+    /// Part of a foreign key (a table tab's): its cells link to the row
+    /// they point at.
+    pub link: bool,
     /// What its values are, for Copy As (JSON numbers, Markdown's
     /// alignment).
     pub category: TypeCategory,
@@ -51,6 +54,7 @@ impl GridColumn {
                 _ => Align::Left,
             },
             key,
+            link: false,
             category: ty.category,
         }
     }
@@ -63,6 +67,7 @@ impl GridColumn {
             hint: String::new(),
             align: Align::Left,
             key: false,
+            link: false,
             category: TypeCategory::Text,
         }
     }
@@ -875,6 +880,7 @@ mod tests {
                 hint: "text".into(),
                 align: Align::Left,
                 key: false,
+                link: false,
                 category: TypeCategory::Text,
             })
             .collect()

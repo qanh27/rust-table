@@ -69,6 +69,7 @@ mod paging;
 mod persist;
 mod picker_view;
 mod plan;
+mod references;
 mod results;
 mod review;
 mod sheets;
@@ -117,6 +118,11 @@ pub struct WorkspaceWindow {
     history_seq: u64,
     /// Table tabs' rows, by `OpenConnection::table_key`.
     tables: HashMap<String, TableView>,
+    /// A followed foreign key's row, by the referenced table's tab key:
+    /// its filter (column, value), applied once that tab knows its columns.
+    follows: HashMap<String, Vec<(String, String)>>,
+    /// Row detail's "Referenced by" counts, for the row they were read for.
+    referenced: Option<references::Referenced>,
     /// The row detail panel is open; it stays across tabs.
     detail: bool,
     /// The sheet's choices, kept until the app quits.
@@ -821,6 +827,8 @@ impl WorkspaceWindow {
             log: None,
             renaming: None,
             tables: HashMap::new(),
+            follows: HashMap::new(),
+            referenced: None,
             structures: HashMap::new(),
             overviews: HashMap::new(),
             users: HashMap::new(),
@@ -1011,6 +1019,9 @@ impl Render for WorkspaceWindow {
             .on_action(cx.listener(Self::show_objects))
             .on_action(cx.listener(Self::focus_selected))
             .on_action(cx.listener(Self::focus_hops))
+            .on_action(cx.listener(Self::save_subset))
+            .on_action(cx.listener(Self::show_subset))
+            .on_action(cx.listener(Self::forget_subset))
             .on_action(cx.listener(Self::show_whole_database))
             .on_action(cx.listener(Self::filter_to_matches))
             .on_action(cx.listener(Self::toggle_unlinked))
@@ -1018,6 +1029,7 @@ impl Render for WorkspaceWindow {
             .on_action(cx.listener(Self::tidy_map))
             .on_action(cx.listener(Self::copy_mermaid))
             .on_action(cx.listener(Self::copy_dbml))
+            .on_action(cx.listener(Self::save_map_image))
             .on_action(cx.listener(Self::copy_join_sql))
             .on_action(cx.listener(Self::open_join_in_sql))
             .on_action(cx.listener(Self::copy_definition))
@@ -1067,6 +1079,8 @@ impl Render for WorkspaceWindow {
             .on_action(cx.listener(Self::clear_filters))
             .on_action(cx.listener(Self::remove_filter))
             .on_action(cx.listener(Self::filter_by_cell))
+            .on_action(cx.listener(Self::follow_key))
+            .on_action(cx.listener(Self::follow_reference))
             .on_action(cx.listener(Self::toggle_row_detail))
             .on_action(cx.listener(Self::view_cell))
             .on_action(cx.listener(Self::view_row_value))
