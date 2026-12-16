@@ -1,0 +1,6 @@
+---
+source: crates/rt-sql/src/plan/postgres.rs
+expression: outline(&plan)
+---
+Other "ModifyTable" [table orders alias orders index -] est 0 cost 8.31 share 0%
+  IndexScan "Index Scan" [table orders alias orders index orders_pkey] est 1 cost 8.31 share 100%

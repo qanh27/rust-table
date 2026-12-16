@@ -1,0 +1,13 @@
+---
+source: crates/rt-sql/src/plan/mysql_json.rs
+expression: outline(&plan)
+---
+Other "Select #1" [table - alias - index -] est - cost 68011.48 share 26%
+  Sort "Sort" [table - alias - index -] est - cost 50005.17 share 47%
+    Join(NestedLoop) "Nested loop" [table - alias - index -] est - cost 18006.31 share 0%
+      Scan "Table scan on c" [table - alias c index -] est 5000 cost 504.5 share 1%
+      IndexScan "Index lookup on big using <auto_key0>" [table - alias big index <auto_key0>] est 10 cost 17501.81 share 19%
+        Other "Materialized from subquery" [table - alias - index -] est - cost 4877.75 share 0%
+          Other "Select #2" [table - alias - index -] est - cost 4877.75 share 0%
+            Aggregate "Group" [table - alias - index -] est - cost 4877.75 share 0%
+              IndexOnlyScan "Full index scan on orders using orders_customer" [table - alias orders index orders_customer] est 48375 cost 4877.75 share 7%

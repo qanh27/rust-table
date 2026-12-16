@@ -4,10 +4,25 @@ use super::*;
 
 /// Shown with the statement that found its session gone while a
 /// transaction was open.
+/// The confirmation's line for an EXPLAIN that runs its statement.
+pub(crate) const RUNS_TO_TIME: &str = "This runs the statement to time each step of its plan: it takes as long as the statement does, and what it changes stays changed.";
+
 pub(crate) const LOST_TRANSACTION: &str = "The connection was lost with a transaction open: its changes \
      weren't committed. Statements run now aren't in a transaction.";
 
 impl WorkspaceWindow {
+    /// `RUNS_TO_TIME` where one of `statements` is an EXPLAIN that runs.
+    fn runs_note(&self, id: rt_core::ConnectionId, statements: &[String]) -> Option<String> {
+        let d = self
+            .ws
+            .find(id)
+            .and_then(|i| self.ws.connections[i].dialect())?;
+        statements
+            .iter()
+            .any(|s| rt_sql::classify::explain_runs(&d, s))
+            .then(|| RUNS_TO_TIME.to_string())
+    }
+
     /// Runs a statement on the current object tab's session, shown in the
     /// title block; `done` gets its first result.
     pub(super) fn query(
@@ -118,7 +133,8 @@ impl WorkspaceWindow {
             let result = fetch_events(&events, keep, |e| {
                 let _ = this.update_in(cx, |this, window, cx| match e {
                     EventKind::ConfirmRequired { statements, typed } => {
-                        this.ask(job, statements, typed, None, window, cx)
+                        let note = this.runs_note(id, &statements);
+                        this.ask(job, statements, typed, note, window, cx)
                     }
                     // The tab's session just opened (its first run): the
                     // statement's time starts now, not with the connect.

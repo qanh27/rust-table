@@ -1,0 +1,8 @@
+---
+source: crates/rt-sql/src/plan/mysql_json.rs
+expression: outline(&plan)
+---
+Other "Select #1" [table - alias - index -] est - cost 106.11 share 0%
+  Join(NestedLoop) "Nested loop" [table - alias - index -] est - cost 106.11 share 0%
+    Scan "Table scan on i" [table - alias i index -] est 99974 cost 16.55 share 16% filter: i.order_id < 100 and i.order_id is not null
+    IndexScan "Unique index lookup on o using PRIMARY" [table - alias o index PRIMARY] est 1 cost 89.55 share 84%

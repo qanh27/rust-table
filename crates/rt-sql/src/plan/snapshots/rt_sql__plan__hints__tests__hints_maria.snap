@@ -1,0 +1,35 @@
+---
+source: crates/rt-sql/src/plan/hints.rs
+expression: all
+---
+== maria_scan_filter.json
+
+== maria_scan_filter_analyze.json
+step 1 (Table scan on orders): Reads all 48,210 rows of orders to keep 120.
+
+== maria_pk_lookup.json
+
+== maria_pk_lookup_analyze.json
+
+== maria_func_on_index.json
+
+== maria_func_on_index_analyze.json
+step 1 (Table scan on customers): Reads all 5,000 rows of customers to keep 1.
+
+== maria_join_agg.json
+
+== maria_join_agg_analyze.json
+step 4 (Table scan on c): Reads all 5,000 rows of c to keep 500.
+
+== maria_nested.json
+
+== maria_nested_analyze.json
+step 2 (Table scan on i): Reads all 100,000 rows of i to keep 296.
+
+== maria_cte_sort.json
+
+== maria_cte_sort_analyze.json
+
+== maria_sort_items.json
+
+== maria_sort_items_analyze.json

@@ -1,0 +1,11 @@
+---
+source: crates/rt-sql/src/plan/postgres.rs
+expression: outline(&plan)
+---
+analysed; planning 0.2 ms, execution 14.81 ms
+Sort "Sort" [table - alias - index -] est 4999 cost 6988.58 | rows 5000 loops 1 ms 14.63 removed - share 19% spilled 296 kB
+  Join(Merge) "Merge Join" [table - alias - index -] est 4999 cost 6528.96 | rows 5000 loops 1 ms 11.91 removed - share 4% join: (orders.customer_id = c.id)
+    Aggregate "GroupAggregate" [table - alias - index -] est 4999 cost 6274.69 | rows 5000 loops 1 ms 10.65 removed - share 19%
+      Sort "Sort" [table - alias - index -] est 48210 cost 5983.65 | rows 48210 loops 1 ms 7.93 removed - share 40% spilled 608 kB
+        Scan "Seq Scan" [table orders alias orders index -] est 48210 cost 790.1 | rows 48210 loops 1 ms 2.01 removed - share 14%
+    IndexScan "Index Scan" [table customers alias c index customers_pkey] est 5000 cost 179.28 | rows 5000 loops 1 ms 0.69 removed - share 5%

@@ -222,6 +222,14 @@ pub mod metrics {
     /// The query log: its header and its panel's height.
     pub const LOG_HEADER: f32 = 30.0;
     pub const LOG_PANEL: f32 = 220.0;
+    /// The Explain tab: a tree level's indent, a step's share bar, its rows
+    /// column, and the selected step's details beside the tree.
+    pub const PLAN_INDENT: f32 = 16.0;
+    pub const PLAN_BAR: f32 = 72.0;
+    pub const PLAN_ROWS: f32 = 170.0;
+    pub const PLAN_DETAILS: f32 = 340.0;
+    /// The Explain tab's hints, at most this tall before they scroll.
+    pub const PLAN_HINTS: f32 = 140.0;
     /// The review sheet's line-number column.
     pub const REVIEW_NUMBER: f32 = 30.0;
     /// Small fields: the export sheet's rows per INSERT, the pager's page.

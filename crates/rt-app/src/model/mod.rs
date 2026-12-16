@@ -3,6 +3,7 @@
 
 pub mod completion;
 pub mod connections;
+pub mod explain;
 pub mod grid;
 pub mod text;
 pub mod transfer;

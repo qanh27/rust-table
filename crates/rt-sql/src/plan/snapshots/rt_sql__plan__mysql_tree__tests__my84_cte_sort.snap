@@ -1,0 +1,11 @@
+---
+source: crates/rt-sql/src/plan/mysql_tree.rs
+expression: outline(&plan)
+---
+Join(NestedLoop) "Nested loop inner join" [table - alias - index -] est 25700000 cost 2590000 share 100%
+  Sort "Sort: c.email" [table - alias - index -] est 5000 cost 504 share 0%
+    Scan "Table scan on c" [table - alias c index -] est 5000 cost 504 share 0%
+  IndexScan "Index lookup on big using <auto_key0> (customer_id=c.id)" [table - alias big index <auto_key0>] est 10 cost 10232 share 0%
+    Cte "Materialize CTE big" [table - alias big index -] est 5147 cost 10230 share 0%
+      Aggregate "Group aggregate: count(0)" [table - alias - index -] est 5147 cost 9715 share 0%
+        IndexOnlyScan "Covering index scan on orders using orders_customer" [table - alias orders index orders_customer] est 48375 cost 4878 share 0%

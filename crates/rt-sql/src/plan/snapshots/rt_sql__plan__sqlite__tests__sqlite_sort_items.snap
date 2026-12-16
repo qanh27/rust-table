@@ -1,0 +1,6 @@
+---
+source: crates/rt-sql/src/plan/sqlite.rs
+expression: outline(&plan)
+---
+Scan "SCAN items" [table - alias items index -] est - cost -
+Sort "USE TEMP B-TREE FOR ORDER BY" [table - alias - index -] est - cost -

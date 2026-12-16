@@ -1,0 +1,29 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost_info": {
+      "query_cost": "4877.75"
+    },
+    "table": {
+      "table_name": "orders",
+      "access_type": "ALL",
+      "rows_examined_per_scan": 48375,
+      "rows_produced_per_join": 4837,
+      "filtered": "10.00",
+      "cost_info": {
+        "read_cost": "4394.00",
+        "eval_cost": "483.75",
+        "prefix_cost": "4877.75",
+        "data_read_per_join": "302K"
+      },
+      "used_columns": [
+        "id",
+        "customer_id",
+        "status",
+        "total",
+        "placed"
+      ],
+      "attached_condition": "(`rt_plans`.`orders`.`status` = 'open')"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+---
+source: crates/rt-sql/src/plan/sqlite.rs
+expression: outline(&plan)
+---
+Scan "SCAN i" [table - alias i index -] est - cost -
+IndexScan "SEARCH o USING INTEGER PRIMARY KEY (rowid=?)" [table - alias o index rowid] est - cost -

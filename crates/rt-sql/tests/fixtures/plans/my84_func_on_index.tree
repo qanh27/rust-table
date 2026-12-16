@@ -1,0 +1,3 @@
+-> Filter: (lower(customers.email) = 'user42@example.com')  (cost=504 rows=5000)
+    -> Table scan on customers  (cost=504 rows=5000)
+

@@ -1,0 +1,13 @@
+---
+source: crates/rt-sql/src/plan/mysql_tree.rs
+expression: outline(&plan)
+---
+analysed; planning - ms, execution - ms
+Limit "Limit: 10 row(s)" [table - alias - index -] est - cost 2149 | rows 10 loops 1 ms 19.5 removed - share 0%
+  Sort "Sort: spent DESC, limit input to 10 row(s) per chunk" [table - alias - index -] est - cost 2149 | rows 10 loops 1 ms 19.5 removed - share 14%
+    Scan "Table scan on <temporary>" [table - alias <temporary> index -] est - cost 2149 | rows 500 loops 1 ms 16.7 removed - share 1%
+      Aggregate "Aggregate using temporary table" [table - alias - index -] est - cost 2149 | rows 500 loops 1 ms 16.6 removed - share 42%
+        Join(NestedLoop) "Nested loop inner join" [table - alias - index -] est 4699 cost 2149 | rows 4821 loops 1 ms 8.42 removed - share 2%
+          Filter "Filter: (c.country = 'NZ')" [table - alias - index -] est 500 cost 504 | rows 500 loops 1 ms 1.4 removed 4500 share 1% filter: (c.country = 'NZ')
+            Scan "Table scan on c" [table - alias c index -] est 5000 cost 504 | rows 5000 loops 1 ms 1.12 removed - share 6%
+          IndexScan "Index lookup on o using orders_customer (customer_id=c.id)" [table - alias o index orders_customer] est 9.4 cost 2.35 | rows 9.64 loops 500 ms 0.01 removed - share 34%

@@ -1,0 +1,6 @@
+---
+source: crates/rt-sql/src/plan/postgres.rs
+expression: outline(&plan)
+---
+Sort "Sort" [table - alias - index -] est 64920 cost 6541.68 share 82%
+  Scan "Seq Scan" [table items alias items index -] est 64920 cost 1190.2 share 18%

@@ -1,0 +1,18 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Seq Scan",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "customers",
+      "Schema": "public",
+      "Alias": "customers",
+      "Startup Cost": 0.00,
+      "Total Cost": 112.00,
+      "Plan Rows": 25,
+      "Plan Width": 27,
+      "Output": ["id", "email", "country"],
+      "Filter": "(lower(customers.email) = 'user42@example.com'::text)"
+    }
+  }
+]

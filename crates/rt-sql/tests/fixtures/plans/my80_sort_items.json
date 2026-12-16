@@ -1,0 +1,32 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost_info": {
+      "query_cost": "109487.05"
+    },
+    "ordering_operation": {
+      "using_filesort": true,
+      "cost_info": {
+        "sort_cost": "99468.00"
+      },
+      "table": {
+        "table_name": "items",
+        "access_type": "ALL",
+        "rows_examined_per_scan": 99468,
+        "rows_produced_per_join": 99468,
+        "filtered": "100.00",
+        "cost_info": {
+          "read_cost": "72.25",
+          "eval_cost": "9946.80",
+          "prefix_cost": "10019.05",
+          "data_read_per_join": "9M"
+        },
+        "used_columns": [
+          "order_id",
+          "sku",
+          "qty"
+        ]
+      }
+    }
+  }
+}

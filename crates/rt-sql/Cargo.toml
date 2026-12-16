@@ -14,6 +14,8 @@ workspace = true
 rt-core = { path = "../rt-core" }
 # Format SQL; only where our tokenizer finds the same tokens after.
 sqlformat = "0.5"
+# Read plans that servers give as JSON.
+serde_json.workspace = true
 
 [dev-dependencies]
 insta.workspace = true

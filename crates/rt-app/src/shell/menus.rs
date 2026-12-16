@@ -104,6 +104,7 @@ pub fn menus() -> Vec<Menu> {
                 sep(),
                 item("Format SQL", FormatSql),
                 item("Explain", ExplainStatement),
+                item("Explain Analyze", AnalyzePlan),
                 sep(),
                 item("Load More Rows", LoadMoreRows),
                 item("Load All Rows", LoadAllRows),
@@ -203,6 +204,12 @@ pub fn menus() -> Vec<Menu> {
 /// or is a control of its own sheet, panel or list.
 pub const NOT_IN_MENUS: &[(&str, &str)] = &[
     ("app::FocusNext", "⇥"),
+    ("workspace::ShowPlanTree", "the Explain tab's Tree switch"),
+    ("workspace::ShowPlanRaw", "the Explain tab's Raw switch"),
+    (
+        "workspace::CopyHintSql",
+        "an Explain hint's Copy SQL button",
+    ),
     ("app::FocusPrevious", "⇧⇥"),
     ("connections::ClearSearch", "Esc in the list's search"),
     ("connections::SelectNext", "↓ in a list"),

@@ -1,0 +1,35 @@
+---
+source: crates/rt-sql/src/plan/hints.rs
+expression: all
+---
+== my84_scan_filter.tree
+
+== my84_scan_filter_analyze.tree
+step 0 (Filter: (orders.`status` = 'open')): Reads all 48,210 rows of orders to keep 120.
+
+== my84_pk_lookup.tree
+
+== my84_pk_lookup_analyze.tree
+
+== my84_func_on_index.tree
+
+== my84_func_on_index_analyze.tree
+step 0 (Filter: (lower(customers.email) = 'user42@example.com')): Reads all 5,000 rows of customers to keep 1.
+
+== my84_join_agg.tree
+
+== my84_join_agg_analyze.tree
+step 5 (Filter: (c.country = 'NZ')): Reads all 5,000 rows of c to keep 500.
+
+== my84_nested.tree
+
+== my84_nested_analyze.tree
+step 1 (Filter: ((i.order_id < 100) and (i.order_id is not null))): Reads all 100,000 rows of i to keep 296.
+
+== my84_cte_sort.tree
+
+== my84_cte_sort_analyze.tree
+
+== my84_sort_items.tree
+
+== my84_sort_items_analyze.tree

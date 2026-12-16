@@ -31,6 +31,15 @@ pub(crate) fn dialect(server: &ServerInfo) -> Dialect {
             "EXPLAIN FORMAT=JSON"
         },
         explain_write: "EXPLAIN FORMAT=JSON",
+        // Its tree text, with times, from MySQL 8.0.18; MariaDB's runs the
+        // statement and adds `r_` numbers to its JSON.
+        explain_analyze: match server.product {
+            Product::MariaDb => Some("ANALYZE FORMAT=JSON"),
+            _ if server.version >= Version::new(8, 0, 18) => Some("EXPLAIN ANALYZE"),
+            _ => None,
+        },
+        analyze_table: "ANALYZE TABLE",
+        sort_memory: Some("sort_buffer_size"),
         bool_text: ["0", "1"],
         binary_as_hex: false,
         update_default: true,

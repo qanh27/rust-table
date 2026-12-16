@@ -1,0 +1,11 @@
+---
+source: crates/rt-sql/src/plan/postgres.rs
+expression: outline(&plan)
+---
+Limit "Limit" [table - alias - index -] est 10 cost 1063.7 share 0%
+  Sort "Sort" [table - alias - index -] est 500 cost 1064.92 share 1%
+    Aggregate "HashAggregate" [table - alias - index -] est 500 cost 1052.87 share 3%
+      Join(Hash) "Hash Join" [table - alias - index -] est 4821 cost 1022.51 share 12% join: (o.customer_id = c.id)
+        Scan "Seq Scan" [table orders alias o index -] est 48210 cost 790.1 share 74%
+        Other "Hash" [table - alias - index -] est 500 cost 99.5 share 0%
+          Scan "Seq Scan" [table customers alias c index -] est 500 cost 99.5 share 9% filter: (c.country = 'NZ'::text)

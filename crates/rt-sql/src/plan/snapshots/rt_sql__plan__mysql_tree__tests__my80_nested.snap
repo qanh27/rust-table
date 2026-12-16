@@ -1,0 +1,8 @@
+---
+source: crates/rt-sql/src/plan/mysql_tree.rs
+expression: outline(&plan)
+---
+Join(NestedLoop) "Nested loop inner join" [table - alias - index -] est 99468 cost 44833 share 78%
+  Filter "Filter: ((i.order_id < 100) and (i.order_id is not null))" [table - alias - index -] est 99468 cost 10019 share 0% filter: ((i.order_id < 100) and (i.order_id is not null))
+    Scan "Table scan on i" [table - alias i index -] est 99468 cost 10019 share 22%
+  IndexScan "Single-row index lookup on o using PRIMARY (id=i.order_id)" [table - alias o index PRIMARY] est 1 cost 0.25 share 0%

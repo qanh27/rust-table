@@ -73,6 +73,21 @@ fn explain_plans(db: &TestDb, d: &Dialect) {
             .collect();
         let text = plan.join("\n");
         assert!(text.contains("rt_planned"), "{explain}: {text}");
+        // The Explain tab draws it as steps, one of them on the table.
+        let steps = parsed(&plan, &explain);
+        assert!(!steps.analyzed, "{explain}");
+        // Analyze, where the engine has it: reads only, each step timed.
+        if let Some(analyze) = rt_sql::classify::analyze_statement(d, sql) {
+            let plan: Vec<String> = db
+                .column(&analyze)
+                .unwrap()
+                .into_iter()
+                .map(Option::unwrap_or_default)
+                .collect();
+            let steps = parsed(&plan, &analyze);
+            assert!(steps.analyzed, "{analyze}");
+            assert!(steps.steps.iter().any(|s| s.time_ms.is_some()), "{analyze}");
+        }
     }
     assert_eq!(
         db.column("SELECT n FROM rt_planned").unwrap(),
@@ -80,6 +95,27 @@ fn explain_plans(db: &TestDb, d: &Dialect) {
         "{:?}: nothing ran",
         d.server.product
     );
+}
+
+/// The plan in one text column, read as the Explain tab reads it.
+fn parsed(column: &[String], sql: &str) -> rt_core::Plan {
+    let rows: Vec<Vec<rt_core::Value>> = column
+        .iter()
+        .map(|t| vec![rt_core::Value::text(t)])
+        .collect();
+    let plan = rt_sql::plan::parse(&["plan".to_string()], &rows)
+        .unwrap_or_else(|| panic!("{sql}: not read:\n{}", column.join("\n")));
+    assert!(
+        plan.steps.iter().any(|s| {
+            [&s.table, &s.alias]
+                .into_iter()
+                .flatten()
+                .any(|t| t == "rt_planned")
+                || s.operation.contains("rt_planned")
+        }),
+        "{sql}: {plan:#?}"
+    );
+    plan
 }
 
 /// Create a table with every awkward name and read the names back from the catalog.

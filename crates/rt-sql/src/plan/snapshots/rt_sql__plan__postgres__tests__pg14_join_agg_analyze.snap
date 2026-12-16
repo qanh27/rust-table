@@ -1,0 +1,12 @@
+---
+source: crates/rt-sql/src/plan/postgres.rs
+expression: outline(&plan)
+---
+analysed; planning 0.71 ms, execution 8.52 ms
+Limit "Limit" [table - alias - index -] est 10 cost 1442.6 | rows 10 loops 1 ms 8.41 removed - share 0%
+  Sort "Sort" [table - alias - index -] est 500 cost 1443.82 | rows 10 loops 1 ms 8.4 removed - share 1%
+    Aggregate "HashAggregate" [table - alias - index -] est 500 cost 1431.77 | rows 500 loops 1 ms 8.32 removed - share 17% spilled 248 kB
+      Join(Hash) "Hash Join" [table - alias - index -] est 4821 cost 1022.51 | rows 4821 loops 1 ms 6.85 removed - share 31% join: (o.customer_id = c.id)
+        Scan "Seq Scan" [table orders alias o index -] est 48210 cost 790.1 | rows 48210 loops 1 ms 3.92 removed - share 47%
+        Other "Hash" [table - alias - index -] est 500 cost 99.5 | rows 500 loops 1 ms 0.37 removed - share 1%
+          Scan "Seq Scan" [table customers alias c index -] est 500 cost 99.5 | rows 500 loops 1 ms 0.32 removed 4500 share 4% filter: (c.country = 'NZ'::text)

@@ -1,0 +1,9 @@
+-> Limit: 10 row(s)
+    -> Sort: spent DESC, limit input to 10 row(s) per chunk
+        -> Table scan on <temporary>
+            -> Aggregate using temporary table
+                -> Nested loop inner join  (cost=2236 rows=4948)
+                    -> Filter: (c.country = 'NZ')  (cost=504 rows=500)
+                        -> Table scan on c  (cost=504 rows=5000)
+                    -> Index lookup on o using orders_customer (customer_id=c.id)  (cost=2.48 rows=9.9)
+

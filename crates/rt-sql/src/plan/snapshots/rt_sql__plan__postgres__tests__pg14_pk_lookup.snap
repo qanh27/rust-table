@@ -1,0 +1,5 @@
+---
+source: crates/rt-sql/src/plan/postgres.rs
+expression: outline(&plan)
+---
+IndexScan "Index Scan" [table customers alias customers index customers_pkey] est 1 cost 8.3 share 100%

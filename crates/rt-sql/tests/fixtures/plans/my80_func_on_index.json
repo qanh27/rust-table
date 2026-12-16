@@ -1,0 +1,27 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost_info": {
+      "query_cost": "504.50"
+    },
+    "table": {
+      "table_name": "customers",
+      "access_type": "ALL",
+      "rows_examined_per_scan": 5000,
+      "rows_produced_per_join": 5000,
+      "filtered": "100.00",
+      "cost_info": {
+        "read_cost": "4.50",
+        "eval_cost": "500.00",
+        "prefix_cost": "504.50",
+        "data_read_per_join": "2M"
+      },
+      "used_columns": [
+        "id",
+        "email",
+        "country"
+      ],
+      "attached_condition": "(lower(`rt_plans`.`customers`.`email`) = 'user42@example.com')"
+    }
+  }
+}

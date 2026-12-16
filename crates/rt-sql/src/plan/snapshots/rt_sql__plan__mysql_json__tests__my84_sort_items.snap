@@ -1,0 +1,7 @@
+---
+source: crates/rt-sql/src/plan/mysql_json.rs
+expression: outline(&plan)
+---
+Other "Select #1" [table - alias - index -] est - cost 109487.05 share 9%
+  Sort "Sort" [table - alias - index -] est - cost 99468 share 82%
+    Scan "Table scan on items" [table - alias items index -] est 99468 cost 10019.05 share 9%

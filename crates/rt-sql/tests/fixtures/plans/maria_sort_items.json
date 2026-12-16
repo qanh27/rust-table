@@ -1,0 +1,23 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost": 83.77566251,
+    "nested_loop": [
+      {
+        "read_sorted_file": {
+          "filesort": {
+            "sort_key": "items.sku, items.qty",
+            "table": {
+              "table_name": "items",
+              "access_type": "ALL",
+              "loops": 1,
+              "rows": 99974,
+              "cost": 16.5527992,
+              "filtered": 100
+            }
+          }
+        }
+      }
+    ]
+  }
+}

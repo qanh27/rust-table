@@ -12,7 +12,7 @@ use rt_core::{
 };
 use rt_driver::{Session, Tunnel};
 use rt_sql::Dialect;
-use rt_sql::classify::{StatementKind, classify_script, is_explain};
+use rt_sql::classify::{StatementKind, classify_script, explain_runs};
 use rt_sql::dialect::DatabaseSwitch;
 use rt_sql::session::TxEffect;
 use rt_sql::write::{ChangeStatement, ReadBack, change_set_sql};
@@ -538,7 +538,7 @@ impl Worker {
         let kind = crate::test_hooks::classified(kind);
         let gated = Gated::Statement {
             kind,
-            explain: is_explain(d, sql),
+            analyze: explain_runs(d, sql),
         };
         match decided(cfg, gated)? {
             Decision::Run | Decision::Refuse => Ok(false),

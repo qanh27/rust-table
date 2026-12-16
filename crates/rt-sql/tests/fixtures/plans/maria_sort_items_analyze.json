@@ -1,0 +1,44 @@
+{
+  "query_optimization": {
+    "r_total_time_ms": 0.052822384
+  },
+  "query_block": {
+    "select_id": 1,
+    "cost": 83.77566251,
+    "r_loops": 1,
+    "r_total_time_ms": 333.2207178,
+    "nested_loop": [
+      {
+        "read_sorted_file": {
+          "r_rows": 100000,
+          "filesort": {
+            "sort_key": "items.sku, items.qty",
+            "r_loops": 1,
+            "r_total_time_ms": 329.2062583,
+            "r_used_priority_queue": false,
+            "r_output_rows": 100000,
+            "r_sort_passes": 3,
+            "r_buffer_size": "2047KiB",
+            "r_sort_mode": "sort_key,packed_addon_fields",
+            "table": {
+              "table_name": "items",
+              "access_type": "ALL",
+              "loops": 1,
+              "r_loops": 1,
+              "rows": 99974,
+              "r_rows": 100000,
+              "cost": 16.5527992,
+              "r_table_time_ms": 15.17968671,
+              "r_other_time_ms": 313.968417,
+              "r_engine_stats": {
+                "pages_accessed": 260
+              },
+              "filtered": 100,
+              "r_filtered": 100
+            }
+          }
+        }
+      }
+    ]
+  }
+}

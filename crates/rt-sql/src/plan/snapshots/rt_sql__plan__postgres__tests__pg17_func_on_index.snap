@@ -1,0 +1,5 @@
+---
+source: crates/rt-sql/src/plan/postgres.rs
+expression: outline(&plan)
+---
+Scan "Seq Scan" [table customers alias customers index -] est 25 cost 112 share 100% filter: (lower(customers.email) = 'user42@example.com'::text)

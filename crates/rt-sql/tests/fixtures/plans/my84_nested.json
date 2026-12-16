@@ -1,0 +1,64 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost_info": {
+      "query_cost": "44832.85"
+    },
+    "nested_loop": [
+      {
+        "table": {
+          "table_name": "i",
+          "access_type": "ALL",
+          "rows_examined_per_scan": 99468,
+          "rows_produced_per_join": 99468,
+          "filtered": "100.00",
+          "cost_info": {
+            "read_cost": "72.25",
+            "eval_cost": "9946.80",
+            "prefix_cost": "10019.05",
+            "data_read_per_join": "9M"
+          },
+          "used_columns": [
+            "order_id",
+            "sku",
+            "qty"
+          ],
+          "attached_condition": "((`rt_plans`.`i`.`order_id` < 100) and (`rt_plans`.`i`.`order_id` is not null))"
+        }
+      },
+      {
+        "table": {
+          "table_name": "o",
+          "access_type": "eq_ref",
+          "possible_keys": [
+            "PRIMARY"
+          ],
+          "key": "PRIMARY",
+          "used_key_parts": [
+            "id"
+          ],
+          "key_length": "4",
+          "ref": [
+            "rt_plans.i.order_id"
+          ],
+          "rows_examined_per_scan": 1,
+          "rows_produced_per_join": 99468,
+          "filtered": "100.00",
+          "cost_info": {
+            "read_cost": "24867.00",
+            "eval_cost": "9946.80",
+            "prefix_cost": "44832.85",
+            "data_read_per_join": "6M"
+          },
+          "used_columns": [
+            "id",
+            "customer_id",
+            "status",
+            "total",
+            "placed"
+          ]
+        }
+      }
+    ]
+  }
+}

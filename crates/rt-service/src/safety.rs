@@ -9,9 +9,10 @@ use rt_sql::classify::StatementKind;
 /// What is about to run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Gated {
-    /// A statement typed by the user (editor, `Job::Query`). `explain`: it is
-    /// `EXPLAIN`, so a non-read kind means `EXPLAIN ANALYZE` of a write.
-    Statement { kind: StatementKind, explain: bool },
+    /// A statement typed by the user (editor, `Job::Query`). `analyze`: it
+    /// shows a plan by running `kind` (`EXPLAIN ANALYZE`, MariaDB's
+    /// `ANALYZE SELECT`).
+    Statement { kind: StatementKind, analyze: bool },
     /// Edits, issued as one revision.
     Commit,
     /// Truncate or drop from the sidebar.
@@ -40,18 +41,20 @@ pub fn decide(job: Gated, mode: SafeMode, env: EnvTag) -> Decision {
     use Decision::*;
     use SafeMode::{ConfirmWrites, Off, ReadOnly};
     match job {
-        Gated::Statement { kind, explain } => match kind {
+        Gated::Statement { kind, analyze } => match kind {
             // BEGIN, COMMIT, SAVEPOINT write nothing themselves; what runs
             // inside the transaction is gated statement by statement.
             StatementKind::Transaction => Run,
             StatementKind::Read => match mode {
                 ReadOnly => RunReadOnly,
+                // Analyze runs the query to time it: asked, as a write is.
+                ConfirmWrites if analyze => Confirm,
                 Off | ConfirmWrites => Run,
             },
             StatementKind::Write | StatementKind::Ddl | StatementKind::Unknown => match mode {
                 ReadOnly => Refuse,
                 // EXPLAIN ANALYZE of a write runs it.
-                Off | ConfirmWrites if explain => Confirm,
+                Off | ConfirmWrites if analyze => Confirm,
                 Off => Run,
                 ConfirmWrites => Confirm,
             },
@@ -99,24 +102,24 @@ mod tests {
     fn statement(kind: StatementKind) -> Gated {
         Gated::Statement {
             kind,
-            explain: false,
+            analyze: false,
         }
     }
 
     /// The decision table, row by row: (job, Off, Confirm writes, Read-only).
     #[test]
     fn every_row_of_the_table() {
-        let explain_write = Gated::Statement {
+        let analyze_write = Gated::Statement {
             kind: StatementKind::Write,
-            explain: true,
+            analyze: true,
         };
-        let explain_read = Gated::Statement {
+        let analyze_read = Gated::Statement {
             kind: StatementKind::Read,
-            explain: true,
+            analyze: true,
         };
         let rows = [
             (statement(StatementKind::Read), [Run, Run, RunReadOnly]),
-            (explain_read, [Run, Run, RunReadOnly]),
+            (analyze_read, [Run, Confirm, RunReadOnly]),
             (statement(StatementKind::Write), [Run, Confirm, Refuse]),
             (statement(StatementKind::Ddl), [Run, Confirm, Refuse]),
             (statement(StatementKind::Unknown), [Run, Confirm, Refuse]),
@@ -124,7 +127,7 @@ mod tests {
             (Gated::Commit, [Confirm, Confirm, Refuse]),
             (Gated::TruncateDrop, [Confirm, Confirm, Refuse]),
             (Gated::Import, [Run, Confirm, Refuse]),
-            (explain_write, [Confirm, Confirm, Refuse]),
+            (analyze_write, [Confirm, Confirm, Refuse]),
         ];
         for (job, want) in rows {
             let got = [Off, ConfirmWrites, ReadOnly].map(|m| decide(job, m, Local));

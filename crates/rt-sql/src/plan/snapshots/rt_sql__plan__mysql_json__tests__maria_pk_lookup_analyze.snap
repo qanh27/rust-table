@@ -1,0 +1,7 @@
+---
+source: crates/rt-sql/src/plan/mysql_json.rs
+expression: outline(&plan)
+---
+analysed; planning 0.06 ms, execution 0 ms
+Other "Select #1" [table - alias - index -] est - cost - | rows - loops 1 ms 0 removed - share 100%
+  IndexScan "Single-row lookup on customers using PRIMARY" [table - alias customers index PRIMARY] est 1 cost - | rows - loops 0 ms - removed -

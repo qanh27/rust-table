@@ -1,0 +1,3 @@
+-> Sort: items.sku, items.qty  (cost=10019 rows=99468) (actual time=111..113 rows=100000 loops=1)
+    -> Table scan on items  (cost=10019 rows=99468) (actual time=0.595..23.8 rows=100000 loops=1)
+

@@ -167,7 +167,11 @@ impl WorkspaceWindow {
                                                     ..
                                                 }
                                             );
-                                            results(o, asking, &self.focus, p)
+                                            let plan = o
+                                                .shown_grid()
+                                                .and_then(|(_, g)| g.plan.as_ref())
+                                                .map(|v| self.plan_body(v, p, cx));
+                                            results(o, asking, &self.focus, plan, p)
                                         }),
                                 ),
                         )
@@ -530,7 +534,14 @@ fn statement_banner(f: &StatementFailure, p: &Palette) -> Div {
 
 /// A SQL tab's Result tabs strip and the tab shown.
 /// `asking`: its job waits at a confirmation sheet, nothing sent yet.
-fn results(out: &RunOutput, asking: bool, focus: &FocusHandle, p: &Palette) -> Div {
+/// `plan`: the shown result's Explain tab, when it is a plan.
+fn results(
+    out: &RunOutput,
+    asking: bool,
+    focus: &FocusHandle,
+    plan: Option<AnyElement>,
+    p: &Palette,
+) -> Div {
     let tab = |id: usize, on: bool, failed: bool| {
         div()
             .id(("result-tab", id))
@@ -635,26 +646,7 @@ fn results(out: &RunOutput, asking: bool, focus: &FocusHandle, p: &Palette) -> D
                 .children(super::results::summary(out)),
         );
     let body = match out.shown_grid().map(|(_, g)| g) {
-        // A plan as text, mono on `panel`, scrolling both ways.
-        Some(ResultGrid {
-            plan: Some((columns, rows)),
-            ..
-        }) => div()
-            .id("run-plan")
-            .flex_1()
-            .min_h_0()
-            .overflow_scroll()
-            .bg(color(p.panel))
-            .p(px(metrics::SPACE[5]))
-            .font(fonts::mono(FontWeight::NORMAL))
-            .text_color(color(p.ink))
-            .children(
-                workspace::plan_text(columns, rows)
-                    .lines()
-                    .map(|l| div().whitespace_nowrap().child(l.to_string()))
-                    .collect::<Vec<_>>(),
-            )
-            .into_any_element(),
+        Some(ResultGrid { plan: Some(_), .. }) => plan.unwrap_or_else(|| div().into_any_element()),
         Some(g) => div()
             .flex_1()
             .min_h_0()

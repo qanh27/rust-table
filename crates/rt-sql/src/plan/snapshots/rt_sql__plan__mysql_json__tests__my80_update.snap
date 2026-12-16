@@ -1,0 +1,6 @@
+---
+source: crates/rt-sql/src/plan/mysql_json.rs
+expression: outline(&plan)
+---
+Other "Select #1" [table - alias - index -] est - cost -
+  IndexScan "Update: Index range scan on orders using PRIMARY" [table - alias orders index PRIMARY] est 1 cost - filter: (`rt_plans`.`orders`.`id` = 5)

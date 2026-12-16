@@ -1,0 +1,6 @@
+---
+source: crates/rt-sql/src/plan/postgres.rs
+expression: outline(&plan)
+---
+analysed; planning 0.12 ms, execution 1.55 ms
+Scan "Seq Scan" [table customers alias customers index -] est 25 cost 112 | rows 1 loops 1 ms 1.52 removed 4999 share 100% filter: (lower(customers.email) = 'user42@example.com'::text)

@@ -1,0 +1,34 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost": 106.105435,
+    "nested_loop": [
+      {
+        "table": {
+          "table_name": "i",
+          "access_type": "ALL",
+          "loops": 1,
+          "rows": 99974,
+          "cost": 16.5527992,
+          "filtered": 100,
+          "attached_condition": "i.order_id < 100 and i.order_id is not null"
+        }
+      },
+      {
+        "table": {
+          "table_name": "o",
+          "access_type": "eq_ref",
+          "possible_keys": ["PRIMARY"],
+          "key": "PRIMARY",
+          "key_length": "4",
+          "used_key_parts": ["id"],
+          "ref": ["rt_plans.i.order_id"],
+          "loops": 99974,
+          "rows": 1,
+          "cost": 89.55263576,
+          "filtered": 100
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+---
+source: crates/rt-sql/src/plan/mysql_json.rs
+expression: outline(&plan)
+---
+analysed; planning 0.13 ms, execution 13.54 ms
+Other "Select #1" [table - alias - index -] est - cost 106.11 | rows - loops 1 ms 13.54 removed - share 0%
+  Join(NestedLoop) "Nested loop" [table - alias - index -] est - cost 106.11 | rows - loops - ms 13.54 removed - share 0%
+    Scan "Table scan on i" [table - alias i index -] est 99974 cost 16.55 | rows 296 loops 1 ms 13.42 removed 99704 share 99% filter: i.order_id < 100 and i.order_id is not null
+    IndexScan "Unique index lookup on o using PRIMARY" [table - alias o index PRIMARY] est 1 cost 89.55 | rows 1 loops 296 ms 0 removed - share 1%

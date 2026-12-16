@@ -1,0 +1,11 @@
+---
+source: crates/rt-sql/src/plan/mysql_json.rs
+expression: outline(&plan)
+---
+analysed; planning 0.13 ms, execution 16.11 ms
+Other "Select #1" [table - alias - index -] est - cost 49.84 | rows - loops 1 ms 16.11 removed - share 0%
+  Sort "Sort" [table - alias - index -] est - cost 49.84 | rows - loops 1 ms 16.08 removed - share 4%
+    Other "Temporary table" [table - alias - index -] est - cost 49.84 | rows - loops - ms 15.42 removed - share 0%
+      Join(NestedLoop) "Nested loop" [table - alias - index -] est - cost 49.84 | rows - loops - ms 15.42 removed - share 0%
+        Scan "Table scan on c" [table - alias c index -] est 5000 cost 0.84 | rows 500 loops 1 ms 1.49 removed 4500 share 9% filter: c.country = 'NZ'
+        IndexScan "Index lookup on o using orders_customer" [table - alias o index orders_customer] est 9 cost 49 | rows 9.64 loops 500 ms 0.03 removed - share 86%

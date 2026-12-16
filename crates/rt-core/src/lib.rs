@@ -4,6 +4,7 @@ pub mod change;
 pub mod config;
 pub mod error;
 pub mod key;
+pub mod plan;
 pub mod schema;
 pub mod server;
 pub mod url;
@@ -18,10 +19,11 @@ pub use error::{DbError, SshError};
 pub use key::{
     Origin, ReadOnlyReason, ResultKey, RowKey, result_key, result_origins, result_table,
 };
+pub use plan::{JoinMethod, Plan, PlanStep, StepKind};
 pub use schema::{
     CatalogData, CatalogRequest, Check, Column, ColumnMeta, ColumnOrigin, ColumnType, DbObject,
     ForeignKey, Identity, Index, ObjectKind, ResolvedOrigin, TableKind, TableRef, TableSchema,
     Trigger, TypeCategory, UniqueKey,
 };
 pub use server::{Engine, EngineInfo, Product, ServerInfo, Version};
-pub use value::{CUT_KEEP, CUT_OVER, Value};
+pub use value::{CUT_KEEP, CUT_OVER, Value, thousands};

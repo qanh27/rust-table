@@ -74,6 +74,39 @@ pub fn explain_statement(d: &Dialect, sql: &str) -> String {
     }
 }
 
+/// The statement ⌘⌥E put the dialect's EXPLAIN before; `None` for any
+/// other text, an EXPLAIN typed in another form included.
+pub fn explained_statement<'a>(d: &Dialect, sql: &'a str) -> Option<&'a str> {
+    [d.explain, d.explain_write]
+        .into_iter()
+        .find_map(|prefix| sql.strip_prefix(prefix)?.strip_prefix(' '))
+}
+
+/// The plan of a read with each step timed: `sql` behind the dialect's
+/// EXPLAIN ANALYZE, which runs it. `None` for anything but a read, and
+/// where the engine has none.
+pub fn analyze_statement(d: &Dialect, sql: &str) -> Option<String> {
+    let prefix = d.explain_analyze?;
+    (!is_explain(d, sql) && classify(d, sql).is_read()).then(|| format!("{prefix} {sql}"))
+}
+
+/// Whether `sql` shows a plan by running its statement: `EXPLAIN
+/// ANALYZE …`, MariaDB's `ANALYZE SELECT …`.
+pub fn explain_runs(d: &Dialect, sql: &str) -> bool {
+    let toks = significant(d, sql);
+    let Some(first) = toks.first() else {
+        return false;
+    };
+    let after = &toks[1..];
+    if first.is_any(&["EXPLAIN", "DESCRIBE", "DESC"]) {
+        matches!(explained(after), (true, rest) if !rest.is_empty())
+    } else if first.is_any(ANALYZE) {
+        analyzed(after).is_some()
+    } else {
+        false
+    }
+}
+
 /// Whether `sql` is `EXPLAIN` (or `DESCRIBE`) of something: the safety gate
 /// confirms one that runs a write even where writes run unasked.
 pub fn is_explain(d: &Dialect, sql: &str) -> bool {
@@ -270,6 +303,12 @@ fn statement(d: &Dialect, toks: &[Tok]) -> StatementKind {
         // `FETCH` reads a cursor; declaring one over a write isn't a read.
         "SHOW" | "USE" | "FETCH" => Read,
         "EXPLAIN" | "DESCRIBE" | "DESC" => explain(d, &toks[1..]),
+        // MariaDB's `ANALYZE [FORMAT=JSON] SELECT …` runs the statement and
+        // shows its plan; without one, `ANALYZE t` reads statistics.
+        "ANALYZE" | "ANALYSE" => match analyzed(&toks[1..]) {
+            Some(rest) => statement(d, rest),
+            None => Write,
+        },
         "PRAGMA" => pragma(&toks[1..]),
         // A transaction opened READ WRITE overrides a read-only session
         // (Read-only's second layer), so it counts as a write.
@@ -285,12 +324,10 @@ fn statement(d: &Dialect, toks: &[Tok]) -> StatementKind {
         "CREATE" | "ALTER" | "DROP" | "RENAME" | "COMMENT" | "GRANT" | "REVOKE" | "ATTACH"
         | "DETACH" => Ddl,
         "INSERT" | "UPDATE" | "DELETE" | "MERGE" | "REPLACE" | "UPSERT" | "TRUNCATE" | "COPY"
-        | "CALL" | "DO" | "SET" | "RESET" | "LOAD" | "VACUUM" | "ANALYZE" | "REINDEX"
-        | "CLUSTER" | "REFRESH" | "LOCK" | "UNLOCK" | "PREPARE" | "EXECUTE" | "DEALLOCATE"
-        | "NOTIFY" | "LISTEN" | "UNLISTEN" | "OPTIMIZE" | "REPAIR" | "FLUSH" | "KILL"
-        | "HANDLER" | "CHECKPOINT" | "DISCARD" | "IMPORT" | "INSTALL" | "UNINSTALL" | "START" => {
-            Write
-        }
+        | "CALL" | "DO" | "SET" | "RESET" | "LOAD" | "VACUUM" | "REINDEX" | "CLUSTER"
+        | "REFRESH" | "LOCK" | "UNLOCK" | "PREPARE" | "EXECUTE" | "DEALLOCATE" | "NOTIFY"
+        | "LISTEN" | "UNLISTEN" | "OPTIMIZE" | "REPAIR" | "FLUSH" | "KILL" | "HANDLER"
+        | "CHECKPOINT" | "DISCARD" | "IMPORT" | "INSTALL" | "UNINSTALL" | "START" => Write,
         _ => Unknown,
     }
 }
@@ -444,6 +481,29 @@ fn quoted_analyze(t: &Tok) -> bool {
 
 /// `EXPLAIN` (and MySQL's `DESCRIBE`) runs the statement only with ANALYZE.
 fn explain(d: &Dialect, toks: &[Tok]) -> StatementKind {
+    match explained(toks) {
+        (_, []) => StatementKind::Read,
+        (true, rest) => statement(d, rest),
+        _ => StatementKind::Read,
+    }
+}
+
+/// The statement MariaDB's `ANALYZE [FORMAT=JSON] <statement>` runs; `None`
+/// for `ANALYZE t` and MySQL's `ANALYZE [NO_WRITE_TO_BINLOG | LOCAL]
+/// TABLE t`, which read statistics.
+fn analyzed<'a, 's>(toks: &'a [Tok<'s>]) -> Option<&'a [Tok<'s>]> {
+    if toks
+        .first()
+        .is_some_and(|t| t.is_any(&["TABLE", "NO_WRITE_TO_BINLOG", "LOCAL"]))
+    {
+        return None;
+    }
+    Some(explained(toks).1).filter(|rest| !rest.is_empty())
+}
+
+/// What follows `EXPLAIN`: whether it says ANALYZE, and the statement it
+/// explains (empty when there is none, as in `EXPLAIN t`).
+fn explained<'a, 's>(toks: &'a [Tok<'s>]) -> (bool, &'a [Tok<'s>]) {
     let mut analyze = false;
     let mut i = 0;
     // Postgres `(ANALYZE, BUFFERS)`, `(ANALYZE false)`.
@@ -476,11 +536,7 @@ fn explain(d: &Dialect, toks: &[Tok]) -> StatementKind {
         analyze = analyze || t.is_any(ANALYZE);
         i += 1;
     }
-    match &toks[i..] {
-        [] => StatementKind::Read,
-        rest if analyze => statement(d, rest),
-        _ => StatementKind::Read,
-    }
+    (analyze, &toks[i.min(toks.len())..])
 }
 
 /// SQLite: a pragma that reports is a read; one given a value, or one that
@@ -1029,7 +1085,11 @@ mod tests {
         };
         let json = "EXPLAIN FORMAT=JSON";
         for (dialect, read, write) in [
-            (at(Product::Postgres, 17, 0, 0), "EXPLAIN", "EXPLAIN"),
+            (
+                at(Product::Postgres, 17, 0, 0),
+                "EXPLAIN (FORMAT JSON, VERBOSE)",
+                "EXPLAIN (FORMAT JSON, VERBOSE)",
+            ),
             (at(Product::MySql, 8, 0, 40), "EXPLAIN FORMAT=TREE", json),
             (at(Product::MySql, 8, 0, 15), json, json),
             (at(Product::MariaDb, 11, 4, 0), json, json),
@@ -1058,6 +1118,61 @@ mod tests {
         let typed = "EXPLAIN ANALYZE DELETE FROM t";
         assert_eq!(explain_statement(&pg, typed), typed);
         assert_eq!(classify(&pg, typed), Write, "as typed, through the gate");
+    }
+
+    /// Analyze runs a read to time it: only a read, only where the engine
+    /// has one, and the gate sees it run.
+    #[test]
+    fn analyze_statement_per_engine() {
+        let at = |product, major, minor, patch| {
+            Dialect::for_server(&ServerInfo {
+                product,
+                version: Version::new(major, minor, patch),
+            })
+        };
+        let read = "SELECT * FROM t";
+        for (dialect, prefix) in [
+            (
+                at(Product::Postgres, 14, 0, 0),
+                Some("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON, VERBOSE)"),
+            ),
+            (at(Product::MySql, 8, 0, 18), Some("EXPLAIN ANALYZE")),
+            (at(Product::MySql, 8, 0, 17), None),
+            (at(Product::MariaDb, 11, 4, 0), Some("ANALYZE FORMAT=JSON")),
+            (at(Product::Sqlite, 3, 46, 0), None),
+        ] {
+            let a = analyze_statement(&dialect, read);
+            assert_eq!(a, prefix.map(|p| format!("{p} {read}")));
+            if let Some(a) = a {
+                assert!(explain_runs(&dialect, &a), "{a}");
+                assert_eq!(classify(&dialect, &a), Read, "{a}");
+            }
+            let explained = explain_statement(&dialect, read);
+            assert!(!explain_runs(&dialect, &explained));
+            assert_eq!(explained_statement(&dialect, &explained), Some(read));
+            assert_eq!(explained_statement(&dialect, read), None);
+            assert_eq!(analyze_statement(&dialect, "DELETE FROM t"), None);
+            assert_eq!(analyze_statement(&dialect, "EXPLAIN SELECT 1"), None);
+        }
+    }
+
+    /// MariaDB's `ANALYZE <statement>` runs it; `ANALYZE t` and
+    /// `ANALYZE TABLE t` read statistics, a write.
+    #[test]
+    fn analyze_runs_its_statement() {
+        let maria = d(Product::MariaDb);
+        let pg = d(Product::Postgres);
+        assert_eq!(classify(&maria, "ANALYZE FORMAT=JSON SELECT 1"), Read);
+        assert_eq!(classify(&maria, "ANALYZE DELETE FROM t"), Write);
+        assert!(explain_runs(&maria, "ANALYZE DELETE FROM t"));
+        assert_eq!(classify(&maria, "ANALYZE TABLE t"), Write);
+        assert_eq!(classify(&maria, "ANALYZE LOCAL TABLE t"), Write);
+        assert!(!explain_runs(&maria, "ANALYZE TABLE t"));
+        assert_eq!(classify(&pg, "ANALYZE VERBOSE orders"), Write);
+        assert!(!explain_runs(&pg, "ANALYZE orders"));
+        assert!(explain_runs(&pg, "EXPLAIN (ANALYZE) SELECT 1"));
+        assert!(!explain_runs(&pg, "EXPLAIN (ANALYZE false) SELECT 1"));
+        assert!(!explain_runs(&pg, "EXPLAIN SELECT 1"));
     }
 
     /// A script is as strict as its strictest statement (a driver

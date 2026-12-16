@@ -1,0 +1,5 @@
+-> Nested loop inner join  (cost=44833 rows=99468) (actual time=0.0599..30.1 rows=296 loops=1)
+    -> Filter: ((i.order_id < 100) and (i.order_id is not null))  (cost=10019 rows=99468) (actual time=0.0498..29.9 rows=296 loops=1)
+        -> Table scan on i  (cost=10019 rows=99468) (actual time=0.0266..27.1 rows=100000 loops=1)
+    -> Single-row index lookup on o using PRIMARY (id=i.order_id)  (cost=0.25 rows=1) (actual time=505e-6..521e-6 rows=1 loops=296)
+

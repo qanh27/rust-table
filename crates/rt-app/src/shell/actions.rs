@@ -26,6 +26,8 @@ const GRID_KEYS: &str = "Grid && !Input";
 pub const CELL_EDITOR: &str = "CellEditor";
 /// Key context of the filter bar.
 pub const FILTER_BAR: &str = "FilterBar";
+/// Key context of the Explain tab's plan tree.
+pub const PLAN: &str = "Plan";
 /// Key context of a destructive confirmation sheet (↵ cancels).
 pub const CONFIRM: &str = "Confirm";
 /// Key context of a sheet whose choice is safe (↵ chooses it).
@@ -92,6 +94,14 @@ gpui_kit::actions!(
         FormatSql,
         /// ⌘⌥E: the plan of the statement at the caret, or those selected.
         ExplainStatement,
+        /// ⌘⌥⇧E: a plan with each step timed (EXPLAIN ANALYZE), which runs
+        /// the statement, after the safety gate: the shown plan's statement,
+        /// or else those ⌘⌥E would explain. Reads only; a write is
+        /// explained without running.
+        AnalyzePlan,
+        /// The Explain tab's plan as a tree, or as the server's own text.
+        ShowPlanTree,
+        ShowPlanRaw,
         /// A run paused at the row cap: the next rows up to the cap.
         LoadMoreRows,
         /// A run paused at the row cap: all the rest.
@@ -200,6 +210,13 @@ gpui_kit::actions!(
 #[action(namespace = workspace, no_json)]
 pub struct ShowResult {
     pub index: Option<usize>,
+}
+
+/// An Explain hint's SQL (an index, ANALYZE), to the clipboard.
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct CopyHintSql {
+    pub index: usize,
 }
 
 gpui_kit::actions!(
@@ -497,6 +514,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-shift-enter", RunAll, Some("SqlEditor > Input")),
         KeyBinding::new("cmd-alt-f", FormatSql, Some(WORKSPACE)),
         KeyBinding::new("cmd-alt-e", ExplainStatement, Some(WORKSPACE)),
+        KeyBinding::new("cmd-alt-shift-e", AnalyzePlan, Some(WORKSPACE)),
         KeyBinding::new("cmd-.", CancelQuery, Some("SqlEditor > Input")),
         // Completion: ⌃Space and ⌥⎋ open the editor's list; ⇥ and ↵
         // accept from it, and fall through to the editor's own when the list
@@ -530,6 +548,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-down", OpenCalendar, Some(CELL_EDITOR)),
         KeyBinding::new("escape", CloseFilters, Some(FILTER_BAR)),
         KeyBinding::new("escape", Cancel, Some(PICKER)),
+        KeyBinding::new("down", SelectNext, Some(PLAN)),
+        KeyBinding::new("up", SelectPrevious, Some(PLAN)),
         KeyBinding::new("down", SelectNext, Some(SIDEBAR)),
         KeyBinding::new("up", SelectPrevious, Some(SIDEBAR)),
         KeyBinding::new("enter", OpenObject, Some(SIDEBAR)),

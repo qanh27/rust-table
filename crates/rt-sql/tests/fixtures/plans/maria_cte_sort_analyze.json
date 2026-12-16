@@ -1,0 +1,107 @@
+{
+  "query_optimization": {
+    "r_total_time_ms": 0.13880456
+  },
+  "query_block": {
+    "select_id": 1,
+    "cost": 71.59499162,
+    "r_loops": 1,
+    "r_total_time_ms": 32.89701406,
+    "filesort": {
+      "sort_key": "c.email",
+      "r_loops": 1,
+      "r_total_time_ms": 3.821582818,
+      "r_used_priority_queue": false,
+      "r_output_rows": 5000,
+      "r_buffer_size": "2047KiB",
+      "r_sort_mode": "packed_sort_key,rowid",
+      "temporary_table": {
+        "nested_loop": [
+          {
+            "table": {
+              "table_name": "<derived2>",
+              "access_type": "ALL",
+              "loops": 1,
+              "r_loops": 1,
+              "rows": 5375,
+              "r_rows": 5000,
+              "cost": 63.21976536,
+              "r_table_time_ms": 0.176630053,
+              "r_other_time_ms": 0.486024251,
+              "filtered": 100,
+              "r_filtered": 100,
+              "attached_condition": "big.customer_id is not null",
+              "materialized": {
+                "query_block": {
+                  "select_id": 2,
+                  "cost": 0.008694283,
+                  "r_loops": 1,
+                  "r_total_time_ms": 9.502655179,
+                  "filesort": {
+                    "sort_key": "orders.customer_id",
+                    "r_loops": 1,
+                    "r_total_time_ms": 1.54913721,
+                    "r_used_priority_queue": false,
+                    "r_output_rows": 5000,
+                    "r_buffer_size": "102KiB",
+                    "r_sort_mode": "sort_key,rowid",
+                    "temporary_table": {
+                      "nested_loop": [
+                        {
+                          "table": {
+                            "table_name": "orders",
+                            "access_type": "index",
+                            "possible_keys": ["orders_customer"],
+                            "key": "orders_customer",
+                            "key_length": "5",
+                            "used_key_parts": ["customer_id"],
+                            "loops": 1,
+                            "r_loops": 1,
+                            "rows": 48375,
+                            "r_rows": 48210,
+                            "cost": 7.132450795,
+                            "r_table_time_ms": 2.100647887,
+                            "r_other_time_ms": 5.422667593,
+                            "r_engine_stats": {
+                              "pages_accessed": 72
+                            },
+                            "filtered": 100,
+                            "r_filtered": 100,
+                            "using_index": true
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "table": {
+              "table_name": "c",
+              "access_type": "eq_ref",
+              "possible_keys": ["PRIMARY"],
+              "key": "PRIMARY",
+              "key_length": "4",
+              "used_key_parts": ["id"],
+              "ref": ["big.customer_id"],
+              "loops": 5375,
+              "r_loops": 5000,
+              "rows": 1,
+              "r_rows": 1,
+              "cost": 4.8223606,
+              "r_table_time_ms": 1.650241252,
+              "r_other_time_ms": 17.52545045,
+              "r_engine_stats": {
+                "pages_accessed": 10032
+              },
+              "filtered": 100,
+              "r_filtered": 100
+            }
+          }
+        ]
+      }
+    }
+  }
+}

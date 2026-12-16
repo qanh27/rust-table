@@ -1,0 +1,40 @@
+---
+source: crates/rt-sql/src/plan/hints.rs
+expression: all
+---
+== pg17_scan_filter.json
+
+== pg17_scan_filter_analyze.json
+step 0 (Seq Scan): Reads all 48,210 rows of orders to keep 120. An index on orders (status) would help.
+    CREATE INDEX "orders_status_idx" ON "public"."orders" ("status")
+
+== pg17_pk_lookup.json
+
+== pg17_pk_lookup_analyze.json
+
+== pg17_func_on_index.json
+
+== pg17_func_on_index_analyze.json
+step 0 (Seq Scan): Reads all 5,000 rows of customers to keep 1.
+
+== pg17_join_agg.json
+
+== pg17_join_agg_analyze.json
+step 2 (HashAggregate): HashAggregate wrote 224 kB to disk. Raise work_mem, or group fewer rows.
+step 6 (Seq Scan): Reads all 5,000 rows of customers to keep 500. An index on customers (country) would help.
+    CREATE INDEX "customers_country_idx" ON "public"."customers" ("country")
+
+== pg17_nested.json
+
+== pg17_nested_analyze.json
+
+== pg17_cte_sort.json
+
+== pg17_cte_sort_analyze.json
+step 3 (Sort): Sort wrote 608 kB to disk. Raise work_mem, or sort fewer rows.
+step 0 (Sort): Sort wrote 296 kB to disk. Raise work_mem, or sort fewer rows.
+
+== pg17_sort_items.json
+
+== pg17_sort_items_analyze.json
+step 0 (Sort): Sort wrote 2.5 MB to disk. Raise work_mem, or sort fewer rows.

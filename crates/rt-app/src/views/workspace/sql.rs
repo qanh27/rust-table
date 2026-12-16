@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// What a run of the editor's statements does with them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Run,
+    /// ⌘⌥E: their plans, nothing run.
+    Explain,
+    /// ⌘⌥⇧E: their plans with each step timed: a read runs.
+    Analyze,
+}
+
 impl WorkspaceWindow {
     /// ⌘E: "SQL Query N", the lowest N the connection's tabs don't use.
     pub(super) fn new_sql_tab(
@@ -59,11 +69,11 @@ impl WorkspaceWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.run_editor(false, false, window, cx);
+        self.run_editor(false, Mode::Run, window, cx);
     }
 
     pub(super) fn run_all(&mut self, _: &RunAll, window: &mut Window, cx: &mut Context<Self>) {
-        self.run_editor(true, false, window, cx);
+        self.run_editor(true, Mode::Run, window, cx);
     }
 
     pub(super) fn explain_statement(
@@ -72,7 +82,7 @@ impl WorkspaceWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.run_editor(false, true, window, cx);
+        self.run_editor(false, Mode::Explain, window, cx);
     }
 
     /// ⌘⌥F: the tab's text,
@@ -109,11 +119,11 @@ impl WorkspaceWindow {
     }
 
     /// The statements ⌘↩ (`all`: ⌘⇧↩) runs, split by the connection's
-    /// dialect, then runs them in turn.
+    /// dialect, then runs them in turn; ⌘⌥E and ⌘⌥⇧E their plans.
     pub(super) fn run_editor(
         &mut self,
         all: bool,
-        explain: bool,
+        mode: Mode,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -126,28 +136,16 @@ impl WorkspaceWindow {
         // Results with pending lines ask first.
         if !self.go_on(
             self.shown_key(),
-            move |w, window, cx| w.run_editor(all, explain, window, cx),
+            move |w, window, cx| w.run_editor(all, mode, window, cx),
             None,
             window,
             cx,
         ) {
             return;
         }
-        let Some(c) = self.ws.current() else { return };
-        let State::Connected { server, .. } = &c.state else {
+        let Some(d) = self.ws.current().and_then(|c| c.dialect()) else {
             return;
         };
-        // A run paused at the row cap is dropped for the new one.
-        let dropped = match *c.activity() {
-            Activity::Running {
-                job,
-                phase: Phase::Paused { .. },
-                ..
-            } => Some(job),
-            Activity::Running { .. } => return,
-            _ => None,
-        };
-        let d = rt_sql::dialect::Dialect::for_server(server);
         let (text, selected) = {
             let e = editor.read(cx);
             (e.value().to_string(), e.selected_range())
@@ -169,23 +167,55 @@ impl WorkspaceWindow {
                 .into_iter()
                 .collect()
         };
-        // ⌘⌥E: each behind the dialect's EXPLAIN.
+        // ⌘⌥E: each behind the dialect's EXPLAIN; ⌘⌥⇧E behind its EXPLAIN
+        // ANALYZE where it is a read, else explained without running.
         let statements = spans
             .into_iter()
             .map(|r| {
                 let sql = &text[r.clone()];
-                let sql = if explain {
-                    rt_sql::classify::explain_statement(&d, sql)
-                } else {
-                    sql.to_string()
+                let explain = || rt_sql::classify::explain_statement(&d, sql);
+                let sql = match mode {
+                    Mode::Run => sql.to_string(),
+                    Mode::Explain => explain(),
+                    Mode::Analyze => {
+                        rt_sql::classify::analyze_statement(&d, sql).unwrap_or_else(explain)
+                    }
                 };
                 (r, sql)
             })
-            .collect::<std::collections::VecDeque<_>>();
+            .collect::<VecDeque<_>>();
+        self.start_run(editor, statements, mode != Mode::Run, window, cx);
+    }
+
+    /// A new run of `editor`'s tab: `statements` in turn, their results
+    /// plans where `plan`. Nothing starts while another statement runs; a
+    /// run paused at the row cap is dropped for it.
+    pub(super) fn start_run(
+        &mut self,
+        editor: Entity<EditorState>,
+        statements: VecDeque<(std::ops::Range<usize>, String)>,
+        plan: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // Nothing to run: nothing changes.
         if statements.is_empty() {
             return;
         }
+        let Some(c) = self.ws.current() else { return };
+        let State::Connected { server, .. } = &c.state else {
+            return;
+        };
+        let dropped = match *c.activity() {
+            Activity::Running {
+                job,
+                phase: Phase::Paused { .. },
+                ..
+            } => Some(job),
+            Activity::Running { .. } => return,
+            _ => None,
+        };
+        let d = rt_sql::dialect::Dialect::for_server(server);
         if let (Some(job), Some(b)) = (dropped, cx.try_global::<Backend>()) {
             b.service.cancel(job);
         }
@@ -194,7 +224,7 @@ impl WorkspaceWindow {
         let run = self.next_run;
         if let Some(t) = self.editors.values_mut().find(|t| t.editor == editor) {
             t.output = Some(RunOutput {
-                plan: explain,
+                plan,
                 ..RunOutput::default()
             });
             t.run = run;
@@ -220,6 +250,9 @@ impl WorkspaceWindow {
             return;
         };
         self.mark_running(&editor, Some(range.clone()), cx);
+        if let Some(out) = self.output_of(&editor, run) {
+            out.statement = Some((range.clone(), sql.clone()));
+        }
         let kind = rt_sql::classify::classify(&d, &sql);
         let read = kind.is_read();
         let to = editor.clone();

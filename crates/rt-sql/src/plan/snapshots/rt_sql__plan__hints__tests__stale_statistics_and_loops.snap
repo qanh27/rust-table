@@ -1,0 +1,13 @@
+---
+source: crates/rt-sql/src/plan/hints.rs
+expression: all
+---
+== pg17_stale_analyze.json
+step 0 (Seq Scan): Estimated 894 rows of stale, got 100,010: the planner's statistics don't match the data.
+    ANALYZE "public"."stale"
+
+== pg17_loop_scan.json
+step 2 (Seq Scan): A nested loop reads all of items once for each row of its other side: about 299 times.
+
+== pg17_loop_scan_analyze.json
+step 2 (Seq Scan): A nested loop reads all of items once for each row of its other side: 299 times.

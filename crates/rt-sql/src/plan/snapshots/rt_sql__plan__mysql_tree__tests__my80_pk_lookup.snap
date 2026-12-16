@@ -1,0 +1,5 @@
+---
+source: crates/rt-sql/src/plan/mysql_tree.rs
+expression: outline(&plan)
+---
+Other "Rows fetched before execution" [table - alias - index -] est 1 cost 0

@@ -20,6 +20,9 @@ pub(crate) fn dialect(server: &ServerInfo) -> Dialect {
         // Plain EXPLAIN lists the VDBE program; the plan is QUERY PLAN.
         explain: "EXPLAIN QUERY PLAN",
         explain_write: "EXPLAIN QUERY PLAN",
+        explain_analyze: None,
+        analyze_table: "ANALYZE",
+        sort_memory: None,
         bool_text: ["0", "1"],
         binary_as_hex: false,
         update_default: false,

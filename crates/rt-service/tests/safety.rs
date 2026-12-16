@@ -80,6 +80,8 @@ fn each_statement_row_under_each_mode() {
         ("SAVEPOINT a", [Run, Run, Run]),
         ("EXPLAIN SELECT 1", [Run, Run, RunReadOnly]),
         ("EXPLAIN ANALYZE DELETE FROM t", [Confirm, Confirm, Refuse]),
+        // Analyze runs the read to time it.
+        ("EXPLAIN ANALYZE SELECT rows 2", [Run, Confirm, RunReadOnly]),
     ];
     with_service(async |service, events, fakes| {
         for (i, mode) in [SafeMode::Off, SafeMode::ConfirmWrites, SafeMode::ReadOnly]

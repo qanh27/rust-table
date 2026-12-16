@@ -1,0 +1,10 @@
+---
+source: crates/rt-sql/src/plan/sqlite.rs
+expression: outline(&plan)
+---
+Subquery "CO-ROUTINE big" [table - alias big index -] est - cost -
+  Scan "SCAN orders" [table - alias orders index -] est - cost -
+  Aggregate "USE TEMP B-TREE FOR GROUP BY" [table - alias - index -] est - cost -
+Scan "SCAN big" [table - alias big index -] est - cost -
+IndexScan "SEARCH c USING INTEGER PRIMARY KEY (rowid=?)" [table - alias c index rowid] est - cost -
+Sort "USE TEMP B-TREE FOR ORDER BY" [table - alias - index -] est - cost -

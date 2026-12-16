@@ -1,0 +1,67 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost": 71.59499162,
+    "filesort": {
+      "sort_key": "c.email",
+      "temporary_table": {
+        "nested_loop": [
+          {
+            "table": {
+              "table_name": "<derived2>",
+              "access_type": "ALL",
+              "loops": 1,
+              "rows": 5375,
+              "cost": 63.21976536,
+              "filtered": 100,
+              "attached_condition": "big.customer_id is not null",
+              "materialized": {
+                "query_block": {
+                  "select_id": 2,
+                  "cost": 0.008694283,
+                  "filesort": {
+                    "sort_key": "orders.customer_id",
+                    "temporary_table": {
+                      "nested_loop": [
+                        {
+                          "table": {
+                            "table_name": "orders",
+                            "access_type": "index",
+                            "possible_keys": ["orders_customer"],
+                            "key": "orders_customer",
+                            "key_length": "5",
+                            "used_key_parts": ["customer_id"],
+                            "loops": 1,
+                            "rows": 48375,
+                            "cost": 7.132450795,
+                            "filtered": 100,
+                            "using_index": true
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "table": {
+              "table_name": "c",
+              "access_type": "eq_ref",
+              "possible_keys": ["PRIMARY"],
+              "key": "PRIMARY",
+              "key_length": "4",
+              "used_key_parts": ["id"],
+              "ref": ["big.customer_id"],
+              "loops": 5375,
+              "rows": 1,
+              "cost": 4.8223606,
+              "filtered": 100
+            }
+          }
+        ]
+      }
+    }
+  }
+}

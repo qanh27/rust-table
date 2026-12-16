@@ -479,8 +479,70 @@ pub(super) fn run_flow() -> Vec<PathBuf> {
         let plan = cx.update(|cx| w.read(cx).plan_shown(0)).unwrap_or_default();
         // The plan names the table (SQLite: "SEARCH rt_m208_… USING …").
         assert!(plan.contains(&t), "{engine:?}: {plan}");
+        // It is read into steps, one of them on the table.
+        let explained = |cx: &mut HeadlessAppContext| cx.update(|cx| w.read(cx).plan_explained());
+        let steps = explained(&mut cx).expect("the plan is read");
+        assert!(
+            steps
+                .plan
+                .steps
+                .iter()
+                .any(|s| rt_app::model::explain::step_name(s).contains(&t)),
+            "{engine:?}: {:?}",
+            steps.plan
+        );
         if engine == Engine::Postgres {
             shots.extend(shot(&mut cx, handle, "sql-editor-plan"));
+        }
+        // A read's plan: ↓ in the tree moves to the next step; Raw shows
+        // the server's text, Tree the steps again.
+        let read = format!("SELECT id FROM {t} WHERE id > 0 ORDER BY id");
+        run(&mut cx, &read, 0..0, "cmd-alt-e");
+        let steps = explained(&mut cx).expect("the read's plan is read");
+        assert!(!steps.plan.analyzed, "{engine:?}: ⌘⌥E runs nothing");
+        if steps.len() > 1 {
+            cx.update_window(handle, |_, window, cx| {
+                w.update(cx, |w, cx| w.focus_plan(window, cx))
+            })
+            .unwrap();
+            let before = cx.update(|cx| w.read(cx).plan_selected()).unwrap();
+            press(
+                &mut cx,
+                handle,
+                &[if before + 1 < steps.len() {
+                    "down"
+                } else {
+                    "up"
+                }],
+            );
+            assert_ne!(
+                cx.update(|cx| w.read(cx).plan_selected()),
+                Some(before),
+                "{engine:?}: the arrow keys move along the tree"
+            );
+        }
+        act(&mut cx, Box::new(rt_app::shell::actions::ShowPlanRaw));
+        assert_eq!(cx.update(|cx| w.read(cx).plan_is_raw()), Some(true));
+        act(&mut cx, Box::new(rt_app::shell::actions::ShowPlanTree));
+        assert_eq!(cx.update(|cx| w.read(cx).plan_is_raw()), Some(false));
+        // Analyze times it, running the read (safe mode Off: unasked; the
+        // confirm flow asks). SQLite has none: the plan stays as it is.
+        act(&mut cx, Box::new(rt_app::shell::actions::AnalyzePlan));
+        if engine != Engine::Sqlite {
+            wait_for(&mut cx, "the timed plan", &|cx| {
+                explained(cx).is_some_and(|e| e.plan.analyzed)
+            });
+        }
+        let timed = explained(&mut cx).expect("a plan is read");
+        assert_eq!(timed.plan.analyzed, engine != Engine::Sqlite, "{engine:?}");
+        if engine != Engine::Sqlite {
+            assert!(timed.summary().starts_with("Ran"), "{engine:?}");
+        }
+        if engine == Engine::Postgres {
+            shots.extend(shot(&mut cx, handle, "sql-editor-plan-analyzed"));
+            cx.update(|cx| rt_app::shell::theme::install(Appearance::Print, cx));
+            shots.extend(shot(&mut cx, handle, "sql-editor-plan-analyzed-print"));
+            cx.update(|cx| rt_app::shell::theme::install(Appearance::Film, cx));
         }
         run(
             &mut cx,

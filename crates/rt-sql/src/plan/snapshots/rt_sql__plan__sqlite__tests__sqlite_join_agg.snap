@@ -1,0 +1,8 @@
+---
+source: crates/rt-sql/src/plan/sqlite.rs
+expression: outline(&plan)
+---
+Scan "SCAN o" [table - alias o index -] est - cost -
+IndexScan "SEARCH c USING INTEGER PRIMARY KEY (rowid=?)" [table - alias c index rowid] est - cost -
+Aggregate "USE TEMP B-TREE FOR GROUP BY" [table - alias - index -] est - cost -
+Sort "USE TEMP B-TREE FOR ORDER BY" [table - alias - index -] est - cost -

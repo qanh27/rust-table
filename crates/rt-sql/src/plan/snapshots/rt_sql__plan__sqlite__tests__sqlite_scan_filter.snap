@@ -1,0 +1,5 @@
+---
+source: crates/rt-sql/src/plan/sqlite.rs
+expression: outline(&plan)
+---
+Scan "SCAN orders" [table - alias orders index -] est - cost -

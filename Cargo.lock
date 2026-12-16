@@ -7410,6 +7410,7 @@ dependencies = [
  "insta",
  "proptest",
  "rt-core",
+ "serde_json",
  "sqlformat",
 ]
 

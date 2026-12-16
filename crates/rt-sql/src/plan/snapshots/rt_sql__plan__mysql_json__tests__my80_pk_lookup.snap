@@ -1,0 +1,6 @@
+---
+source: crates/rt-sql/src/plan/mysql_json.rs
+expression: outline(&plan)
+---
+Other "Select #1" [table - alias - index -] est - cost 1 share 90%
+  IndexScan "Single-row lookup on customers using PRIMARY" [table - alias customers index PRIMARY] est 1 cost 0.1 share 10%

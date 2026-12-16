@@ -66,6 +66,7 @@ mod log;
 mod paging;
 mod persist;
 mod picker_view;
+mod plan;
 mod results;
 mod review;
 mod sheets;
@@ -75,6 +76,8 @@ mod structure;
 mod table;
 
 use export::{csv_option_rows, export_cell, sheet_row};
+use plan::PlanView;
+use sql::Mode;
 use table::{applied, bottom_bar, over_grid, sorted_text, view_toggle, watch};
 
 /// What the window asks its owner to do.
@@ -94,6 +97,8 @@ pub struct WorkspaceWindow {
     next_run: u64,
     filter: Entity<InputState>,
     sidebar_focus: FocusHandle,
+    /// The Explain tab's tree (↑ and ↓ move its selection).
+    plan_focus: FocusHandle,
     list: UniformListScrollHandle,
     _filter_events: Subscription,
     /// The one sheet up.
@@ -494,8 +499,10 @@ struct RunOutput {
     /// The running statement's: what it has streamed, its open grid.
     tally: Tally,
     open_grid: Option<usize>,
-    /// ⌘⌥E's run: its results are plans, shown as text.
+    /// ⌘⌥E's run: its results are plans.
     plan: bool,
+    /// The statement running and where it is in the editor, as sent.
+    statement: Option<(std::ops::Range<usize>, String)>,
 }
 
 impl RunOutput {
@@ -513,8 +520,8 @@ struct ResultGrid {
     took: Option<Duration>,
     /// Widths measured from its first rows.
     measured: bool,
-    /// A plan's column names and rows, kept to show it as text.
-    plan: Option<(Vec<String>, Vec<Vec<Value>>)>,
+    /// A plan: its rows, kept to read and to show as text.
+    plan: Option<PlanView>,
     /// Its columns as the server named them (their origins).
     meta: std::sync::Arc<[rt_core::ColumnMeta]>,
     /// Its statement, once it ended as a read (run again after a commit).
@@ -743,6 +750,7 @@ impl WorkspaceWindow {
             next_run: 0,
             filter,
             sidebar_focus: cx.focus_handle().tab_stop(true),
+            plan_focus: cx.focus_handle().tab_stop(true),
             list: UniformListScrollHandle::new(),
             _filter_events,
             sheet: None,
@@ -962,6 +970,10 @@ impl Render for WorkspaceWindow {
             .on_action(cx.listener(Self::run_statement))
             .on_action(cx.listener(Self::format_sql))
             .on_action(cx.listener(Self::explain_statement))
+            .on_action(cx.listener(Self::analyze_plan))
+            .on_action(cx.listener(Self::show_plan_tree))
+            .on_action(cx.listener(Self::show_plan_raw))
+            .on_action(cx.listener(Self::copy_hint_sql))
             .on_action(cx.listener(Self::run_all))
             .on_action(cx.listener(Self::load_more_rows))
             .on_action(cx.listener(Self::load_all_rows))

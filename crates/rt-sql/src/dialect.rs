@@ -28,15 +28,26 @@ pub struct Dialect {
     /// default could make the splitter and classifier read a statement
     /// differently from the server.
     pub lexical_session: Option<&'static str>,
-    /// What ⌘⌥E puts before a statement to show its plan as text, never
-    /// running it: `EXPLAIN`, MySQL 8.0.16+'s `EXPLAIN FORMAT=TREE`,
-    /// `EXPLAIN FORMAT=JSON` on older MySQL and MariaDB, SQLite's
-    /// `EXPLAIN QUERY PLAN`.
+    /// What ⌘⌥E puts before a statement to show its plan, never running
+    /// it, in a form `plan::parse` reads: Postgres's JSON, MySQL 8.0.16+'s
+    /// `EXPLAIN FORMAT=TREE`, `EXPLAIN FORMAT=JSON` on older MySQL and
+    /// MariaDB, SQLite's `EXPLAIN QUERY PLAN`.
     pub explain: &'static str,
     /// The same for a statement that isn't a read: MySQL's TREE format
     /// can't show an UPDATE or DELETE (8.4: "not executable by iterator
     /// executor"), so JSON there.
     pub explain_write: &'static str,
+    /// What runs a read to time each step of its plan: Postgres's
+    /// `EXPLAIN (ANALYZE, …)`, MySQL 8.0.18+'s `EXPLAIN ANALYZE`,
+    /// MariaDB's `ANALYZE FORMAT=JSON`; `None` where there is none
+    /// (SQLite, older MySQL).
+    pub explain_analyze: Option<&'static str>,
+    /// What reads a table's statistics again, before its name: `ANALYZE`,
+    /// MySQL's `ANALYZE TABLE`. A plan hint suggests it.
+    pub analyze_table: &'static str,
+    /// The setting that gives a sort more memory before it spills to disk,
+    /// where there is one to name.
+    pub sort_memory: Option<&'static str>,
     /// How a bool cell's editor writes false and true: Postgres
     /// takes `false`/`true`; MySQL and SQLite store 0 and 1.
     pub bool_text: [&'static str; 2],

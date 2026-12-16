@@ -9,6 +9,7 @@ pub mod dialect;
 pub mod engines;
 pub mod filter;
 pub mod format;
+pub mod plan;
 pub mod quote;
 pub mod session;
 pub mod split;

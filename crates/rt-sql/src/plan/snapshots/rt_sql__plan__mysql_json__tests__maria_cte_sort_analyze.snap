@@ -1,0 +1,16 @@
+---
+source: crates/rt-sql/src/plan/mysql_json.rs
+expression: outline(&plan)
+---
+analysed; planning 0.14 ms, execution 33.16 ms
+Other "Select #1" [table - alias - index -] est - cost 71.59 | rows - loops 1 ms 33.16 removed - share 0%
+  Sort "Sort" [table - alias - index -] est - cost 68.04 | rows - loops 1 ms 33.16 removed - share 12%
+    Other "Temporary table" [table - alias - index -] est - cost 68.04 | rows - loops - ms 29.34 removed - share 0%
+      Join(NestedLoop) "Nested loop" [table - alias - index -] est - cost 68.04 | rows - loops - ms 29.34 removed - share 0%
+        Scan "Table scan on <derived2>" [table - alias <derived2> index -] est 5375 cost 63.22 | rows 5000 loops 1 ms 10.17 removed 0 share 2% filter: big.customer_id is not null
+          Other "Materialized" [table - alias - index -] est - cost 0.01 | rows - loops - ms 9.5 removed - share 0%
+            Other "Select #2" [table - alias - index -] est - cost 0.01 | rows - loops 1 ms 9.5 removed - share 1%
+              Sort "Sort" [table - alias - index -] est - cost 7.13 | rows - loops 1 ms 9.07 removed - share 5%
+                Other "Temporary table" [table - alias - index -] est - cost 7.13 | rows - loops - ms 7.52 removed - share 0%
+                  IndexOnlyScan "Full index scan on orders using orders_customer" [table - alias orders index orders_customer] est 48375 cost 7.13 | rows 48210 loops 1 ms 7.52 removed - share 23%
+        IndexScan "Unique index lookup on c using PRIMARY" [table - alias c index PRIMARY] est 1 cost 4.82 | rows 1 loops 5000 ms 0 removed - share 58%

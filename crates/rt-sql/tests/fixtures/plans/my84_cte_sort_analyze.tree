@@ -1,0 +1,8 @@
+-> Nested loop inner join  (cost=2.59e+6 rows=25.7e+6) (actual time=12.8..15.3 rows=5000 loops=1)
+    -> Sort: c.email  (cost=504 rows=5000) (actual time=5.92..6.08 rows=5000 loops=1)
+        -> Table scan on c  (cost=504 rows=5000) (actual time=0.146..0.622 rows=5000 loops=1)
+    -> Index lookup on big using <auto_key0> (customer_id=c.id)  (cost=10230..10232 rows=10) (actual time=0.00165..0.00174 rows=1 loops=5000)
+        -> Materialize CTE big  (cost=10230..10230 rows=5147) (actual time=6.87..6.87 rows=5000 loops=1)
+            -> Group aggregate: count(0)  (cost=9715 rows=5147) (actual time=0.558..4.72 rows=5000 loops=1)
+                -> Covering index scan on orders using orders_customer  (cost=4878 rows=48375) (actual time=0.167..2.93 rows=48210 loops=1)
+

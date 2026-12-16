@@ -1,0 +1,6 @@
+---
+source: crates/rt-sql/src/plan/postgres.rs
+expression: outline(&plan)
+---
+analysed; planning 0.15 ms, execution 4.48 ms
+Scan "Seq Scan" [table orders alias orders index -] est 127 cost 910.62 | rows 120 loops 1 ms 4.44 removed 48090 share 100% filter: (orders.status = 'open'::text)

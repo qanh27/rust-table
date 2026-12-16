@@ -1,0 +1,7 @@
+---
+source: crates/rt-sql/src/plan/mysql_tree.rs
+expression: outline(&plan)
+---
+analysed; planning - ms, execution - ms
+Filter "Filter: (orders.`status` = 'open')" [table - alias - index -] est 4838 cost 4878 | rows 120 loops 1 ms 8.76 removed 48090 share 26% filter: (orders.`status` = 'open')
+  Scan "Table scan on orders" [table - alias orders index -] est 48375 cost 4878 | rows 48210 loops 1 ms 6.51 removed - share 74%

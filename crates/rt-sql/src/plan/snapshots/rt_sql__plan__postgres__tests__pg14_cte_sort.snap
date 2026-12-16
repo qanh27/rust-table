@@ -1,0 +1,10 @@
+---
+source: crates/rt-sql/src/plan/postgres.rs
+expression: outline(&plan)
+---
+Sort "Sort" [table - alias - index -] est 5000 cost 1613.48 share 20%
+  Join(Hash) "Hash Join" [table - alias - index -] est 5000 cost 1293.79 share 8% join: (orders.customer_id = c.id)
+    Aggregate "HashAggregate" [table - alias - index -] est 5000 cost 1081.15 share 18%
+      Scan "Seq Scan" [table orders alias orders index -] est 48210 cost 790.1 share 49%
+    Other "Hash" [table - alias - index -] est 5000 cost 87 share 0%
+      Scan "Seq Scan" [table customers alias c index -] est 5000 cost 87 share 5%

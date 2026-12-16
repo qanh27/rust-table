@@ -1,0 +1,5 @@
+---
+source: crates/rt-sql/src/plan/sqlite.rs
+expression: outline(&plan)
+---
+IndexScan "SEARCH customers USING INTEGER PRIMARY KEY (rowid=?)" [table - alias customers index rowid] est - cost -

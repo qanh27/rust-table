@@ -1,0 +1,78 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Sort",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Startup Cost": 14980.32,
+      "Total Cost": 15230.32,
+      "Plan Rows": 100000,
+      "Plan Width": 13,
+      "Actual Startup Time": 56.928,
+      "Actual Total Time": 65.152,
+      "Actual Rows": 100000,
+      "Actual Loops": 1,
+      "Output": ["order_id", "sku", "qty"],
+      "Sort Key": ["items.sku", "items.qty"],
+      "Sort Method": "external merge",
+      "Sort Space Used": 2608,
+      "Sort Space Type": "Disk",
+      "Shared Hit Blocks": 547,
+      "Shared Read Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 961,
+      "Temp Written Blocks": 1045,
+      "Plans": [
+        {
+          "Node Type": "Seq Scan",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Relation Name": "items",
+          "Schema": "public",
+          "Alias": "items",
+          "Startup Cost": 0.00,
+          "Total Cost": 1541.00,
+          "Plan Rows": 100000,
+          "Plan Width": 13,
+          "Actual Startup Time": 0.011,
+          "Actual Total Time": 3.784,
+          "Actual Rows": 100000,
+          "Actual Loops": 1,
+          "Output": ["order_id", "sku", "qty"],
+          "Shared Hit Blocks": 541,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        }
+      ]
+    },
+    "Planning": {
+      "Shared Hit Blocks": 49,
+      "Shared Read Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+    },
+    "Planning Time": 0.078,
+    "Triggers": [
+    ],
+    "Execution Time": 67.145
+  }
+]

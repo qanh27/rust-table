@@ -1,0 +1,63 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Hash Join",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Join Type": "Inner",
+      "Startup Cost": 11.38,
+      "Total Cost": 1372.01,
+      "Plan Rows": 139,
+      "Plan Width": 61,
+      "Output": ["o.id", "o.customer_id", "o.status", "o.total", "o.placed", "i.order_id", "i.sku", "i.qty"],
+      "Inner Unique": true,
+      "Hash Cond": "(i.order_id = o.id)",
+      "Plans": [
+        {
+          "Node Type": "Seq Scan",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Relation Name": "items",
+          "Schema": "public",
+          "Alias": "i",
+          "Startup Cost": 0.00,
+          "Total Cost": 1190.20,
+          "Plan Rows": 64920,
+          "Plan Width": 40,
+          "Output": ["i.order_id", "i.sku", "i.qty"]
+        },
+        {
+          "Node Type": "Hash",
+          "Parent Relationship": "Inner",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 10.09,
+          "Total Cost": 10.09,
+          "Plan Rows": 103,
+          "Plan Width": 21,
+          "Output": ["o.id", "o.customer_id", "o.status", "o.total", "o.placed"],
+          "Plans": [
+            {
+              "Node Type": "Index Scan",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Scan Direction": "Forward",
+              "Index Name": "orders_pkey",
+              "Relation Name": "orders",
+              "Schema": "public",
+              "Alias": "o",
+              "Startup Cost": 0.29,
+              "Total Cost": 10.09,
+              "Plan Rows": 103,
+              "Plan Width": 21,
+              "Output": ["o.id", "o.customer_id", "o.status", "o.total", "o.placed"],
+              "Index Cond": "(o.id < 100)"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

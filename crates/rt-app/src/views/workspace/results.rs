@@ -40,9 +40,12 @@ impl WorkspaceWindow {
                     rows: Vec::new(),
                 };
                 let grid = DataGrid::state(data, Default::default(), None, window, cx);
-                let plan = out
-                    .plan
-                    .then(|| (columns.iter().map(|m| m.name.clone()).collect(), Vec::new()));
+                let plan = out.plan.then(|| {
+                    PlanView::new(
+                        columns.iter().map(|m| m.name.clone()).collect(),
+                        out.statement.clone(),
+                    )
+                });
                 out.grids.push(ResultGrid {
                     grid,
                     rows: 0,
@@ -64,8 +67,8 @@ impl WorkspaceWindow {
                 out.tally.returned += batch.len() as u64;
                 if let Some(g) = out.open_grid.and_then(|i| out.grids.get_mut(i)) {
                     g.rows += batch.len();
-                    if let Some((_, rows)) = &mut g.plan {
-                        rows.extend(batch.iter().cloned());
+                    if let Some(v) = &mut g.plan {
+                        v.rows.extend(batch.iter().cloned());
                     }
                     if g.measured {
                         data_grid::append_rows(&g.grid, batch, cx);
@@ -106,6 +109,8 @@ impl WorkspaceWindow {
         took: Option<Duration>,
         cx: &mut Context<Self>,
     ) {
+        // The result's own connection's, not the one in front now.
+        let dialect = self.editor_tab(editor).and_then(|(c, _)| c.dialect());
         let Some(out) = self.output_of(editor, run) else {
             return;
         };
@@ -121,6 +126,14 @@ impl WorkspaceWindow {
             .map(|(i, _)| i)
             .collect();
         let check = read && result.is_ok() && !out.plan;
+        // A plan is read once all of it has come.
+        if let Some(d) = dialect.filter(|_| out.plan) {
+            for g in out.grids.iter_mut().filter(|g| g.took.is_none()) {
+                if let Some(v) = &mut g.plan {
+                    v.ended(&d);
+                }
+            }
+        }
         let ended: Vec<usize> = ended
             .into_iter()
             .filter(|&i| {
@@ -469,8 +482,8 @@ impl WorkspaceWindow {
     /// The current SQL tab's plan `i` as shown (tests).
     pub fn plan_shown(&self, i: usize) -> Option<String> {
         let out = self.current_sql()?.output.as_ref()?;
-        let (columns, rows) = out.grids.get(i)?.plan.as_ref()?;
-        Some(workspace::plan_text(columns, rows))
+        let v = out.grids.get(i)?.plan.as_ref()?;
+        Some(workspace::plan_text(&v.columns, &v.rows))
     }
 
     /// The current SQL tab's result `i`'s grid (tests).

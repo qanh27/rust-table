@@ -1,0 +1,9 @@
+---
+source: crates/rt-sql/src/plan/postgres.rs
+expression: outline(&plan)
+---
+analysed; planning 0.27 ms, execution 15.17 ms
+Join(Hash) "Hash Join" [table - alias - index -] est 201 cost 1814.72 | rows 296 loops 1 ms 15.13 removed - share 53% join: (i.order_id = o.id)
+  Scan "Seq Scan" [table items alias i index -] est 100000 cost 1541 | rows 100000 loops 1 ms 7.06 removed - share 47%
+  Other "Hash" [table - alias - index -] est 97 cost 9.99 | rows 99 loops 1 ms 0.02 removed - share 0%
+    IndexScan "Index Scan" [table orders alias o index orders_pkey] est 97 cost 9.99 | rows 99 loops 1 ms 0.01 removed - share 0%

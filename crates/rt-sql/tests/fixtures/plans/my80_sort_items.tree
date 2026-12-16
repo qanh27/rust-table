@@ -1,0 +1,3 @@
+-> Sort: items.sku, items.qty  (cost=10019 rows=99468)
+    -> Table scan on items  (cost=10019 rows=99468)
+

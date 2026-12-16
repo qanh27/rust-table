@@ -1,0 +1,3 @@
+-> Filter: (orders.`status` = 'open')  (cost=4878 rows=4838)
+    -> Table scan on orders  (cost=4878 rows=48375)
+

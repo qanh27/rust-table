@@ -1,0 +1,7 @@
+---
+source: crates/rt-sql/src/plan/postgres.rs
+expression: outline(&plan)
+---
+analysed; planning 0.08 ms, execution 67.15 ms
+Sort "Sort" [table - alias - index -] est 100000 cost 15230.32 | rows 100000 loops 1 ms 65.15 removed - share 94% spilled 2608 kB
+  Scan "Seq Scan" [table items alias items index -] est 100000 cost 1541 | rows 100000 loops 1 ms 3.78 removed - share 6%

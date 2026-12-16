@@ -361,6 +361,24 @@ pub(super) fn confirm_flow() -> Vec<PathBuf> {
             let a = submit(&mut cx, sql, true);
             assert!(matches!(a, Activity::Done { .. }), "{sql}: {a:?}");
         }
+        // Analyze runs a read to time it: asked about, saying so.
+        let d = current(&mut cx).dialect().unwrap();
+        if let Some(sql) = rt_sql::classify::analyze_statement(&d, &format!("SELECT id FROM {t}")) {
+            cx.update_window(handle, |_, window, cx| {
+                w.update(cx, |w, cx| w.run(&sql, window, cx))
+            })
+            .unwrap();
+            cx.run_until_parked();
+            wait_for(&mut cx, "the sheet", &|cx| asked(cx).is_some());
+            let note = cx
+                .update(|cx| w.read(cx).confirm_note())
+                .unwrap_or_default();
+            assert!(note.contains("time each step"), "{engine:?}: {note}");
+            act(&mut cx, Box::new(Cancel));
+            wait_for(&mut cx, "the cancel", &|cx| {
+                !matches!(current(cx).activity().clone(), Activity::Running { .. })
+            });
+        }
         let delete = format!("DELETE FROM {t} WHERE id = 1");
         if engine == Engine::Sqlite {
             // The sheet, over the SQL tab.
