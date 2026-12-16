@@ -205,4 +205,20 @@ async fn a_row_key_finds_its_row_and_no_neighbour() {
         [t("keyed"), t("keyed_real")],
     )
     .await;
+    let setup = vec![
+        "CREATE TABLE keyed (f DOUBLE, \"at\" TIMESTAMPTZ, id BIGINT, label VARCHAR, \
+         PRIMARY KEY (f, \"at\", id))"
+            .to_string(),
+        keyed_rows(|t| format!("'{t}+13'")).replace("(f, at,", "(f, \"at\","),
+        "CREATE TABLE keyed_real (r FLOAT PRIMARY KEY, label VARCHAR)".to_string(),
+        REAL_ROWS.to_string(),
+    ];
+    let t = |n: &str| TableRef::in_schema("main", n);
+    check(
+        "duckdb",
+        rt_testutil::duckdb(),
+        &setup,
+        [t("keyed"), t("keyed_real")],
+    )
+    .await;
 }

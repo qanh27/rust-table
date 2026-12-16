@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// What the user picks for a connection. Later: SqlServer, ClickHouse, DuckDb,
+/// What the user picks for a connection. Later: SqlServer, ClickHouse,
 /// Redis, MongoDb.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -10,6 +10,7 @@ pub enum Engine {
     Postgres,
     MySql,
     Sqlite,
+    DuckDb,
 }
 
 /// Static facts about an engine, known before connecting (list, form, URLs).
@@ -37,10 +38,23 @@ pub struct EngineInfo {
     pub schemas_in_database: bool,
     /// The schema the sidebar opens on when the database has it.
     pub default_schema: Option<&'static str>,
+    /// The names a file of this engine goes by (file engines): how an
+    /// empty or unreadable file is told apart, and the app's file types.
+    pub file_extensions: &'static [&'static str],
+    /// A database can live in memory, with no file (`MEMORY`).
+    pub in_memory: bool,
+    /// SQL can read and write files on this Mac and load extensions
+    /// (DuckDB): the connection can turn that off.
+    pub reads_files: bool,
 }
 
 impl Engine {
-    pub const ALL: [Engine; 3] = [Engine::Postgres, Engine::MySql, Engine::Sqlite];
+    pub const ALL: [Engine; 4] = [
+        Engine::Postgres,
+        Engine::MySql,
+        Engine::Sqlite,
+        Engine::DuckDb,
+    ];
 
     /// The one place for per-engine static facts;
     /// engine behaviour stays in `Dialect::for_server` and `rt_driver::connect`.
@@ -56,6 +70,9 @@ impl Engine {
                 one_database_per_connection: true,
                 schemas_in_database: true,
                 default_schema: Some("public"),
+                file_extensions: &[],
+                in_memory: false,
+                reads_files: false,
             },
             Engine::MySql => EngineInfo {
                 name: "MySQL",
@@ -67,6 +84,9 @@ impl Engine {
                 one_database_per_connection: false,
                 schemas_in_database: false,
                 default_schema: None,
+                file_extensions: &[],
+                in_memory: false,
+                reads_files: false,
             },
             Engine::Sqlite => EngineInfo {
                 name: "SQLite",
@@ -78,6 +98,24 @@ impl Engine {
                 one_database_per_connection: false,
                 schemas_in_database: false,
                 default_schema: None,
+                file_extensions: &["sqlite", "sqlite3", "db", "db3", "s3db"],
+                in_memory: false,
+                reads_files: false,
+            },
+            Engine::DuckDb => EngineInfo {
+                name: "DuckDB",
+                schemes: &["duckdb"],
+                default_port: None,
+                socket_query: "",
+                // The file's own name (`current_database()`), read at connect.
+                default_database: None,
+                system_databases: &["system", "temp"],
+                one_database_per_connection: false,
+                schemas_in_database: true,
+                default_schema: Some("main"),
+                file_extensions: &["duckdb", "ddb", "db"],
+                in_memory: true,
+                reads_files: true,
             },
         }
     }
@@ -99,14 +137,24 @@ pub enum Product {
     MySql,
     MariaDb,
     Sqlite,
+    DuckDb,
 }
 
 impl Product {
+    pub const ALL: [Product; 5] = [
+        Product::Postgres,
+        Product::MySql,
+        Product::MariaDb,
+        Product::Sqlite,
+        Product::DuckDb,
+    ];
+
     pub fn engine(self) -> Engine {
         match self {
             Product::Postgres => Engine::Postgres,
             Product::MySql | Product::MariaDb => Engine::MySql,
             Product::Sqlite => Engine::Sqlite,
+            Product::DuckDb => Engine::DuckDb,
         }
     }
 
@@ -117,6 +165,7 @@ impl Product {
             Product::MySql => "MySQL",
             Product::MariaDb => "MariaDB",
             Product::Sqlite => "SQLite",
+            Product::DuckDb => "DuckDB",
         }
     }
 }

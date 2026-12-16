@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds rust-table.app: a universal
-# release binary, Info.plist (bundle id, SQLite document types), the icon,
+# release binary, Info.plist (bundle id, SQLite and DuckDB document types), the icon,
 # the licence notices (cargo-about, plus the bundled fonts' and icons'),
 # ad-hoc signed. Run from anywhere; writes target/app/rust-table.app.
 #
@@ -89,6 +89,13 @@ cat > "$app/Contents/Info.plist" <<PLIST
       <array><string>sqlite</string><string>sqlite3</string><string>db</string><string>db3</string><string>s3db</string></array>
       <key>LSItemContentTypes</key>
       <array><string>org.sqlite.sqlite3</string><string>public.database</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>DuckDB database</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array><string>duckdb</string><string>ddb</string></array>
     </dict>
   </array>
 </dict>

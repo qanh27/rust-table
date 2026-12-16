@@ -27,6 +27,7 @@ pub enum Kind {
     Postgres,
     MySql,
     Sqlite,
+    DuckDb,
 }
 
 /// A database created for one test. Dropped (or its file removed) on drop.
@@ -70,6 +71,30 @@ pub fn sqlite() -> TestDb {
         url: format!("sqlite://{path}"),
         name: path,
         admin_url: String::new(),
+    }
+}
+
+/// A fresh DuckDB file in the temp directory. Always available. Set up
+/// through the driver's shared instance, as sessions open it.
+pub fn duckdb() -> TestDb {
+    let path = std::env::temp_dir().join(format!("{}.duckdb", unique_name()));
+    let path = path.to_string_lossy().into_owned();
+    if let Err(e) = rt_driver::shared_connection(std::path::Path::new(&path)) {
+        panic!("creating {path}: {e}");
+    }
+    TestDb {
+        kind: Kind::DuckDb,
+        url: format!("duckdb://{path}"),
+        name: path,
+        admin_url: String::new(),
+    }
+}
+
+impl TestDb {
+    fn duck(&self) -> Result<rt_driver::SharedConnection> {
+        Ok(rt_driver::shared_connection(std::path::Path::new(
+            &self.name,
+        ))?)
     }
 }
 
@@ -159,7 +184,7 @@ fn exec_admin(kind: Kind, admin_url: &str, sql: &str) -> Result<()> {
                 conn.query_drop(sql).await?;
                 conn.disconnect().await?;
             }
-            Kind::Sqlite => bail!("SQLite has no server"),
+            Kind::Sqlite | Kind::DuckDb => bail!("a file database has no server"),
         }
         Ok(())
     })
@@ -171,6 +196,18 @@ impl TestDb {
         &self.name
     }
 
+    /// The name the catalog lists the database by: DuckDB's is its file's
+    /// stem.
+    pub fn database(&self) -> String {
+        match self.kind {
+            Kind::DuckDb => std::path::Path::new(&self.name)
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            _ => self.name.clone(),
+        }
+    }
+
     /// Run a SQL script (several statements) against this database.
     pub fn exec(&self, script: &str) -> Result<()> {
         match self.kind {
@@ -178,6 +215,7 @@ impl TestDb {
                 rusqlite::Connection::open(&self.name)?.execute_batch(script)?;
                 Ok(())
             }
+            Kind::DuckDb => Ok(self.duck()?.execute_batch(script)?),
             Kind::Postgres | Kind::MySql => exec_admin(self.kind, &self.url, script),
         }
     }
@@ -189,6 +227,13 @@ impl TestDb {
         let (engine, endpoint, user, password, database) = match self.kind {
             Kind::Sqlite => (
                 Engine::Sqlite,
+                Endpoint::File(self.name.clone().into()),
+                None,
+                None,
+                None,
+            ),
+            Kind::DuckDb => (
+                Engine::DuckDb,
                 Endpoint::File(self.name.clone().into()),
                 None,
                 None,
@@ -219,6 +264,7 @@ impl TestDb {
                 ssh: None,
                 startup_sql: None,
                 keep_audit_values: false,
+                deny_file_access: false,
             },
             password,
         ))
@@ -231,7 +277,10 @@ impl TestDb {
         user: &str,
         password: &str,
     ) -> Result<(rt_core::ConnectionConfig, Option<rt_core::Secret>)> {
-        anyhow::ensure!(self.kind != Kind::Sqlite, "SQLite has no users");
+        anyhow::ensure!(
+            !matches!(self.kind, Kind::Sqlite | Kind::DuckDb),
+            "a file database has no users"
+        );
         let scheme_end = self.url.find("://").context("URL has no scheme")? + 3;
         let at = self.url.rfind('@').context("URL has no user")?;
         let url = format!(
@@ -248,6 +297,14 @@ impl TestDb {
         match self.kind {
             Kind::Sqlite => {
                 let conn = rusqlite::Connection::open(&self.name)?;
+                for (i, s) in statements.iter().enumerate() {
+                    conn.execute_batch(s)
+                        .with_context(|| format!("statement {i}: {s}"))?;
+                }
+                Ok(())
+            }
+            Kind::DuckDb => {
+                let conn = self.duck()?;
                 for (i, s) in statements.iter().enumerate() {
                     conn.execute_batch(s)
                         .with_context(|| format!("statement {i}: {s}"))?;
@@ -318,6 +375,17 @@ impl TestDb {
                 })?;
                 Ok(rows.collect::<std::result::Result<_, _>>()?)
             }
+            Kind::DuckDb => {
+                let conn = self.duck()?;
+                if !setup.is_empty() {
+                    conn.execute_batch(setup)?;
+                }
+                // DuckDB's own text for each value, as its CLI prints them.
+                let mut stmt =
+                    conn.prepare(&format!("SELECT CAST(#1 AS VARCHAR) FROM ({query})"))?;
+                let rows = stmt.query_map([], |row| row.get::<_, Option<String>>(0))?;
+                Ok(rows.collect::<std::result::Result<_, _>>()?)
+            }
             Kind::Postgres => block_on(async {
                 let (client, conn) =
                     tokio_postgres::connect(&self.url, tokio_postgres::NoTls).await?;
@@ -363,6 +431,10 @@ impl Drop for TestDb {
     fn drop(&mut self) {
         let result = match self.kind {
             Kind::Sqlite => std::fs::remove_file(&self.name).map_err(anyhow::Error::from),
+            Kind::DuckDb => {
+                let _ = std::fs::remove_file(format!("{}.wal", self.name));
+                std::fs::remove_file(&self.name).map_err(anyhow::Error::from)
+            }
             Kind::Postgres => exec_admin(
                 self.kind,
                 &self.admin_url,
@@ -415,6 +487,7 @@ pub fn config_from_url(
             ssh: None,
             startup_sql: None,
             keep_audit_values: false,
+            deny_file_access: false,
         },
         p.password,
     ))

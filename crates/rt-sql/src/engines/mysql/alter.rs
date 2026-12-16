@@ -10,6 +10,7 @@ use crate::schema_diff::{Alter, constraint, index_columns, list};
 pub(crate) static ALTER: Alter = Alter {
     transactional: false,
     rebuilds: false,
+    around_rebuild: None,
     index_build: None,
     header: &[
         "MySQL commits each statement on its own: if one fails, the ones before it stay done.",

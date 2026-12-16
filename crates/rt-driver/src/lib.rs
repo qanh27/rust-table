@@ -1,5 +1,6 @@
 //! Engine sessions: the only crate that imports driver, SSH or TLS crates.
 
+mod duckdb;
 pub mod errors;
 mod mysql;
 mod postgres;
@@ -14,6 +15,7 @@ use std::net::SocketAddr;
 
 use rt_core::{ConnectionConfig, DbError, Engine, Secret};
 
+pub use duckdb::{SharedConnection, shared_connection};
 pub use session::{
     BATCH_ROWS, CHANNEL_EVENTS, Cancel, CancelHandle, ExecOutcome, ResultEvent, ResultRx, ResultTx,
     RowBatch, Session, result_channel,
@@ -29,6 +31,7 @@ pub async fn connect(
 ) -> Result<Box<dyn Session>, DbError> {
     match cfg.engine {
         Engine::Sqlite => sqlite::connect(cfg).await,
+        Engine::DuckDb => duckdb::connect(cfg).await,
         Engine::Postgres => postgres::connect(cfg, secret, via).await,
         Engine::MySql => mysql::connect(cfg, secret, via).await,
     }

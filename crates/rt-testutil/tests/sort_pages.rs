@@ -146,4 +146,5 @@ async fn sorted_pages_match_a_hand_written_order_by() {
         check("mariadb 11.4", db, true).await;
     }
     check("sqlite", rt_testutil::sqlite(), true).await;
+    check("duckdb", rt_testutil::duckdb(), false).await;
 }

@@ -153,28 +153,35 @@ pub fn file_url_path(rest: &str) -> std::path::PathBuf {
     std::path::PathBuf::from(String::from_utf8_lossy(&out).into_owned())
 }
 
-/// Names a SQLite file goes by when it can't be read.
-const SQLITE_EXTENSIONS: [&str; 5] = ["sqlite", "sqlite3", "db", "db3", "s3db"];
-
-/// Whether `path` opens as SQLite:
-/// SQLite's header, or an empty or unreadable file with a SQLite name.
-pub fn is_sqlite_file(path: &Path) -> bool {
+/// The engine a file opens with: SQLite's header, DuckDB's (`DUCK` at
+/// byte 8), or for an empty or unreadable file, the first engine whose
+/// names (`EngineInfo::file_extensions`) it has.
+pub fn file_engine(path: &Path) -> Option<Engine> {
     use std::io::Read;
-    let named = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| SQLITE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+    let named = || {
+        let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+        Engine::ALL
+            .into_iter()
+            .find(|e| e.info().file_extensions.contains(&ext.as_str()))
+    };
     let mut head = [0u8; 16];
     match std::fs::File::open(path).and_then(|mut f| f.read(&mut head)) {
-        Ok(16) => &head == b"SQLite format 3\0",
-        Ok(0) | Err(_) => named,
-        Ok(_) => false,
+        Ok(16) if &head == b"SQLite format 3\0" => Some(Engine::Sqlite),
+        Ok(n) if n >= 12 && &head[8..12] == b"DUCK" => Some(Engine::DuckDb),
+        Ok(0) | Err(_) => named(),
+        Ok(_) => None,
     }
 }
 
-/// The connection a dropped or opened file uses: a saved one to the same
-/// file, else a new one (not saved) named after it, Local, in `safe`.
-pub fn for_file(path: &Path, saved: &Connections, safe: SafeMode) -> ConnectionConfig {
+/// The connection a dropped or opened file uses: a saved one of `engine`
+/// to the same file, else a new one (not saved) named after it, Local, in
+/// `safe`.
+pub fn for_file(
+    path: &Path,
+    engine: Engine,
+    saved: &Connections,
+    safe: SafeMode,
+) -> ConnectionConfig {
     let same = |p: &Path| {
         p == path
             || std::fs::canonicalize(p)
@@ -185,7 +192,7 @@ pub fn for_file(path: &Path, saved: &Connections, safe: SafeMode) -> ConnectionC
     if let Some(c) = saved
         .connections
         .iter()
-        .find(|c| c.engine == Engine::Sqlite && matches!(&c.endpoint, Endpoint::File(p) if same(p)))
+        .find(|c| c.engine == engine && matches!(&c.endpoint, Endpoint::File(p) if same(p)))
     {
         return c.clone();
     }
@@ -196,7 +203,7 @@ pub fn for_file(path: &Path, saved: &Connections, safe: SafeMode) -> ConnectionC
             |n| n.to_string_lossy().into_owned(),
         ),
         group: None,
-        engine: Engine::Sqlite,
+        engine,
         env: EnvTag::Local,
         safe_mode: safe,
         endpoint: Endpoint::File(path.to_path_buf()),
@@ -207,6 +214,7 @@ pub fn for_file(path: &Path, saved: &Connections, safe: SafeMode) -> ConnectionC
         ssh: None,
         startup_sql: None,
         keep_audit_values: false,
+        deny_file_access: false,
     }
 }
 
@@ -232,6 +240,7 @@ mod tests {
             ssh: None,
             startup_sql: None,
             keep_audit_values: false,
+            deny_file_access: false,
         }
     }
 
@@ -386,7 +395,7 @@ mod tests {
     }
 
     #[test]
-    fn files_open_as_sqlite() {
+    fn files_open_by_their_header() {
         let dir = std::env::temp_dir().join(format!("rt-open-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let real = dir.join("app.data");
@@ -397,17 +406,30 @@ mod tests {
         std::fs::write(&text, b"just some text, not a database").unwrap();
         let csv = dir.join("rows.csv");
         std::fs::write(&csv, b"").unwrap();
-        assert!(is_sqlite_file(&real), "the header, whatever the name");
-        assert!(is_sqlite_file(&empty), "empty, with a SQLite name");
-        assert!(
-            is_sqlite_file(&dir.join("missing.SQLITE")),
+        let duck = dir.join("warehouse.db");
+        std::fs::write(&duck, b"\0\0\0\0\0\0\0\0DUCK\x40\0\0\0").unwrap();
+        let sqlite = Some(Engine::Sqlite);
+        assert_eq!(file_engine(&real), sqlite, "the header, whatever the name");
+        assert_eq!(file_engine(&duck), Some(Engine::DuckDb), "DuckDB's header");
+        assert_eq!(file_engine(&empty), sqlite, "empty, with a SQLite name");
+        assert_eq!(
+            file_engine(&dir.join("missing.SQLITE")),
+            sqlite,
             "unreadable, named"
         );
-        assert!(!is_sqlite_file(&text), "a header that isn't SQLite's");
-        assert!(!is_sqlite_file(&csv), "empty, another name");
+        assert_eq!(
+            file_engine(&dir.join("missing.duckdb")),
+            Some(Engine::DuckDb)
+        );
+        assert_eq!(file_engine(&text), None, "a header no engine has");
+        assert_eq!(file_engine(&csv), None, "empty, another name");
 
         let mut saved = Connections::default();
-        let fresh = for_file(&real, &saved, SafeMode::ReadOnly);
+        assert_eq!(
+            for_file(&duck, Engine::DuckDb, &saved, SafeMode::Off).engine,
+            Engine::DuckDb
+        );
+        let fresh = for_file(&real, Engine::Sqlite, &saved, SafeMode::ReadOnly);
         assert_eq!(
             (
                 fresh.name.as_str(),
@@ -429,11 +451,14 @@ mod tests {
         kept.endpoint = Endpoint::File(dir.join(".").join("app.data"));
         saved.connections.push(kept.clone());
         assert_eq!(
-            for_file(&real, &saved, SafeMode::Off),
+            for_file(&real, Engine::Sqlite, &saved, SafeMode::Off),
             kept,
             "the saved one"
         );
-        assert_ne!(for_file(&empty, &saved, SafeMode::Off).id, kept.id);
+        assert_ne!(
+            for_file(&empty, Engine::Sqlite, &saved, SafeMode::Off).id,
+            kept.id
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

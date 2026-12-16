@@ -15,6 +15,7 @@ rt-core = { path = "../rt-core" }
 rt-sql = { path = "../rt-sql" }
 # column_decltype and column_metadata: declared type and origin.
 rusqlite = { workspace = true, features = ["column_metadata", "column_decltype"] }
+duckdb.workspace = true
 async-channel.workspace = true
 async-trait.workspace = true
 tokio = { workspace = true, features = ["process", "io-util"] }

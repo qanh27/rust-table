@@ -140,6 +140,7 @@ pub fn config() -> ConnectionConfig {
         ssh: None,
         startup_sql: None,
         keep_audit_values: false,
+        deny_file_access: false,
     }
 }
 
@@ -277,6 +278,7 @@ pub fn on_sqlite_with(
             endpoint: Endpoint::File(db.name.clone().into()),
             startup_sql: startup_sql.map(str::to_string),
             keep_audit_values: false,
+            deny_file_access: false,
             ..config()
         });
         assert_eq!(

@@ -175,15 +175,10 @@ fn values() {
 
 #[test]
 fn server_types() {
-    for engine in [Engine::Postgres, Engine::MySql, Engine::Sqlite] {
+    for engine in Engine::ALL {
         round_trip(engine);
     }
-    for product in [
-        Product::Postgres,
-        Product::MySql,
-        Product::MariaDb,
-        Product::Sqlite,
-    ] {
+    for product in Product::ALL {
         round_trip(ServerInfo {
             product,
             version: Version::new(11, 4, 2),
@@ -225,6 +220,7 @@ fn connection_config() {
         }),
         startup_sql: Some("SET statement_timeout = '30s'".into()),
         keep_audit_values: false,
+        deny_file_access: false,
     };
     round_trip(pg.clone());
     round_trip(ConnectionConfig {
@@ -286,6 +282,7 @@ fn config_never_contains_a_password_field() {
         ssh: None,
         startup_sql: None,
         keep_audit_values: false,
+        deny_file_access: false,
     })
     .unwrap();
     assert!(!json.to_lowercase().contains("password"), "{json}");

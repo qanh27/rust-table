@@ -67,7 +67,7 @@ pub(crate) struct Users {
 
 /// A users request on an engine without users.
 fn no_users() -> DbError {
-    DbError::other("SQLite has no users: access is the file's own permissions")
+    DbError::other("this database has no users: access is its file's own permissions")
 }
 
 /// The origins query for the given table OIDs, and its parser.

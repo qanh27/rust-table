@@ -980,6 +980,12 @@ pub(super) fn open_files_flow() -> Vec<PathBuf> {
     }
     let csv = dir.join("rows.csv");
     std::fs::write(&csv, "id\n1\n").unwrap();
+    // DuckDB's, by its header: the name says nothing.
+    let duck = dir.join("warehouse.data");
+    rt_driver::shared_connection(&duck)
+        .unwrap()
+        .execute_batch("CREATE TABLE t (id INTEGER PRIMARY KEY);")
+        .unwrap();
     let mut saved = sample().connections[0].clone();
     saved.id = ConnectionId::new();
     saved.name = "Fleet cache".into();
@@ -1028,7 +1034,9 @@ pub(super) fn open_files_flow() -> Vec<PathBuf> {
         &mut cx,
         FileDropEvent::Entered {
             position: at,
-            paths: ExternalPaths(vec![csv.clone(), cache.clone(), fresh.clone()].into()),
+            paths: ExternalPaths(
+                vec![csv.clone(), cache.clone(), fresh.clone(), duck.clone()].into(),
+            ),
         },
     );
     drop(&mut cx, FileDropEvent::Pending { position: at });
@@ -1049,9 +1057,9 @@ pub(super) fn open_files_flow() -> Vec<PathBuf> {
                 .collect::<Vec<_>>()
         })
     };
-    wait_for(&mut cx, "both connected", &|cx| {
+    wait_for(&mut cx, "all three connected", &|cx| {
         let o = opened(cx);
-        o.len() == 2 && o.iter().all(|(_, s)| matches!(s, State::Connected { .. }))
+        o.len() == 3 && o.iter().all(|(_, s)| matches!(s, State::Connected { .. }))
     });
     let o = opened(&mut cx);
     assert_eq!(o[0].0, saved, "the saved connection, as it is");
@@ -1061,6 +1069,10 @@ pub(super) fn open_files_flow() -> Vec<PathBuf> {
         ("Fresh copy.db", EnvTag::Local, SafeMode::ReadOnly)
     );
     assert_eq!(new.endpoint, Endpoint::File(fresh.clone()));
+    assert_eq!(
+        (o[2].0.engine, &o[2].0.endpoint),
+        (Engine::DuckDb, &Endpoint::File(duck.clone()))
+    );
     assert_eq!(
         Store::new(&store_dir)
             .load_connections()

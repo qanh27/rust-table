@@ -82,7 +82,12 @@ pub fn quote_literal(d: &Dialect, text: &str) -> String {
             .map(single_quoted)
             .collect::<Vec<_>>()
             .join(" || char(0) || "),
-        LiteralStyle::Standard => single_quoted(text),
+        LiteralStyle::DuckDb if text.contains('\0') => text
+            .split('\0')
+            .map(single_quoted)
+            .collect::<Vec<_>>()
+            .join(" || chr(0) || "),
+        LiteralStyle::Standard | LiteralStyle::DuckDb => single_quoted(text),
         LiteralStyle::Postgres if text.contains('\\') => {
             let mut out = String::from("E'");
             for c in text.chars() {
@@ -104,12 +109,17 @@ pub fn quote_literal(d: &Dialect, text: &str) -> String {
 }
 
 /// `bytes` as a literal: `'\xDEAD'::bytea` (Postgres, escaped as any text
-/// is), `X'DEAD'` (MySQL, SQLite).
+/// is), `X'DEAD'` (MySQL, SQLite), `'\xDE\xAD'::BLOB` (DuckDB).
 pub fn bytes_literal(d: &Dialect, bytes: &[u8]) -> String {
     let hex = hex(bytes);
     match d.literals {
         LiteralStyle::Postgres => format!("{}::bytea", quote_literal(d, &format!("\\x{hex}"))),
         LiteralStyle::Standard | LiteralStyle::MySql => format!("X'{hex}'"),
+        // Every byte as `\xHH`, which a BLOB cast reads back.
+        LiteralStyle::DuckDb => {
+            let escaped: String = bytes.iter().map(|b| format!("\\x{b:02X}")).collect();
+            format!("'{escaped}'::BLOB")
+        }
     }
 }
 

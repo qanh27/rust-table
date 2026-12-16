@@ -11,8 +11,13 @@ use rt_sql::classify::StatementKind;
 pub enum Gated {
     /// A statement typed by the user (editor, `Job::Query`). `analyze`: it
     /// shows a plan by running `kind` (`EXPLAIN ANALYZE`, MariaDB's
-    /// `ANALYZE SELECT`).
-    Statement { kind: StatementKind, analyze: bool },
+    /// `ANALYZE SELECT`). `outside`: it reaches outside the database
+    /// (`classify::reaches_outside`: DuckDB's `COPY … TO`, `INSTALL`).
+    Statement {
+        kind: StatementKind,
+        analyze: bool,
+        outside: bool,
+    },
     /// Edits, issued as one revision.
     Commit,
     /// Truncate or drop from the sidebar.
@@ -41,7 +46,11 @@ pub fn decide(job: Gated, mode: SafeMode, env: EnvTag) -> Decision {
     use Decision::*;
     use SafeMode::{ConfirmWrites, Off, ReadOnly};
     match job {
-        Gated::Statement { kind, analyze } => match kind {
+        Gated::Statement {
+            kind,
+            analyze,
+            outside,
+        } => match kind {
             // BEGIN, COMMIT, SAVEPOINT write nothing themselves; what runs
             // inside the transaction is gated statement by statement.
             StatementKind::Transaction => Run,
@@ -53,8 +62,9 @@ pub fn decide(job: Gated, mode: SafeMode, env: EnvTag) -> Decision {
             },
             StatementKind::Write | StatementKind::Ddl | StatementKind::Unknown => match mode {
                 ReadOnly => Refuse,
-                // EXPLAIN ANALYZE of a write runs it.
-                Off | ConfirmWrites if analyze => Confirm,
+                // EXPLAIN ANALYZE of a write runs it; a file written or an
+                // extension loaded is asked about however writes are.
+                Off | ConfirmWrites if analyze || outside => Confirm,
                 Off => Run,
                 ConfirmWrites => Confirm,
             },
@@ -103,6 +113,7 @@ mod tests {
         Gated::Statement {
             kind,
             analyze: false,
+            outside: false,
         }
     }
 
@@ -112,10 +123,17 @@ mod tests {
         let analyze_write = Gated::Statement {
             kind: StatementKind::Write,
             analyze: true,
+            outside: false,
         };
         let analyze_read = Gated::Statement {
             kind: StatementKind::Read,
             analyze: true,
+            outside: false,
+        };
+        let outside = |kind| Gated::Statement {
+            kind,
+            analyze: false,
+            outside: true,
         };
         let rows = [
             (statement(StatementKind::Read), [Run, Run, RunReadOnly]),
@@ -128,6 +146,8 @@ mod tests {
             (Gated::TruncateDrop, [Confirm, Confirm, Refuse]),
             (Gated::Import, [Run, Confirm, Refuse]),
             (analyze_write, [Confirm, Confirm, Refuse]),
+            (outside(StatementKind::Write), [Confirm, Confirm, Refuse]),
+            (outside(StatementKind::Unknown), [Confirm, Confirm, Refuse]),
         ];
         for (job, want) in rows {
             let got = [Off, ConfirmWrites, ReadOnly].map(|m| decide(job, m, Local));

@@ -75,6 +75,10 @@ pub struct Dialect {
     /// A function call can write (Postgres, MySQL), so `classify` reads a
     /// `SELECT` calling one it doesn't know as a write. SQLite's can't.
     pub functions_may_write: bool,
+    /// SQL reads and writes this machine's files and loads extensions
+    /// (DuckDB): what reaches outside the database (`COPY … TO`,
+    /// `INSTALL`, access settings) is asked about in every safe mode.
+    pub local_files: bool,
     /// The type any value casts to as text (`CAST(c AS text)`): filters
     /// match columns as text, and an approximate number is compared so.
     pub text_type: &'static str,
@@ -152,6 +156,9 @@ pub enum LiteralStyle {
     /// MySQL/MariaDB: `'…'`, or `_utf8mb4 X'…'` when the text has a backslash
     /// or NUL, so the result doesn't depend on `NO_BACKSLASH_ESCAPES`.
     MySql,
+    /// DuckDB: `'…'`, NULs joined in with `chr(0)`; bytes as
+    /// `'\xDE\xAD'::BLOB`.
+    DuckDb,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,6 +209,7 @@ impl Dialect {
             Product::Postgres => engines::postgres::dialect(server),
             Product::MySql | Product::MariaDb => engines::mysql::dialect(server),
             Product::Sqlite => engines::sqlite::dialect(server),
+            Product::DuckDb => engines::duckdb::dialect(server),
         }
     }
 

@@ -1,0 +1,768 @@
+---
+source: crates/rt-testutil/tests/duckdb_catalog.rs
+expression: "named(&db, catalog_text(&db).await)"
+---
+
+== "extra"."note" Table (table None, about Some(0) rows)
+row key: Columns(["id"])
+TableSchema {
+    table: TableRef {
+        database: None,
+        schema: Some(
+            "extra",
+        ),
+        name: "note",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "topic_id",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "body",
+            ty: ColumnType {
+                engine_name: "VARCHAR",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "id",
+        ],
+    ),
+    primary_key_name: Some(
+        "note_id_pkey",
+    ),
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [
+        ForeignKey {
+            name: Some(
+                "note_topic_id_id_fkey",
+            ),
+            columns: [
+                "topic_id",
+            ],
+            references: TableRef {
+                database: None,
+                schema: Some(
+                    "extra",
+                ),
+                name: "topic",
+            },
+            referenced_columns: [
+                "id",
+            ],
+            on_update: None,
+            on_delete: None,
+        },
+    ],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE extra.note(id INTEGER PRIMARY KEY, topic_id INTEGER, body VARCHAR, FOREIGN KEY (topic_id) REFERENCES extra.topic(id));
+
+== "extra"."topic" Table (table None, about Some(0) rows)
+row key: Columns(["id"])
+TableSchema {
+    table: TableRef {
+        database: None,
+        schema: Some(
+            "extra",
+        ),
+        name: "topic",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "title",
+            ty: ColumnType {
+                engine_name: "VARCHAR",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "id",
+        ],
+    ),
+    primary_key_name: Some(
+        "topic_id_pkey",
+    ),
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE extra.topic(id INTEGER PRIMARY KEY, title VARCHAR);
+
+== "main"."child" Table (table None, about Some(0) rows)
+row key: Columns(["id"])
+TableSchema {
+    table: TableRef {
+        database: None,
+        schema: Some(
+            "main",
+        ),
+        name: "child",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "BIGINT",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "parent_id",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "parent_code",
+            ty: ColumnType {
+                engine_name: "VARCHAR",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "qty",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: false,
+            default: Some(
+                "0",
+            ),
+            identity: None,
+            generated: false,
+            comment: Some(
+                "how many",
+            ),
+            enum_labels: [],
+        },
+        Column {
+            name: "price",
+            ty: ColumnType {
+                engine_name: "DECIMAL(12,2)",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "total",
+            ty: ColumnType {
+                engine_name: "DECIMAL(14,2)",
+                category: Numeric,
+            },
+            nullable: true,
+            default: Some(
+                "CAST((qty * price) AS DECIMAL(14, 2))",
+            ),
+            identity: None,
+            generated: true,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "feeling",
+            ty: ColumnType {
+                engine_name: "ENUM('sad', 'ok', 'it''s fine')",
+                category: Enum,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [
+                "sad",
+                "ok",
+                "it's fine",
+            ],
+        },
+        Column {
+            name: "tags",
+            ty: ColumnType {
+                engine_name: "VARCHAR[]",
+                category: Array,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "info",
+            ty: ColumnType {
+                engine_name: "STRUCT(a INTEGER, b VARCHAR)",
+                category: Other,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "made",
+            ty: ColumnType {
+                engine_name: "TIMESTAMP",
+                category: DateTime,
+            },
+            nullable: true,
+            default: Some(
+                "current_timestamp",
+            ),
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "id",
+        ],
+    ),
+    primary_key_name: Some(
+        "child_id_pkey",
+    ),
+    unique_keys: [],
+    indexes: [
+        Index {
+            name: "child lower(code)",
+            columns: [
+                "(lower(parent_code))",
+                "\"qty\"",
+            ],
+            key: None,
+            unique: false,
+            method: None,
+            predicate: None,
+        },
+        Index {
+            name: "child_parent",
+            columns: [
+                "\"parent_id\"",
+            ],
+            key: Some(
+                [
+                    "parent_id",
+                ],
+            ),
+            unique: false,
+            method: None,
+            predicate: None,
+        },
+    ],
+    foreign_keys: [
+        ForeignKey {
+            name: Some(
+                "child_parent_code_code_fkey",
+            ),
+            columns: [
+                "parent_code",
+            ],
+            references: TableRef {
+                database: None,
+                schema: Some(
+                    "main",
+                ),
+                name: "parent",
+            },
+            referenced_columns: [
+                "code",
+            ],
+            on_update: None,
+            on_delete: None,
+        },
+        ForeignKey {
+            name: Some(
+                "child_parent_id_id_fkey",
+            ),
+            columns: [
+                "parent_id",
+            ],
+            references: TableRef {
+                database: None,
+                schema: Some(
+                    "main",
+                ),
+                name: "parent",
+            },
+            referenced_columns: [
+                "id",
+            ],
+            on_update: None,
+            on_delete: None,
+        },
+    ],
+    checks: [
+        Check {
+            name: Some(
+                "child_qty_check",
+            ),
+            expression: "(qty >= 0)",
+        },
+    ],
+    exclusions: [],
+    comment: Some(
+        "line items",
+    ),
+    triggers: [],
+}
+ddl:
+CREATE TABLE child(id BIGINT PRIMARY KEY, parent_id INTEGER, parent_code VARCHAR, qty INTEGER DEFAULT(0) NOT NULL, price DECIMAL(12,2), total DECIMAL(14,2) GENERATED ALWAYS AS((qty * price)), feeling ENUM('sad', 'ok', 'it''s fine'), tags VARCHAR[], info STRUCT(a INTEGER, b VARCHAR), made TIMESTAMP DEFAULT(current_timestamp), FOREIGN KEY (parent_id) REFERENCES parent(id), FOREIGN KEY (parent_code) REFERENCES parent(code), CHECK((qty >= 0)));
+CREATE INDEX "child lower(code)" ON child((lower(parent_code)), qty);
+CREATE INDEX child_parent ON child(parent_id);
+
+== "main"."no_key" Table (table None, about Some(0) rows)
+row key: None(NoKey)
+TableSchema {
+    table: TableRef {
+        database: None,
+        schema: Some(
+            "main",
+        ),
+        name: "no_key",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "v",
+            ty: ColumnType {
+                engine_name: "DOUBLE",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "f",
+            ty: ColumnType {
+                engine_name: "FLOAT",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "u",
+            ty: ColumnType {
+                engine_name: "UUID",
+                category: Uuid,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "b",
+            ty: ColumnType {
+                engine_name: "BLOB",
+                category: Binary,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: None,
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE no_key(v DOUBLE, f FLOAT, u UUID, b BLOB);
+
+== "main"."pair" Table (table None, about Some(0) rows)
+row key: Columns(["a", "b"])
+TableSchema {
+    table: TableRef {
+        database: None,
+        schema: Some(
+            "main",
+        ),
+        name: "pair",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "a",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "b",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "note",
+            ty: ColumnType {
+                engine_name: "VARCHAR",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "a",
+            "b",
+        ],
+    ),
+    primary_key_name: Some(
+        "pair_a_b_pkey",
+    ),
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE pair(a INTEGER, b INTEGER, note VARCHAR, PRIMARY KEY(a, b));
+
+== "main"."parent" Table (table None, about Some(0) rows)
+row key: Columns(["id"])
+TableSchema {
+    table: TableRef {
+        database: None,
+        schema: Some(
+            "main",
+        ),
+        name: "parent",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "code",
+            ty: ColumnType {
+                engine_name: "VARCHAR",
+                category: Text,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "region",
+            ty: ColumnType {
+                engine_name: "VARCHAR",
+                category: Text,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "id",
+        ],
+    ),
+    primary_key_name: Some(
+        "parent_id_pkey",
+    ),
+    unique_keys: [
+        UniqueKey {
+            name: Some(
+                "parent_code_key",
+            ),
+            columns: [
+                "code",
+            ],
+        },
+        UniqueKey {
+            name: Some(
+                "parent_region_code_key",
+            ),
+            columns: [
+                "region",
+                "code",
+            ],
+        },
+    ],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE parent(id INTEGER PRIMARY KEY, code VARCHAR NOT NULL UNIQUE, region VARCHAR NOT NULL, UNIQUE(region, code));
+
+== "main"."with \"quotes\" [and] brackets" Table (table None, about Some(0) rows)
+row key: Columns(["a,b"])
+TableSchema {
+    table: TableRef {
+        database: None,
+        schema: Some(
+            "main",
+        ),
+        name: "with \"quotes\" [and] brackets",
+    },
+    kind: Table,
+    columns: [
+        Column {
+            name: "a,b",
+            ty: ColumnType {
+                engine_name: "VARCHAR",
+                category: Text,
+            },
+            nullable: false,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "(x)",
+            ty: ColumnType {
+                engine_name: "INTEGER",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: Some(
+        [
+            "a,b",
+        ],
+    ),
+    primary_key_name: Some(
+        "with \"quotes\" [and] brackets_a,b_pkey",
+    ),
+    unique_keys: [
+        UniqueKey {
+            name: Some(
+                "with \"quotes\" [and] brackets_(x)_key",
+            ),
+            columns: [
+                "(x)",
+            ],
+        },
+    ],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE TABLE "with ""quotes"" [and] brackets"("a,b" VARCHAR PRIMARY KEY, "(x)" INTEGER UNIQUE);
+
+== "main"."child_parent" View (table None, about None rows)
+row key: None(View)
+TableSchema {
+    table: TableRef {
+        database: None,
+        schema: Some(
+            "main",
+        ),
+        name: "child_parent",
+    },
+    kind: View,
+    columns: [
+        Column {
+            name: "id",
+            ty: ColumnType {
+                engine_name: "BIGINT",
+                category: Numeric,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+        Column {
+            name: "code",
+            ty: ColumnType {
+                engine_name: "VARCHAR",
+                category: Text,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: [],
+        },
+    ],
+    primary_key: None,
+    primary_key_name: None,
+    unique_keys: [],
+    indexes: [],
+    foreign_keys: [],
+    checks: [],
+    exclusions: [],
+    comment: None,
+    triggers: [],
+}
+ddl:
+CREATE VIEW child_parent AS SELECT c.id, p.code FROM (child AS c INNER JOIN parent AS p ON ((p.id = c.parent_id)));
+
+== "main"."kids" Function (table None, about None rows)
+
+== "main"."twice" Function (table None, about None rows)

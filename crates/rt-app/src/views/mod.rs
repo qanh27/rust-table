@@ -457,8 +457,8 @@ fn restore_session(cx: &mut App) -> bool {
     true
 }
 
-/// Opens each SQLite file in `paths` as a connection; other files
-/// are ignored.
+/// Opens each SQLite or DuckDB file in `paths` as a connection; other
+/// files are ignored.
 pub fn open_files(paths: &[std::path::PathBuf], cx: &mut App) {
     let saved = cx
         .try_global::<crate::storage::store::Store>()
@@ -466,11 +466,9 @@ pub fn open_files(paths: &[std::path::PathBuf], cx: &mut App) {
         .unwrap_or_default();
     let safe = crate::storage::settings::current(cx).safe_mode.local;
     for path in paths {
-        if crate::model::connections::connection_list::is_sqlite_file(path) {
-            connect(
-                crate::model::connections::connection_list::for_file(path, &saved, safe),
-                cx,
-            );
+        use crate::model::connections::connection_list::{file_engine, for_file};
+        if let Some(engine) = file_engine(path) {
+            connect(for_file(path, engine, &saved, safe), cx);
         }
     }
 }

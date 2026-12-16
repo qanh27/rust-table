@@ -64,6 +64,8 @@ pub struct ConnectionForm {
     pub startup_sql: String,
     /// Keep each change's values in the audit log (`keep_audit_values`).
     pub keep_audit_values: bool,
+    /// DuckDB: SQL may not read or write files outside the database.
+    pub deny_file_access: bool,
 }
 
 /// Fields that can be wrong, for marking them in the view.
@@ -136,6 +138,7 @@ impl ConnectionForm {
             use_system_ssh: false,
             startup_sql: String::new(),
             keep_audit_values: false,
+            deny_file_access: false,
         }
     }
 
@@ -158,6 +161,7 @@ impl ConnectionForm {
             client_key: path_text(&cfg.tls.client_key),
             startup_sql: cfg.startup_sql.clone().unwrap_or_default(),
             keep_audit_values: cfg.keep_audit_values,
+            deny_file_access: cfg.deny_file_access,
             ..ConnectionForm::new()
         };
         f.set_endpoint(cfg.endpoint.clone());
@@ -372,6 +376,7 @@ impl ConnectionForm {
             ssh,
             startup_sql: text(&self.startup_sql),
             keep_audit_values: self.keep_audit_values,
+            deny_file_access: self.deny_file_access,
         };
         let keep =
             |pw: &Option<Secret>, how: SecretRef| pw.clone().filter(|_| how == SecretRef::Keychain);
@@ -459,6 +464,7 @@ mod tests {
             }),
             startup_sql: Some("SET search_path = shop;".into()),
             keep_audit_values: false,
+            deny_file_access: false,
         }
     }
 

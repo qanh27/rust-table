@@ -13,7 +13,7 @@ use rt_core::{
 };
 use rt_driver::{Session, Tunnel};
 use rt_sql::Dialect;
-use rt_sql::classify::{StatementKind, classify_script, explain_runs};
+use rt_sql::classify::{StatementKind, classify_script, explain_runs, reaches_outside};
 use rt_sql::dialect::DatabaseSwitch;
 use rt_sql::session::TxEffect;
 use rt_sql::write::{ChangeStatement, ReadBack, change_set_sql};
@@ -404,6 +404,7 @@ impl Worker {
                     let gated = Gated::Statement {
                         kind,
                         analyze: explain_runs(&d, &sql),
+                        outside: reaches_outside(&d, &sql),
                     };
                     let server = &info;
                     let mut p = self.pending(&d, server, AuditSource::Sql, None, gated);
@@ -644,6 +645,7 @@ impl Worker {
         let gated = Gated::Statement {
             kind,
             analyze: explain_runs(d, sql),
+            outside: reaches_outside(d, sql),
         };
         match decided(cfg, gated)? {
             Decision::Run | Decision::Refuse => Ok(false),

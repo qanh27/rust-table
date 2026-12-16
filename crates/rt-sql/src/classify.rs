@@ -115,6 +115,61 @@ pub fn is_explain(d: &Dialect, sql: &str) -> bool {
         .is_some_and(|t| t.is_any(&["EXPLAIN", "DESCRIBE", "DESC"]))
 }
 
+/// Whether `sql` (one statement or a script) reaches outside the database
+/// where SQL can (`Dialect::local_files`): writes a file (`COPY … TO`,
+/// `EXPORT DATABASE`), installs or loads an extension, or changes what
+/// SQL may reach (`SET enable_external_access`, …). The safety gate asks
+/// about these in every safe mode.
+pub fn reaches_outside(d: &Dialect, sql: &str) -> bool {
+    if !d.local_files {
+        return false;
+    }
+    crate::split::split(d, sql)
+        .into_iter()
+        .any(|p| outside(&significant(d, &sql[p.sql])))
+}
+
+fn outside(toks: &[Tok]) -> bool {
+    let Some(first) = toks.first() else {
+        return false;
+    };
+    let setting = |at: usize| {
+        toks.get(at).is_some_and(|t| {
+            crate::engines::duckdb::ACCESS_SETTINGS
+                .iter()
+                .any(|s| t.text.eq_ignore_ascii_case(s))
+        })
+    };
+    match first.text.to_ascii_uppercase().as_str() {
+        "COPY" => {
+            let mut depth = 0usize;
+            toks.iter().any(|t| {
+                if t.punct("(") {
+                    depth += 1;
+                } else if t.punct(")") {
+                    depth = depth.saturating_sub(1);
+                }
+                depth == 0 && t.is("TO")
+            })
+        }
+        "EXPORT" | "INSTALL" | "LOAD" | "FORCE" => true,
+        "UPDATE" => toks.get(1).is_some_and(|t| t.is("EXTENSIONS")),
+        "SET" | "RESET" => {
+            let at = if toks
+                .get(1)
+                .is_some_and(|t| t.is_any(&["GLOBAL", "SESSION", "LOCAL"]))
+            {
+                2
+            } else {
+                1
+            };
+            setting(at)
+        }
+        "PRAGMA" => setting(1),
+        _ => false,
+    }
+}
+
 /// The one relation a query reads, if its text shows its result
 /// rows are that relation's rows; its name, unquoted.
 ///
@@ -993,6 +1048,45 @@ mod tests {
         Product::MariaDb,
         Product::Sqlite,
     ];
+
+    /// DuckDB's statements that reach the machine's files or extensions;
+    /// the same text elsewhere is gated as any write is.
+    #[test]
+    fn what_reaches_outside() {
+        let duck = d(Product::DuckDb);
+        for sql in [
+            "COPY t TO 'out.csv'",
+            "COPY (SELECT 1) TO 'out.parquet' (FORMAT parquet)",
+            "EXPORT DATABASE 'dir'",
+            "INSTALL spatial",
+            "FORCE INSTALL spatial",
+            "LOAD spatial",
+            "UPDATE EXTENSIONS",
+            "SET enable_external_access = false",
+            "SET GLOBAL allowed_directories = ['/tmp']",
+            "RESET autoload_known_extensions",
+            "PRAGMA enable_external_access",
+            "SELECT 1; COPY t TO 'x.csv'",
+        ] {
+            assert!(reaches_outside(&duck, sql), "{sql}");
+        }
+        for sql in [
+            "COPY t FROM 'in.csv'",
+            "SELECT * FROM read_csv('a.csv')",
+            "UPDATE t SET a = 1",
+            "SET threads = 4",
+            "ATTACH 'other.duckdb'",
+        ] {
+            assert!(!reaches_outside(&duck, sql), "{sql}");
+        }
+        assert!(!reaches_outside(
+            &d(Product::Postgres),
+            "COPY t TO '/tmp/x'"
+        ));
+        assert_eq!(classify(&duck, "EXPORT DATABASE 'dir'"), Unknown);
+        assert_eq!(classify(&duck, "INSTALL spatial"), Write);
+        assert_eq!(classify(&duck, "SELECT * FROM 'a.parquet'"), Read);
+    }
 
     /// The text shapes whose rows are one relation's rows.
     #[test]

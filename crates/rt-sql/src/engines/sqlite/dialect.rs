@@ -44,6 +44,7 @@ pub(crate) fn dialect(server: &ServerInfo) -> Dialect {
             executable_comments: false,
             backslash_commands: false,
         },
+        local_files: false,
         functions_may_write: false,
         type_category: super::type_category,
         // LIKE ignores ASCII case.

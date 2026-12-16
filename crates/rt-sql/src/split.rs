@@ -518,7 +518,7 @@ mod fuzz {
         /// Any text at all: chunks still cover it end to end.
         #[test]
         fn chunks_cover_any_text(sql in "(?s)[ -~\\n'\"`$#;/*\\\\éü]{0,60}") {
-            for p in [Product::Postgres, Product::MySql, Product::Sqlite] {
+            for p in [Product::Postgres, Product::MySql, Product::Sqlite, Product::DuckDb] {
                 let mut at = 0;
                 for c in chunks(&dialect(p), &sql) {
                     prop_assert_eq!(c.span.chunk.start, at);

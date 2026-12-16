@@ -313,14 +313,9 @@ impl SchemaModel {
     /// The server it was read from, from `engine` and `server` ("MySQL
     /// 8.4.3"): what a snapshot file's SQL is written for.
     pub fn server_info(&self) -> Option<crate::ServerInfo> {
-        let product = [
-            crate::Product::Postgres,
-            crate::Product::MySql,
-            crate::Product::MariaDb,
-            crate::Product::Sqlite,
-        ]
-        .into_iter()
-        .find(|p| p.name() == self.engine)?;
+        let product = crate::Product::ALL
+            .into_iter()
+            .find(|p| p.name() == self.engine)?;
         let version = self
             .server
             .strip_prefix(self.engine.as_str())

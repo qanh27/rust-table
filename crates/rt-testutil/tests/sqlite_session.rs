@@ -39,6 +39,7 @@ fn config(path: &Path, safe_mode: SafeMode) -> ConnectionConfig {
         ssh: None,
         startup_sql: None,
         keep_audit_values: false,
+        deny_file_access: false,
     }
 }
 

@@ -270,6 +270,6 @@ async fn sqlite_has_no_users() {
         refused
             .unwrap_err()
             .to_string()
-            .contains("SQLite has no users")
+            .contains("this database has no users")
     );
 }

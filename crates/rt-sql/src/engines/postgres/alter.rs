@@ -11,6 +11,7 @@ use crate::schema_diff::Alter;
 pub(crate) static ALTER: Alter = Alter {
     transactional: true,
     rebuilds: false,
+    around_rebuild: None,
     index_build: Some(
         "blocks writes to the table while the index builds; for a big table, build it with \
          CREATE INDEX CONCURRENTLY, outside a transaction",

@@ -8,6 +8,7 @@
 //! unknown step is `StepKind::Other` with the server's name, an unknown key
 //! a labelled detail.
 
+mod duckdb;
 mod hints;
 mod mysql_json;
 mod mysql_tree;
@@ -18,10 +19,15 @@ pub use hints::{Hint, hints};
 
 use rt_core::{Plan, Value};
 
-/// The plan in an explain result, if its shape is one of the four.
+/// The plan in an explain result, if its shape is one of the five.
 pub fn parse(columns: &[String], rows: &[Vec<Value>]) -> Option<Plan> {
     if columns == ["id", "parent", "notused", "detail"] {
         return sqlite::parse(rows);
+    }
+    // DuckDB: a row of (kind, JSON).
+    if columns == ["explain_key", "explain_value"] {
+        let text = rows.first()?.get(1)?.grid_text()?;
+        return duckdb::parse(&text).filter(|p| !p.steps.is_empty());
     }
     // Otherwise one text column: one value (JSON, MySQL's tree), or one
     // row per line.

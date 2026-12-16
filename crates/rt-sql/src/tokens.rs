@@ -445,7 +445,7 @@ mod fuzz {
         /// character boundaries, and re-join to the input.
         #[test]
         fn tokens_rejoin_to_the_input(sql in "(?s)[ -~\\n\\t'\"`$#;/*\\\\\\[\\]éü東-]{0,80}") {
-            for p in [Product::Postgres, Product::MySql, Product::Sqlite] {
+            for p in [Product::Postgres, Product::MySql, Product::Sqlite, Product::DuckDb] {
                 let tokens = tokenize(&dialect(p), &sql);
                 let mut at = 0;
                 for t in &tokens {

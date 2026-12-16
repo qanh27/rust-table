@@ -1,0 +1,28 @@
+---
+source: crates/rt-testutil/tests/duckdb_catalog.rs
+expression: "named(&db, format!(\"{main}\\n{extra}\"))"
+---
+engine DuckDB database <db> schema Some("main")
+table child
+table no_key
+table pair
+table parent
+table with "quotes" [and] brackets
+table sql child: CREATE TABLE child(id BIGINT PRIMARY KEY, parent_id INTEGER, parent_code VARCHAR, qty INTEGER DEFAULT(0) NOT NULL, price DECIMAL(12,2), total DECIMAL(14,2) GENERATED ALWAYS AS((qty * price)), feeling ENUM('sad', 'ok', 'it''s fine'), tags VARCHAR[], info STRUCT(a INTEGER, b VARCHAR), made TIMESTAMP DEFAULT(current_timestamp), FOREIGN KEY (parent_id) REFERENCES parent(id), FOREIGN KEY (parent_code) REFERENCES parent(code), CHECK((qty >= 0)))
+table sql no_key: CREATE TABLE no_key(v DOUBLE, f FLOAT, u UUID, b BLOB)
+table sql pair: CREATE TABLE pair(a INTEGER, b INTEGER, note VARCHAR, PRIMARY KEY(a, b))
+table sql parent: CREATE TABLE parent(id INTEGER PRIMARY KEY, code VARCHAR NOT NULL UNIQUE, region VARCHAR NOT NULL, UNIQUE(region, code))
+table sql with "quotes" [and] brackets: CREATE TABLE "with ""quotes"" [and] brackets"("a,b" VARCHAR PRIMARY KEY, "(x)" INTEGER UNIQUE)
+View child_parent (on None):
+CREATE VIEW child_parent AS SELECT c.id, p.code FROM (child AS c INNER JOIN parent AS p ON ((p.id = c.parent_id)))
+Function kids (on None):
+CREATE MACRO kids(p) AS TABLE SELECT * FROM child WHERE (parent_id = p)
+Function twice (on None):
+CREATE MACRO twice(x) AS (x * 2)
+enum mood ["sad", "ok", "it's fine"]
+
+engine DuckDB database <db> schema Some("extra")
+table note
+table topic
+table sql note: CREATE TABLE extra.note(id INTEGER PRIMARY KEY, topic_id INTEGER, body VARCHAR, FOREIGN KEY (topic_id) REFERENCES extra.topic(id))
+table sql topic: CREATE TABLE extra.topic(id INTEGER PRIMARY KEY, title VARCHAR)

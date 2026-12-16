@@ -12,7 +12,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::time::Duration;
 
-use rt_core::{DbError, Engine, EnvTag, SafeMode, SecretRef, ServerInfo, SshError, TlsMode};
+use rt_core::{
+    DbError, Engine, EnvTag, MEMORY, SafeMode, SecretRef, ServerInfo, SshError, TlsMode,
+};
 use rt_service::SecretFor;
 
 use crate::backend::Backend;
@@ -920,6 +922,25 @@ impl Render for FormView {
             cells.push(self.text_cell("Database", Text::Database, None, p));
         } else {
             cells.push(self.file_cell("File", Text::File, Some(Field::File), p, cx));
+            if f.engine.info().in_memory {
+                cells.push(Cell::new(
+                    "",
+                    self.toggle(
+                        "in-memory",
+                        f.file.trim() == MEMORY,
+                        "In memory, no file",
+                        |f| {
+                            f.file = if f.file.trim() == MEMORY {
+                                String::new()
+                            } else {
+                                MEMORY.into()
+                            }
+                        },
+                        p,
+                        cx,
+                    ),
+                ));
+            }
         }
         cells.push(Cell::new("Safe mode", self.safe_mode_popup(p, cx)));
         cells.push(self.text_cell("Startup SQL", Text::StartupSql, None, p));
@@ -944,6 +965,30 @@ impl Render for FormView {
                     "Statements and row counts only. Values make undo possible."
                 }),
         ));
+
+        if f.engine.info().reads_files {
+            cells.push(Cell::new(
+                "Files",
+                self.toggle(
+                    "file-access",
+                    !f.deny_file_access,
+                    "SQL can read and write files",
+                    |f| f.deny_file_access = !f.deny_file_access,
+                    p,
+                    cx,
+                ),
+            ));
+            cells.push(Cell::new(
+                "",
+                div()
+                    .text_color(color(p.muted))
+                    .child(if f.deny_file_access {
+                        "Only this database: no other files, no extensions."
+                    } else {
+                        "read_csv, Parquet and other files on this Mac. COPY TO and extensions always ask first."
+                    }),
+            ));
+        }
 
         let mut body = div()
             .flex()

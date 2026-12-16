@@ -50,7 +50,15 @@ pub struct ConnectionConfig {
     /// so its undo SQL), on this Mac. Off: statements and row counts only.
     #[serde(default)]
     pub keep_audit_values: bool,
+    /// DuckDB: SQL may not read or write files other than the database's
+    /// own (`read_csv`, `'x.parquet'`, `COPY … TO`), nor load extensions.
+    /// Off: it may, writes and installs still confirmed first.
+    #[serde(default)]
+    pub deny_file_access: bool,
 }
+
+/// The file name of an in-memory DuckDB database.
+pub const MEMORY: &str = ":memory:";
 
 /// Where the server is.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -62,7 +70,8 @@ pub enum Endpoint {
     },
     /// Unix socket: the file (MySQL) or the directory holding it (Postgres).
     Socket(PathBuf),
-    /// SQLite database file.
+    /// SQLite or DuckDB database file; DuckDB's [`MEMORY`] is a database
+    /// held in memory.
     File(PathBuf),
 }
 

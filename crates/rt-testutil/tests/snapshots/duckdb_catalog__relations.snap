@@ -1,0 +1,44 @@
+---
+source: crates/rt-testutil/tests/duckdb_catalog.rs
+expression: "named(&db, relations_text(&db, &db.database()).await)"
+---
+== extra.note
+  primary ["id"]
+  foreign ["topic_id"] -> extra.topic ["id"] update None delete None
+  nullable ["topic_id"]
+== extra.topic
+  primary ["id"]
+== main.child
+  primary ["id"]
+  foreign ["parent_code"] -> main.parent ["code"] update None delete None
+  foreign ["parent_id"] -> main.parent ["id"] update None delete None
+  nullable ["parent_code", "parent_id"]
+  indexed ["parent_id"]
+== main.pair
+  primary ["a", "b"]
+== main.parent
+  primary ["id"]
+  unique ["code"]
+  unique ["region", "code"]
+== main.with "quotes" [and] brackets
+  primary ["a,b"]
+  unique ["(x)"]
+  nullable ["(x)"]
+== view main.child_parent reads ["main.child", "main.parent"]
+
+== View child_parent
+CREATE VIEW child_parent AS SELECT c.id, p.code FROM (child AS c INNER JOIN parent AS p ON ((p.id = c.parent_id)))
+
+== Function kids
+CREATE MACRO "main"."kids"(p) AS TABLE SELECT * FROM child WHERE (parent_id = p)
+
+== Function twice
+CREATE MACRO "main"."twice"(x) AS (x * 2)
+
+== id columns
+  extra.note.id integer
+  extra.note.topic_id integer
+  extra.topic.id integer
+  main.child.id bigint
+  main.child.parent_id integer
+  main.parent.id integer

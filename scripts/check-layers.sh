@@ -24,6 +24,7 @@ rule_for() {
     tokio-postgres|postgres-native-tls|tokio-postgres-rustls|mysql_async|russh|russh-keys|rustls|tokio-rustls|rustls-platform-verifier) echo "rt-driver rt-testutil" ;;
     # rt-app: its own history.sqlite, app storage, never a user database.
     rusqlite) echo "rt-driver rt-testutil rt-app" ;;
+    duckdb) echo "rt-driver rt-testutil" ;;
     tokio) echo "rt-driver rt-service rt-testutil" ;;
     *) echo "*" ;;
   esac

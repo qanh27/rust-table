@@ -16,7 +16,7 @@ pub use access::{Access, Grant, Grantable, Grants, Policy, Privilege, Right, Rol
 pub use audit::{AUDIT_STATEMENTS, AuditEntry, AuditOutcome, AuditSource, AuditStatement};
 pub use change::{ChangeSet, EditRefused, NewRow, RowEdit};
 pub use config::{
-    ConnectionConfig, ConnectionId, Endpoint, EnvTag, SafeMode, Secret, SecretRef, SshAuth,
+    ConnectionConfig, ConnectionId, Endpoint, EnvTag, MEMORY, SafeMode, Secret, SecretRef, SshAuth,
     SshConfig, TlsConfig, TlsMode,
 };
 pub use error::{DbError, SshError};

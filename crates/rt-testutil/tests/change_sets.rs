@@ -533,6 +533,13 @@ async fn change_sets_match_the_model_on_sqlite() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn change_sets_match_the_model_on_duckdb() {
+    let n = cases("RT_CHANGESET_CASES_DUCKDB", 500);
+    let t = TableRef::in_schema("main", "rt_cs");
+    engine("duckdb", rt_testutil::duckdb(), t, n).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn change_sets_match_the_model_on_servers() {
     let n = cases("RT_CHANGESET_CASES", 200);
     for v in [14, 17] {

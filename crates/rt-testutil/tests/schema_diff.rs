@@ -164,3 +164,24 @@ async fn sqlite() {
     run(&target, "SELECT name FROM customers WHERE phone = '555'").await;
     insta::assert_snapshot!("sqlite", text);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn duckdb() {
+    let (source, target) = (rt_testutil::duckdb(), rt_testutil::duckdb());
+    source.load_fixture("duckdb/diff_source.sql").unwrap();
+    target.load_fixture("duckdb/diff_target.sql").unwrap();
+    let text = round_trip(
+        &source,
+        &target,
+        (&source.database(), &target.database()),
+        Some("main"),
+        BTreeSet::new(),
+    )
+    .await;
+    // Rebuilt tables kept their rows.
+    let rows = target
+        .column("SELECT name FROM customers WHERE email = 'none'")
+        .unwrap();
+    assert_eq!(rows, [Some("Ann".to_string())]);
+    insta::assert_snapshot!("duckdb", text);
+}

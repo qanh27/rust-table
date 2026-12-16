@@ -6,6 +6,7 @@
 //! - `postgres://user@/db?host=/var/run/postgresql` (socket directory)
 //! - `mysql://user@localhost/db?socket=/tmp/mysql.sock` (socket file)
 //! - `sqlite:///Users/me/data.sqlite`
+//! - `duckdb:///Users/me/data.duckdb?mode=ro` (read only), `duckdb::memory:`
 //!
 //! User, password and database are percent-encoded. `sslmode` takes libpq's
 //! names; MySQL's `ssl-mode` names are read too.
@@ -24,6 +25,8 @@ pub struct UrlParts {
     pub database: Option<String>,
     /// Only when the URL names one.
     pub tls_mode: Option<TlsMode>,
+    /// A file engine's `?mode=ro`: opened read only (safe mode Read only).
+    pub read_only: bool,
 }
 
 /// The connection as a URL, without any secret.
@@ -32,7 +35,18 @@ pub fn to_url(cfg: &ConnectionConfig) -> String {
     let scheme = info.schemes.first().copied().unwrap_or("db");
     let mut query: Vec<(&str, String)> = Vec::new();
     let authority_host = match &cfg.endpoint {
-        Endpoint::File(path) => return format!("{scheme}://{}", encode_path(path)),
+        Endpoint::File(path) => {
+            let ro = if cfg.safe_mode == crate::SafeMode::ReadOnly {
+                "?mode=ro"
+            } else {
+                ""
+            };
+            return if path.as_os_str() == crate::MEMORY {
+                format!("{scheme}:{}{ro}", crate::MEMORY)
+            } else {
+                format!("{scheme}://{}{ro}", encode_path(path))
+            };
+        }
         Endpoint::Tcp { host, port } => {
             let host = if host.contains(':') {
                 format!("[{host}]")
@@ -77,9 +91,14 @@ pub fn parse(url: &str) -> Result<UrlParts, UrlError> {
     let engine = Engine::from_scheme(scheme)
         .ok_or_else(|| UrlError(format!("unknown scheme \"{scheme}\"")))?;
     if engine.info().default_port.is_none() {
-        // sqlite:///abs/path, sqlite://rel/path or sqlite:path
+        // sqlite:///abs/path, sqlite://rel/path or sqlite:path; duckdb::memory:
         let path = rest.strip_prefix("//").unwrap_or(rest);
-        let path = path.split(['?', '#']).next().unwrap_or("");
+        let (path, query) = path
+            .split('#')
+            .next()
+            .unwrap_or("")
+            .split_once('?')
+            .unwrap_or((path, ""));
         if path.is_empty() {
             return Err(UrlError("the URL has no file path".into()));
         }
@@ -90,6 +109,7 @@ pub fn parse(url: &str) -> Result<UrlParts, UrlError> {
             password: None,
             database: None,
             tls_mode: None,
+            read_only: query.split('&').any(|p| p == "mode=ro"),
         });
     }
     let rest = rest
@@ -153,6 +173,7 @@ pub fn parse(url: &str) -> Result<UrlParts, UrlError> {
         password,
         database: (!db.is_empty()).then_some(db),
         tls_mode,
+        read_only: false,
     })
 }
 
@@ -253,6 +274,7 @@ mod tests {
             ssh: None,
             startup_sql: None,
             keep_audit_values: false,
+            deny_file_access: false,
         }
     }
 
@@ -314,6 +336,14 @@ mod tests {
             parse(&to_url(&lite)).unwrap().endpoint,
             Endpoint::File("/Users/me/my data.sqlite".into())
         );
+        let mut duck = cfg(Engine::DuckDb, Endpoint::File(crate::MEMORY.into()));
+        duck.user = None;
+        duck.database = None;
+        assert_eq!(to_url(&duck), "duckdb::memory:");
+        duck.endpoint = Endpoint::File("/d/x.duckdb".into());
+        duck.safe_mode = crate::SafeMode::ReadOnly;
+        assert_eq!(to_url(&duck), "duckdb:///d/x.duckdb?mode=ro");
+        assert!(parse(&to_url(&duck)).unwrap().read_only);
         // Default TLS mode isn't written.
         let mut plain = cfg(Engine::Postgres, tcp("h", 1));
         plain.tls.mode = TlsMode::Prefer;
@@ -345,6 +375,20 @@ mod tests {
         assert_eq!(
             parse("sqlite:data.db").unwrap().endpoint,
             Endpoint::File("data.db".into())
+        );
+        let p = parse("duckdb:///Users/me/a%20b.duckdb?mode=ro").unwrap();
+        assert_eq!(
+            (p.engine, p.endpoint, p.read_only),
+            (
+                Engine::DuckDb,
+                Endpoint::File("/Users/me/a b.duckdb".into()),
+                true
+            )
+        );
+        let p = parse("duckdb::memory:").unwrap();
+        assert_eq!(
+            (p.engine, p.endpoint, p.read_only),
+            (Engine::DuckDb, Endpoint::File(crate::MEMORY.into()), false)
         );
         for bad in [
             "localhost:5432",

@@ -6,11 +6,12 @@ use rt_core::{Column, DbError, Definition, Index, ObjectKind, TableRef, TableSch
 
 use crate::dialect::Dialect;
 use crate::quote::{quote_ident, quote_table};
-use crate::schema_diff::{Alter, index_columns};
+use crate::schema_diff::{Alter, index_columns, rebuilt, rebuilt_key, rebuilt_named};
 
 pub(crate) static ALTER: Alter = Alter {
     transactional: true,
     rebuilds: true,
+    around_rebuild: Some(("PRAGMA foreign_keys = OFF", "PRAGMA foreign_keys = ON")),
     index_build: None,
     header: &["One transaction: if a statement fails, nothing changes."],
     create_table,
@@ -48,19 +49,6 @@ fn add_column(d: &Dialect, s: &TableSchema, c: &Column) -> Vec<String> {
         "ALTER TABLE {} ADD COLUMN {column}",
         quote_table(d, &s.table)
     )]
-}
-
-// Columns, keys and checks change by a rebuild: these are never asked for.
-fn rebuilt(_: &Dialect, _: &TableSchema, _: &Column, _: &Column) -> Vec<String> {
-    Vec::new()
-}
-
-fn rebuilt_key(_: &Dialect, t: &TableRef, _: Option<&str>) -> String {
-    format!("-- {}: rebuilt", t.name)
-}
-
-fn rebuilt_named(_: &Dialect, t: &TableRef, _: &str) -> String {
-    format!("-- {}: rebuilt", t.name)
 }
 
 fn no_comments(_: &Dialect, t: &TableRef, _: Option<&str>) -> String {

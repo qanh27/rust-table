@@ -32,7 +32,11 @@ async fn check(name: &str, db: TestDb, create: &str, table: TableRef) {
     let d = Dialect::for_server(s.server());
     let schema = common::table_schema(&mut s, &d, &table).await;
     let columns = schema.columns;
-    assert!(columns[0].identity.is_some(), "{name}: id is an identity");
+    // DuckDB has no identity: a sequence's default fills it, as a serial's.
+    assert!(
+        columns[0].identity.is_some() || columns[0].default.is_some(),
+        "{name}: the server fills id"
+    );
 
     // (id, n DEFAULT 7, label DEFAULT 'none', data)
     let mut c = ChangeSet::new(vec![0]);
@@ -172,6 +176,15 @@ async fn inserted_rows_read_back_with_server_defaults() {
         "CREATE TABLE rt_ins (id INTEGER PRIMARY KEY, n INTEGER DEFAULT 7, \
          label TEXT DEFAULT 'none', data BLOB)",
         table,
+    )
+    .await;
+    check(
+        "duckdb",
+        rt_testutil::duckdb(),
+        "CREATE SEQUENCE rt_ins_id; \
+         CREATE TABLE rt_ins (id INTEGER PRIMARY KEY DEFAULT nextval('rt_ins_id'), \
+         n INTEGER DEFAULT 7, label VARCHAR DEFAULT 'none', data BLOB)",
+        TableRef::in_schema("main", "rt_ins"),
     )
     .await;
 }

@@ -148,7 +148,7 @@ fn cases(product: Product) -> Vec<(&'static str, Op, Vec<&'static str>, String)>
             ("mood", IsNotNull, vec![], "mood IS NOT NULL".to_string()),
         ]);
     }
-    if product == Product::Postgres {
+    if matches!(product, Product::Postgres | Product::DuckDb) {
         let one = "00000000-0000-0000-0000-000000000001";
         c.extend([
             ("tag", Eq, vec![one], format!("tag = '{one}'")),
@@ -339,4 +339,20 @@ async fn every_operator_matches_a_hand_written_where() {
         name: "filtered".into(),
     };
     check("sqlite", rt_testutil::sqlite(), &setup, t).await;
+    let setup = [
+        "CREATE TYPE mood AS ENUM ('ok', 'sad')",
+        "CREATE TABLE filtered (id INT PRIMARY KEY, n INT, price DECIMAL(10,2), \
+         label VARCHAR, flag BOOLEAN, day DATE, doc JSON, tag UUID, mood mood)",
+        ROWS,
+        "UPDATE filtered SET tag = ('00000000-0000-0000-0000-00000000000' || id)::UUID, \
+         mood = CASE WHEN id = 3 THEN NULL WHEN id % 2 = 1 THEN 'ok' ELSE 'sad' END \
+         WHERE id <> 4",
+    ];
+    check(
+        "duckdb",
+        rt_testutil::duckdb(),
+        &setup,
+        TableRef::in_schema("main", "filtered"),
+    )
+    .await;
 }

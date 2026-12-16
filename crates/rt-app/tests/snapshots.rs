@@ -130,6 +130,7 @@ fn sample() -> Connections {
         ssh: None,
         startup_sql: None,
         keep_audit_values: false,
+        deny_file_access: false,
     };
     let tcp = |host: &str, port| Endpoint::Tcp {
         host: host.into(),

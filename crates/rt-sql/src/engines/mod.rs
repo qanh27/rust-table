@@ -1,6 +1,7 @@
 //! One folder per engine: its dialect data, its type map, and its
 //! catalog queries and parsers. Only `Dialect::for_server` picks between them.
 
+pub mod duckdb;
 pub mod mysql;
 pub mod postgres;
 pub mod sqlite;

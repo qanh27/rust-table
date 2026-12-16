@@ -23,6 +23,8 @@ tokio = { version = "1.54", features = ["rt", "rt-multi-thread", "macros", "net"
 tokio-postgres = "0.7.19"
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust", "derive", "rustls-tls", "aws-lc-rs", "tls12"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
+# DuckDB compiled in, with its Parquet and JSON readers (no download).
+duckdb = { version = "1.20001", features = ["bundled", "json", "parquet"] }
 # One TLS stack for every engine: rustls with the aws-lc-rs provider
 # (rustls 0.23.48 deprecates ring: no post-quantum key exchange).
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }

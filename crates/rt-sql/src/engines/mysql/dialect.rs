@@ -63,6 +63,7 @@ pub(crate) fn dialect(server: &ServerInfo) -> Dialect {
             executable_comments: true,
             backslash_commands: false,
         },
+        local_files: false,
         functions_may_write: true,
         type_category: super::type_category,
         // CHAR takes the connection's collation, which is case-insensitive

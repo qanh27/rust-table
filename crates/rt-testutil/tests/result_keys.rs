@@ -134,4 +134,5 @@ async fn editable_results_per_engine() {
         }
     }
     check("sqlite", rt_testutil::sqlite()).await;
+    check("duckdb", rt_testutil::duckdb()).await;
 }

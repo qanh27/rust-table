@@ -39,6 +39,7 @@ pub(crate) fn dialect(server: &ServerInfo) -> Dialect {
             executable_comments: false,
             backslash_commands: true,
         },
+        local_files: false,
         functions_may_write: true,
         type_category: super::type_category,
         text_type: "text",

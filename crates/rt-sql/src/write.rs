@@ -967,7 +967,12 @@ mod tests {
         let mut row: Vec<Value> = cases.iter().map(|(_, _, v)| Value::text(v)).collect();
         *row.last_mut().unwrap() = Value::Null;
         let mut text = String::new();
-        for product in [Product::Postgres, Product::MySql, Product::Sqlite] {
+        for product in [
+            Product::Postgres,
+            Product::MySql,
+            Product::Sqlite,
+            Product::DuckDb,
+        ] {
             let d = dialect(product);
             let sql = insert(
                 &d,

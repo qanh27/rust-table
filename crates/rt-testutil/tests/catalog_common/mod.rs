@@ -44,11 +44,12 @@ pub async fn catalog_text(db: &TestDb) -> String {
     let CatalogData::Databases(databases) = load(&mut s, &CatalogRequest::Databases).await else {
         panic!()
     };
-    assert!(databases.iter().any(|d| d == db.name()), "{databases:?}");
+    let database = db.database();
+    assert!(databases.contains(&database), "{databases:?}");
     let CatalogData::Objects(objects) = load(
         &mut s,
         &CatalogRequest::Objects {
-            database: db.name().to_string(),
+            database: database.clone(),
         },
     )
     .await
@@ -73,7 +74,7 @@ pub async fn catalog_text(db: &TestDb) -> String {
         // Postgres names the schema (the session is on the database);
         // MySQL names the database.
         let table = TableRef {
-            database: o.schema.is_none().then(|| db.name().to_string()),
+            database: o.schema.is_none().then(|| database.clone()),
             schema: o.schema.clone(),
             name: o.name.clone(),
         };

@@ -754,7 +754,7 @@ fn tables(
             } else {
                 Danger::Slow("copies every row into a new table")
             },
-            note: Some("SQLite can't alter a table's columns or keys: it is made again"),
+            note: Some("this engine can't alter a table's columns or keys: it is made again"),
         });
         // Renames can't be confirmed for a table remade whole.
         out.renames.retain(|r| r.table != t.table.name);
@@ -934,8 +934,12 @@ pub(crate) type CreateTable =
 pub(crate) struct Alter {
     /// DDL runs in a transaction (Postgres, SQLite), so the script is one.
     pub transactional: bool,
-    /// Columns, keys and checks change by making the table again (SQLite).
+    /// Columns, keys and checks change by making the table again (SQLite,
+    /// DuckDB).
     pub rebuilds: bool,
+    /// Statements before and after a script that rebuilds a table: SQLite
+    /// stops checking foreign keys while the old table is dropped.
+    pub around_rebuild: Option<(&'static str, &'static str)>,
     /// Why building an index may hold up writes, where it does.
     pub index_build: Option<&'static str>,
     /// What the script's header says about running it.
@@ -1261,8 +1265,9 @@ pub fn script(
         out.push_str("-- No changes picked.\n");
         return Ok(out);
     }
-    if rebuilt {
-        out.push_str("PRAGMA foreign_keys = OFF;\n\n");
+    let around = a.around_rebuild.filter(|_| rebuilt);
+    if let Some((before, _)) = around {
+        out.push_str(&format!("{before};\n\n"));
     }
     if a.transactional {
         out.push_str("BEGIN;\n\n");
@@ -1274,24 +1279,29 @@ pub fn script(
     if a.transactional {
         out.push_str("COMMIT;\n");
     }
-    if rebuilt {
-        out.push_str("\nPRAGMA foreign_keys = ON;\n");
+    if let Some((_, after)) = around {
+        out.push_str(&format!("\n{after};\n"));
     }
     Ok(out)
 }
 
-/// SQLite's way to change a table: a new one from the source's `CREATE`,
-/// the shared columns' rows copied in, the old one dropped and the new one
-/// renamed, then its indexes made. Triggers on it are definitions of
-/// their own, made again with the others.
+/// How SQLite and DuckDB change a table: a new one from the source's
+/// `CREATE`, the shared columns' rows copied in, the old one dropped and
+/// the new one renamed, then what `create_table` makes after a `CREATE`
+/// (indexes; DuckDB's comments). Triggers on it are definitions of their
+/// own, made again with the others. Names are in the target's schema.
 fn rebuild(
     d: &Dialect,
     from: &TableSchema,
     to: &TableSchema,
     sql: &str,
 ) -> Result<Vec<String>, DbError> {
-    let temp = format!("{}__new", to.table.name);
-    let create = renamed_create(d, sql, &temp)
+    let temp = TableRef {
+        database: None,
+        schema: to.table.schema.clone(),
+        name: format!("{}__new", to.table.name),
+    };
+    let create = create_as(d, sql, &quote_table(d, &temp))
         .ok_or_else(|| DbError::other(format!("{}'s CREATE couldn't be read", to.table.name)))?;
     let shared: Vec<String> = to
         .columns
@@ -1300,28 +1310,63 @@ fn rebuild(
         .filter(|c| from.column(&c.name).is_some_and(|f| !f.generated))
         .map(|c| quote_ident(d, &c.name))
         .collect();
-    let table = quote_ident(d, &to.table.name);
+    let table = quote_table(
+        d,
+        &TableRef {
+            database: None,
+            ..to.table.clone()
+        },
+    );
     let mut out = vec![create];
     if !shared.is_empty() {
         out.push(format!(
             "INSERT INTO {} ({cols}) SELECT {cols} FROM {table}",
-            quote_ident(d, &temp),
+            quote_table(d, &temp),
             cols = shared.join(", ")
         ));
     }
     out.push(format!("DROP TABLE {table}"));
     out.push(format!(
-        "ALTER TABLE {} RENAME TO {table}",
-        quote_ident(d, &temp)
+        "ALTER TABLE {} RENAME TO {}",
+        quote_table(d, &temp),
+        quote_ident(d, &to.table.name)
     ));
-    for i in &to.indexes {
-        out.push((d.alter.create_index)(d, to, i));
-    }
+    out.extend(
+        (d.alter.create_table)(d, to, Some(sql))?
+            .into_iter()
+            .skip(1),
+    );
     Ok(out)
+}
+
+// Where columns, keys and checks change by a rebuild, the engine's
+// statements for them are never asked for.
+pub(crate) fn rebuilt(_: &Dialect, _: &TableSchema, _: &Column, _: &Column) -> Vec<String> {
+    Vec::new()
+}
+
+pub(crate) fn rebuilt_key(_: &Dialect, t: &TableRef, _: Option<&str>) -> String {
+    format!("-- {}: rebuilt", t.name)
+}
+
+pub(crate) fn rebuilt_named(_: &Dialect, t: &TableRef, _: &str) -> String {
+    format!("-- {}: rebuilt", t.name)
 }
 
 /// `sql`, a `CREATE TABLE`, naming the table `name`.
 fn renamed_create(d: &Dialect, sql: &str, name: &str) -> Option<String> {
+    replace_name(d, sql, &quote_ident(d, name), false)
+}
+
+/// `sql`, a `CREATE TABLE`, naming the table `quoted`, written as it is
+/// (with its schema): what it named before goes, schema and all.
+pub(crate) fn create_as(d: &Dialect, sql: &str, quoted: &str) -> Option<String> {
+    replace_name(d, sql, quoted, true)
+}
+
+/// `sql` with its table's name, or its whole `schema.name` (`whole`), as
+/// `quoted`.
+fn replace_name(d: &Dialect, sql: &str, quoted: &str, whole: bool) -> Option<String> {
     use crate::tokens::{TokenKind, tokenize};
     let tokens: Vec<_> = tokenize(d, sql)
         .into_iter()
@@ -1347,15 +1392,20 @@ fn renamed_create(d: &Dialect, sql: &str, name: &str) -> Option<String> {
     if word(i, "IF") && word(i + 1, "NOT") && word(i + 2, "EXISTS") {
         i += 3;
     }
+    let first_name = i;
     // `schema.name`: the name is the last part.
     while tokens.get(i + 1).is_some_and(|t| t.text(sql) == ".") {
         i += 2;
     }
     let last = *tokens.get(i)?;
+    let from = if whole {
+        tokens.get(first_name)?
+    } else {
+        &last
+    };
     Some(format!(
-        "{}{}{}",
-        &sql[..last.start],
-        quote_ident(d, name),
+        "{}{quoted}{}",
+        &sql[..from.start],
         &sql[last.end..]
     ))
 }

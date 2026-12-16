@@ -560,7 +560,12 @@ mod tests {
             comment: None,
             enum_labels: Vec::new(),
         };
-        for product in [Product::Postgres, Product::MySql, Product::Sqlite] {
+        for product in [
+            Product::Postgres,
+            Product::MySql,
+            Product::Sqlite,
+            Product::DuckDb,
+        ] {
             let d = rt_sql::Dialect::for_server(&ServerInfo {
                 product,
                 version: Version::new(16, 0, 0),

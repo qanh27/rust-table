@@ -1,7 +1,7 @@
 # rust-table
 
 A fast, native database client for macOS, written in Rust with [GPUI](https://www.gpui.rs).
-It works with PostgreSQL, MySQL, MariaDB and SQLite.
+It works with PostgreSQL, MySQL, MariaDB, SQLite and DuckDB.
 
 ![Browsing a table with filters and a sort](assets/screenshots/browse-light.png)
 
@@ -13,7 +13,7 @@ It works with PostgreSQL, MySQL, MariaDB and SQLite.
 
 ## What it does
 
-- **Connections**: save connections, or paste a URL (`postgres://…`, `mysql://…`, `sqlite:///path`).
+- **Connections**: save connections, or paste a URL (`postgres://…`, `mysql://…`, `sqlite:///path`, `duckdb:///path`).
   TLS and SSH tunnels are supported. Passwords are kept in the macOS Keychain. Each connection
   carries an environment tag (local, dev, production…) that is shown on every window.
 - **Browse tables**: tables open in pages of 300 rows, sorted by their key. You can page, count
