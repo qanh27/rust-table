@@ -4,6 +4,7 @@ pub mod about;
 pub mod audit;
 pub mod connection_form;
 pub mod connections;
+pub mod schema_diff;
 pub mod settings;
 pub mod theme_demo;
 pub mod widgets;
@@ -57,6 +58,7 @@ struct Windows {
     settings: Slot<settings::SettingsWindow>,
     about: Slot<about::AboutWindow>,
     audit: Slot<audit::AuditWindow>,
+    schema_diff: Slot<schema_diff::SchemaDiffWindow>,
     workspace: Slot<workspace::WorkspaceWindow>,
 }
 
@@ -277,9 +279,51 @@ pub fn show_audit(connection: Option<(rt_core::ConnectionId, String)>, cx: &mut 
     }
 }
 
+/// File › Schema Diff…, brought forward or opened; with `source`, that
+/// side chosen.
+pub fn show_schema_diff(source: Option<crate::model::schema_diff::Side>, cx: &mut App) {
+    show_one(
+        "Schema Diff",
+        schema_diff::window_size(),
+        |w| &mut w.schema_diff,
+        schema_diff::SchemaDiffWindow::new,
+        cx,
+    );
+    let kept = cx
+        .try_global::<Windows>()
+        .and_then(|w| w.schema_diff.clone());
+    if let (Some((_, view)), Some(side)) = (live(kept, cx), source)
+        && let Some(view) = view.upgrade()
+    {
+        view.update(cx, |w, cx| w.choose(0, side, cx));
+    }
+}
+
+/// The main window's connected connections, as schema diff sides: each
+/// one's listed database and schema.
+pub fn diff_sides(cx: &App) -> Vec<crate::model::schema_diff::Side> {
+    let kept = cx.try_global::<Windows>().and_then(|w| w.workspace.clone());
+    let Some((_, ws)) = live(kept, cx) else {
+        return Vec::new();
+    };
+    ws.upgrade()
+        .map(|ws| ws.read(cx).diff_sides())
+        .unwrap_or_default()
+}
+
+/// Connection `id`'s handle in the main window, while it is connected.
+pub fn connection_handle(
+    id: rt_core::ConnectionId,
+    cx: &App,
+) -> Option<rt_service::ConnectionHandle> {
+    let kept = cx.try_global::<Windows>().and_then(|w| w.workspace.clone());
+    let (_, ws) = live(kept, cx)?;
+    ws.upgrade()?.read(cx).connected_handle(id)
+}
+
 /// `text` in a new SQL tab of the main window's connection `id`, brought
 /// forward; false when that connection isn't open there.
-pub fn open_sql_on(id: rt_core::ConnectionId, text: &str, cx: &mut App) -> bool {
+pub fn open_sql_on(id: rt_core::ConnectionId, name: &str, text: &str, cx: &mut App) -> bool {
     let kept = cx.try_global::<Windows>().and_then(|w| w.workspace.clone());
     let Some((handle, ws)) = live(kept, cx) else {
         return false;
@@ -287,7 +331,7 @@ pub fn open_sql_on(id: rt_core::ConnectionId, text: &str, cx: &mut App) -> bool 
     let Some(ws) = ws.upgrade() else { return false };
     handle
         .update(cx, |_, window, cx| {
-            let opened = ws.update(cx, |ws, cx| ws.open_sql_on(id, text, window, cx));
+            let opened = ws.update(cx, |ws, cx| ws.open_sql_on(id, name, text, window, cx));
             if opened {
                 window.activate_window();
             }

@@ -1,5 +1,6 @@
 //! SQLite (the bundled library, 3.54.1 with rusqlite 0.43).
 
+mod alter;
 pub mod catalog;
 mod dialect;
 mod types;

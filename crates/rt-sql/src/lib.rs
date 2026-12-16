@@ -12,6 +12,7 @@ pub mod format;
 pub mod plan;
 pub mod quote;
 pub mod relations;
+pub mod schema_diff;
 pub mod session;
 pub mod split;
 pub mod tokens;

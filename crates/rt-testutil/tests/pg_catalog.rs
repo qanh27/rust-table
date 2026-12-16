@@ -8,7 +8,7 @@
 
 mod catalog_common;
 
-use catalog_common::{catalog_text, relations_text, session};
+use catalog_common::{catalog_text, relations_text, schema_text, session};
 use rt_core::{CatalogRequest, TableRef};
 use rt_driver::ExecOutcome;
 use rt_sql::{Dialect, catalog};
@@ -35,7 +35,8 @@ fn as_pg17(version: u32, text: String) -> String {
     for line in text.lines() {
         if line.starts_with("CREATE VIEW") || line.starts_with("CREATE MATERIALIZED VIEW") {
             in_view = true;
-        } else if line.starts_with("== ") {
+        } else if line.starts_with("== ") || line.ends_with("):") || line.starts_with("enum ") {
+            // A section, or the next definition's heading (`schema_text`).
             in_view = false;
         } else if in_view {
             out += &unqualified(line);
@@ -102,6 +103,20 @@ async fn relations() {
         insta::assert_snapshot!(
             "relations",
             as_pg17(v, relations_text(&db, db.name()).await)
+        );
+    }
+}
+
+/// Schema diff's read: every table at once, as each alone reads, and
+/// the text of every view, routine and trigger.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn schema_model() {
+    for (v, db) in servers() {
+        db.load_fixture("postgres/catalog.sql").unwrap();
+        db.load_fixture("postgres/keys.sql").unwrap();
+        insta::assert_snapshot!(
+            "schema_model",
+            as_pg17(v, schema_text(&db, db.name(), Some("public")).await)
         );
     }
 }

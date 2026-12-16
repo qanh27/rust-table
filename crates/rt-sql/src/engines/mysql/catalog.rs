@@ -13,9 +13,12 @@
 //!   gets the Json category from that check.
 
 use rt_core::{
-    Check, ColumnType, DbError, DbObject, IdColumn, Index, ObjectKind, ObjectRef, Relations,
-    TableKeys, TableKind, TableRef, TableSchema, Trigger, TypeCategory, Value, ViewSource,
+    Check, ColumnType, DbError, DbObject, Definition, IdColumn, Index, ObjectKind, ObjectRef,
+    Relations, SchemaModel, TableKeys, TableKind, TableRef, TableSchema, Trigger, TypeCategory,
+    Value, ViewSource,
 };
+
+use std::collections::{BTreeMap, HashMap};
 
 use super::type_category;
 use crate::catalog::{
@@ -42,6 +45,8 @@ pub(crate) static MYSQL: Catalog = Catalog {
     parse_definition,
     id_columns,
     parse_id_columns,
+    schema: schema_mysql,
+    parse_schema: parse_schema_mysql,
     users: Some(&super::users::MYSQL),
 };
 
@@ -61,14 +66,10 @@ pub(crate) static MARIADB: Catalog = Catalog {
     parse_definition,
     id_columns,
     parse_id_columns,
+    schema: schema_mariadb,
+    parse_schema: parse_schema_mariadb,
     users: Some(&super::users::MARIADB),
 };
-
-/// The table's database (bound first) and name (bound second), on the
-/// `information_schema` table aliased `alias` (`""` for none, or `"k."`).
-fn named(alias: &str) -> String {
-    format!("{alias}TABLE_SCHEMA = COALESCE(?, DATABASE()) AND {alias}TABLE_NAME = ?")
-}
 
 /// Leaves out `Engine::info().system_databases`, the one list of them.
 pub fn databases() -> Sql {
@@ -146,35 +147,37 @@ fn table_schema(_: &Dialect, table: &TableRef, mariadb: bool) -> Vec<Sql> {
         table.database.as_deref().map_or(Value::Null, Value::text),
         Value::text(&table.name),
     ];
+    // The table's database (bound first) and name (bound second), in the
+    // columns `db` and `name`.
+    let on = |db: &str, name: &str| format!("{db} = COALESCE(?, DATABASE()) AND {name} = ?");
     let checks = if mariadb {
-        "SELECT CONSTRAINT_NAME, CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS \
-         WHERE CONSTRAINT_SCHEMA = COALESCE(?, DATABASE()) AND TABLE_NAME = ? \
-         ORDER BY CONSTRAINT_NAME"
-            .to_string()
+        format!(
+            "SELECT CONSTRAINT_NAME, CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS \
+             WHERE {} ORDER BY CONSTRAINT_NAME",
+            on("CONSTRAINT_SCHEMA", "TABLE_NAME")
+        )
     } else {
         format!(
             "SELECT cc.CONSTRAINT_NAME, cc.CHECK_CLAUSE FROM information_schema.TABLE_CONSTRAINTS tc \
              JOIN information_schema.CHECK_CONSTRAINTS cc \
                ON cc.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA AND cc.CONSTRAINT_NAME = tc.CONSTRAINT_NAME \
              WHERE {} AND tc.CONSTRAINT_TYPE = 'CHECK' ORDER BY cc.CONSTRAINT_NAME",
-            named("tc.")
+            on("tc.TABLE_SCHEMA", "tc.TABLE_NAME")
         )
     };
     let expression = if mariadb { "NULL" } else { "EXPRESSION" };
+    let table_on = on("TABLE_SCHEMA", "TABLE_NAME");
     vec![
         Sql::new(
             format!(
-                "SELECT TABLE_TYPE, TABLE_COMMENT FROM information_schema.TABLES WHERE {}",
-                named("")
+                "SELECT TABLE_TYPE, TABLE_COMMENT FROM information_schema.TABLES WHERE {table_on}"
             ),
             params.clone(),
         ),
         Sql::new(
             format!(
-                "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, \
-                   COLUMN_COMMENT, GENERATION_EXPRESSION, DATA_TYPE \
-                 FROM information_schema.COLUMNS WHERE {} ORDER BY ORDINAL_POSITION",
-                named("")
+                "SELECT {COLUMNS} FROM information_schema.COLUMNS WHERE {table_on} \
+                 ORDER BY ORDINAL_POSITION"
             ),
             params.clone(),
         ),
@@ -193,7 +196,7 @@ fn table_schema(_: &Dialect, table: &TableRef, mariadb: bool) -> Vec<Sql> {
                  WHERE {} AND tc.CONSTRAINT_TYPE IN ('PRIMARY KEY', 'UNIQUE', 'FOREIGN KEY') \
                  ORDER BY FIELD(tc.CONSTRAINT_TYPE, 'PRIMARY KEY', 'UNIQUE', 'FOREIGN KEY'), \
                    k.CONSTRAINT_NAME, k.ORDINAL_POSITION",
-                named("k.")
+                on("k.TABLE_SCHEMA", "k.TABLE_NAME")
             ),
             params.clone(),
         ),
@@ -203,21 +206,380 @@ fn table_schema(_: &Dialect, table: &TableRef, mariadb: bool) -> Vec<Sql> {
             format!(
                 "SELECT INDEX_NAME, INDEX_TYPE, SEQ_IN_INDEX, COLUMN_NAME, {expression}, \
                    COLLATION, SUB_PART \
-                 FROM information_schema.STATISTICS WHERE {} AND NON_UNIQUE = 1 \
-                 ORDER BY INDEX_NAME, SEQ_IN_INDEX",
-                named("")
+                 FROM information_schema.STATISTICS WHERE {table_on} AND NON_UNIQUE = 1 \
+                 ORDER BY INDEX_NAME, SEQ_IN_INDEX"
             ),
             params.clone(),
         ),
         // Rows only for triggers the user may see (the TRIGGER privilege).
         Sql::new(
-            "SELECT TRIGGER_NAME, ACTION_TIMING, EVENT_MANIPULATION \
-             FROM information_schema.TRIGGERS \
-             WHERE EVENT_OBJECT_SCHEMA = COALESCE(?, DATABASE()) AND EVENT_OBJECT_TABLE = ? \
-             ORDER BY TRIGGER_NAME",
+            format!(
+                "SELECT TRIGGER_NAME, ACTION_TIMING, EVENT_MANIPULATION \
+                 FROM information_schema.TRIGGERS WHERE {} ORDER BY TRIGGER_NAME",
+                on("EVENT_OBJECT_SCHEMA", "EVENT_OBJECT_TABLE")
+            ),
             params,
         ),
     ]
+}
+
+/// The columns [`parse_table_schema`] reads of `information_schema.COLUMNS`.
+const COLUMNS: &str = "COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, \
+     COLUMN_COMMENT, GENERATION_EXPRESSION, DATA_TYPE";
+
+fn schema_mysql(_: &Dialect, database: &str, _: Option<&str>) -> Vec<Sql> {
+    schema(database, false)
+}
+
+fn schema_mariadb(_: &Dialect, database: &str, _: Option<&str>) -> Vec<Sql> {
+    schema(database, true)
+}
+
+/// `CatalogRequest::Schema`: each `information_schema` view read once for
+/// the whole database, without joins (MySQL joins them slowly: two
+/// minutes at 5,000 tables), its rows led by their table's name; the
+/// parser puts each table's together as [`table_schema`] reads them. Then
+/// views, routines with their parameters, and triggers, whose `CREATE` is
+/// written from these columns: `SHOW CREATE` reads one object at a time.
+fn schema(database: &str, mariadb: bool) -> Vec<Sql> {
+    let db = || vec![Value::text(database)];
+    let expression = if mariadb { "NULL" } else { "EXPRESSION" };
+    let check_table = if mariadb { "TABLE_NAME" } else { "NULL" };
+    vec![
+        Sql::new(
+            "SELECT TABLE_NAME, TABLE_TYPE, TABLE_COMMENT FROM information_schema.TABLES \
+             WHERE TABLE_SCHEMA = ? AND TABLE_TYPE IN ('BASE TABLE', 'SYSTEM VERSIONED')",
+            db(),
+        ),
+        Sql::new(
+            format!(
+                "SELECT TABLE_NAME, {COLUMNS} FROM information_schema.COLUMNS \
+                 WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, ORDINAL_POSITION"
+            ),
+            db(),
+        ),
+        Sql::new(
+            "SELECT TABLE_NAME, CONSTRAINT_NAME, CONSTRAINT_TYPE \
+             FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = ?",
+            db(),
+        ),
+        Sql::new(
+            "SELECT TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION, COLUMN_NAME, \
+               REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME \
+             FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = ?",
+            db(),
+        ),
+        Sql::new(
+            "SELECT TABLE_NAME, CONSTRAINT_NAME, UPDATE_RULE, DELETE_RULE \
+             FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = ?",
+            db(),
+        ),
+        Sql::new(
+            format!(
+                "SELECT {check_table}, CONSTRAINT_NAME, CHECK_CLAUSE \
+                 FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = ?"
+            ),
+            db(),
+        ),
+        Sql::new(
+            format!(
+                "SELECT TABLE_NAME, INDEX_NAME, INDEX_TYPE, SEQ_IN_INDEX, COLUMN_NAME, {expression}, \
+                   COLLATION, SUB_PART \
+                 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? AND NON_UNIQUE = 1 \
+                 ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX"
+            ),
+            db(),
+        ),
+        Sql::new(
+            "SELECT TRIGGER_NAME, EVENT_OBJECT_TABLE, ACTION_TIMING, EVENT_MANIPULATION, \
+               ACTION_ORIENTATION, ACTION_STATEMENT \
+             FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? \
+             ORDER BY EVENT_OBJECT_TABLE, TRIGGER_NAME",
+            db(),
+        ),
+        Sql::new(
+            "SELECT TABLE_NAME, VIEW_DEFINITION, CHECK_OPTION FROM information_schema.VIEWS \
+             WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME",
+            db(),
+        ),
+        Sql::new(
+            "SELECT ROUTINE_NAME, ROUTINE_TYPE, DTD_IDENTIFIER, ROUTINE_DEFINITION, IS_DETERMINISTIC, \
+               SQL_DATA_ACCESS, SECURITY_TYPE, ROUTINE_COMMENT \
+             FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? \
+             ORDER BY ROUTINE_TYPE, ROUTINE_NAME",
+            db(),
+        ),
+        Sql::new(
+            "SELECT SPECIFIC_NAME, ROUTINE_TYPE, PARAMETER_MODE, PARAMETER_NAME, DTD_IDENTIFIER \
+             FROM information_schema.PARAMETERS WHERE SPECIFIC_SCHEMA = ? AND ORDINAL_POSITION > 0 \
+             ORDER BY ROUTINE_TYPE, SPECIFIC_NAME, ORDINAL_POSITION",
+            db(),
+        ),
+    ]
+}
+
+/// A table's rows of each of [`table_schema`]'s six queries.
+type TableRows = [Vec<Vec<Value>>; 6];
+
+/// Each table's rows of [`schema`]'s table reads, in [`table_schema`]'s
+/// shape: the table, columns, keys, checks, indexes, triggers.
+fn tables_of(results: &[Vec<Vec<Value>>]) -> Result<BTreeMap<String, TableRows>, DbError> {
+    let [
+        tables,
+        columns,
+        constraints,
+        key_columns,
+        rules,
+        checks,
+        indexes,
+        triggers,
+        ..,
+    ] = results
+    else {
+        return Err(unexpected("schema result count"));
+    };
+    let name = |r: &[Value]| text(r, 0, "table").map(str::to_string);
+    let rest = |r: &[Value]| r[1.min(r.len())..].to_vec();
+    let mut out: BTreeMap<String, TableRows> = BTreeMap::new();
+    for r in tables {
+        out.entry(name(r)?).or_default()[0].push(rest(r));
+    }
+    let mut push = |table: String, at: usize, row: Vec<Value>| {
+        if let Some(t) = out.get_mut(&table) {
+            t[at].push(row);
+        }
+    };
+    for r in columns {
+        push(name(r)?, 1, rest(r));
+    }
+    // Keys: a row per column, with the constraint's type and actions.
+    let mut kinds: HashMap<(String, String), String> = HashMap::new();
+    for r in constraints {
+        kinds.insert(
+            (name(r)?, text(r, 1, "constraint name")?.to_string()),
+            text(r, 2, "constraint type")?.to_string(),
+        );
+    }
+    let mut actions: HashMap<(String, String), (Value, Value)> = HashMap::new();
+    for r in rules {
+        actions.insert(
+            (name(r)?, text(r, 1, "constraint name")?.to_string()),
+            (r[2].clone(), r[3].clone()),
+        );
+    }
+    let mut keys: Vec<(String, usize, String, i64, Vec<Value>)> = Vec::new();
+    for r in key_columns {
+        let at = (name(r)?, text(r, 1, "constraint name")?.to_string());
+        let Some(kind) = kinds.get(&at) else { continue };
+        let Some(order) = ["PRIMARY KEY", "UNIQUE", "FOREIGN KEY"]
+            .iter()
+            .position(|k| k == kind)
+        else {
+            continue;
+        };
+        let (update, delete) = actions
+            .get(&at)
+            .cloned()
+            .unwrap_or((Value::Null, Value::Null));
+        let position = crate::catalog::int(r, 2, "key position")?;
+        let mut row = vec![r[1].clone(), Value::text(kind)];
+        row.extend(r[2..7].iter().cloned());
+        row.extend([update, delete]);
+        keys.push((at.0, order, at.1, position, row));
+    }
+    keys.sort_by(|a, b| (&a.0, a.1, &a.2, a.3).cmp(&(&b.0, b.1, &b.2, b.3)));
+    for (table, _, _, _, row) in keys {
+        push(table, 2, row);
+    }
+    // Checks: MySQL's name no table; their table is the constraint's.
+    let mut check_rows: Vec<(String, String, Vec<Value>)> = Vec::new();
+    for r in checks {
+        let check = text(r, 1, "check name")?.to_string();
+        let table = match opt_text(r, 0, "check table")? {
+            Some(t) => t.to_string(),
+            None => match kinds
+                .iter()
+                .find(|((_, n), kind)| *n == check && kind.as_str() == "CHECK")
+            {
+                Some(((t, _), _)) => t.clone(),
+                None => continue,
+            },
+        };
+        check_rows.push((table, check, rest(r)));
+    }
+    check_rows.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+    for (table, _, row) in check_rows {
+        push(table, 3, row);
+    }
+    for r in indexes {
+        push(name(r)?, 4, rest(r));
+    }
+    for r in triggers {
+        push(
+            text(r, 1, "trigger table")?.to_string(),
+            5,
+            vec![r[0].clone(), r[2].clone(), r[3].clone()],
+        );
+    }
+    Ok(out)
+}
+
+fn parse_schema_mysql(
+    d: &Dialect,
+    database: &str,
+    _: Option<&str>,
+    results: &[Vec<Vec<Value>>],
+) -> Result<SchemaModel, DbError> {
+    parse_schema(d, database, results, false)
+}
+
+fn parse_schema_mariadb(
+    d: &Dialect,
+    database: &str,
+    _: Option<&str>,
+    results: &[Vec<Vec<Value>>],
+) -> Result<SchemaModel, DbError> {
+    parse_schema(d, database, results, true)
+}
+
+/// [`schema`]'s rows read. A view's text names its own database
+/// (`` `shop`.`orders` ``); that is left out, so the same view in two
+/// databases reads the same.
+fn parse_schema(
+    d: &Dialect,
+    database: &str,
+    results: &[Vec<Vec<Value>>],
+    mariadb: bool,
+) -> Result<SchemaModel, DbError> {
+    let [.., trigger_rows, view_rows, routine_rows, parameter_rows] = results else {
+        return Err(unexpected("schema result count"));
+    };
+    let mut model = SchemaModel {
+        database: database.to_string(),
+        ..SchemaModel::default()
+    };
+    for (name, results) in tables_of(results)? {
+        let table = TableRef {
+            database: Some(database.to_string()),
+            schema: None,
+            name,
+        };
+        let mut t = parse_table_schema(d, &table, &results, mariadb)?;
+        // The model is compared with another database's: names in it are
+        // its own.
+        t.table.database = None;
+        for fk in &mut t.foreign_keys {
+            if fk.references.database.as_deref() == Some(database) {
+                fk.references.database = None;
+            }
+        }
+        model.tables.push(t);
+    }
+    let own = format!("{}.", quote_ident(d, database));
+    for r in view_rows {
+        let name = text(r, 0, "view name")?;
+        let check = match opt_text(r, 2, "view check option")? {
+            Some("CASCADED") => "\nWITH CASCADED CHECK OPTION",
+            Some("LOCAL") => "\nWITH LOCAL CHECK OPTION",
+            _ => "",
+        };
+        model.definitions.push(Definition {
+            kind: ObjectKind::View,
+            name: name.to_string(),
+            table: None,
+            sql: opt_text(r, 1, "view definition")?
+                .filter(|body| !body.is_empty())
+                .map(|body| {
+                    format!(
+                        "CREATE VIEW {} AS {}{check}",
+                        quote_ident(d, name),
+                        body.replace(&own, "")
+                    )
+                }),
+        });
+    }
+    let mut parameters: std::collections::HashMap<(String, String), Vec<String>> =
+        std::collections::HashMap::new();
+    for r in parameter_rows {
+        let key = (
+            text(r, 1, "routine type")?.to_string(),
+            text(r, 0, "routine name")?.to_string(),
+        );
+        let mode = match opt_text(r, 2, "parameter mode")? {
+            Some(m) if key.0 == "PROCEDURE" => format!("{m} "),
+            _ => String::new(),
+        };
+        parameters.entry(key).or_default().push(format!(
+            "{mode}{} {}",
+            quote_ident(d, opt_text(r, 3, "parameter name")?.unwrap_or_default()),
+            text(r, 4, "parameter type")?
+        ));
+    }
+    for r in routine_rows {
+        let name = text(r, 0, "routine name")?;
+        let kind = text(r, 1, "routine type")?;
+        let args = parameters
+            .remove(&(kind.to_string(), name.to_string()))
+            .unwrap_or_default()
+            .join(", ");
+        let sql = opt_text(r, 3, "routine body")?.map(|body| {
+            let mut head = format!("CREATE {kind} {}({args})", quote_ident(d, name));
+            if kind == "FUNCTION" {
+                head.push_str(&format!(
+                    " RETURNS {}",
+                    opt_text(r, 2, "return type").ok().flatten().unwrap_or("")
+                ));
+            }
+            if opt_text(r, 4, "deterministic").ok().flatten() == Some("YES") {
+                head.push_str("\nDETERMINISTIC");
+            }
+            match opt_text(r, 5, "data access").ok().flatten() {
+                Some(a) if a != "CONTAINS SQL" => head.push_str(&format!("\n{a}")),
+                _ => {}
+            }
+            if opt_text(r, 6, "security").ok().flatten() == Some("INVOKER") {
+                head.push_str("\nSQL SECURITY INVOKER");
+            }
+            match opt_text(r, 7, "comment").ok().flatten() {
+                Some(c) if !c.is_empty() => {
+                    head.push_str(&format!("\nCOMMENT {}", quote_literal(d, c)))
+                }
+                _ => {}
+            }
+            format!("{head}\n{}", body.trim_end().trim_end_matches(';'))
+        });
+        model.definitions.push(Definition {
+            kind: if kind == "PROCEDURE" {
+                ObjectKind::Procedure
+            } else {
+                ObjectKind::Function
+            },
+            name: name.to_string(),
+            table: None,
+            sql,
+        });
+    }
+    for r in trigger_rows {
+        let name = text(r, 0, "trigger name")?;
+        let table = text(r, 1, "trigger table")?;
+        model.definitions.push(Definition {
+            kind: ObjectKind::Trigger,
+            name: name.to_string(),
+            table: Some(table.to_string()),
+            sql: Some(format!(
+                "CREATE TRIGGER {} {} {} ON {} FOR EACH {} {}",
+                quote_ident(d, name),
+                text(r, 2, "trigger timing")?,
+                text(r, 3, "trigger event")?,
+                quote_ident(d, table),
+                text(r, 4, "trigger orientation")?,
+                text(r, 5, "trigger statement")?
+                    .trim_end()
+                    .trim_end_matches(';')
+            )),
+        });
+    }
+    Ok(model)
 }
 
 /// `SHOW CREATE TABLE`, which also shows a view (with the SHOW VIEW

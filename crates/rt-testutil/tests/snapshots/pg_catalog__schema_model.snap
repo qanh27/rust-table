@@ -1,0 +1,50 @@
+---
+source: crates/rt-testutil/tests/pg_catalog.rs
+expression: "as_pg17(v, schema_text(&db, db.name(), Some(\"public\")).await)"
+---
+engine PostgreSQL database <db> schema Some("public")
+table Mixed Case
+table child
+table events
+table k_composite
+table k_generated
+table k_none
+table k_pk
+table k_unique_notnull
+table k_unique_nullable
+table parent
+View child_parent (on None):
+CREATE VIEW public.child_parent AS
+ SELECT c.id,
+    p.code
+   FROM child c
+     JOIN parent p ON p.id = c.parent_id
+MaterializedView parent_counts (on None):
+CREATE MATERIALIZED VIEW public.parent_counts AS
+ SELECT parent_id,
+    count(*) AS n
+   FROM child
+  GROUP BY parent_id
+View v_pk (on None):
+CREATE VIEW public.v_pk AS
+ SELECT id,
+    name
+   FROM k_pk
+Function add(a integer, b integer) (on None):
+CREATE OR REPLACE FUNCTION public.add(a integer, b integer)
+ RETURNS integer
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$SELECT a + b$function$
+Procedure reset_qty() (on None):
+CREATE OR REPLACE PROCEDURE public.reset_qty()
+ LANGUAGE sql
+AS $procedure$UPDATE child SET qty = 0$procedure$
+Function touch() (on None):
+CREATE OR REPLACE FUNCTION public.touch()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$ BEGIN NEW.updated_at := now(); RETURN NEW; END $function$
+Trigger k_pk_touch (on Some("k_pk")):
+CREATE TRIGGER k_pk_touch BEFORE UPDATE ON k_pk FOR EACH ROW EXECUTE FUNCTION touch()
+enum status ["new", "done"]

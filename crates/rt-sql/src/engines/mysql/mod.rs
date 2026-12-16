@@ -1,5 +1,6 @@
 //! MySQL and MariaDB (a detected flavour: `Product::MariaDb`).
 
+mod alter;
 pub mod catalog;
 mod dialect;
 mod types;

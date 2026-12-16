@@ -189,3 +189,60 @@ pub async fn relations_text(db: &TestDb, database: &str) -> String {
     }
     out
 }
+
+/// `CatalogRequest::Schema` for `database` (and `schema`): each table
+/// must equal what `CatalogRequest::Table` reads for it alone, names
+/// without the database. The tables' names and the definitions as text,
+/// for a snapshot.
+pub async fn schema_text(db: &TestDb, database: &str, schema: Option<&str>) -> String {
+    let mut s = session(db).await;
+    let CatalogData::Schema(model) = load(
+        &mut s,
+        &CatalogRequest::Schema {
+            database: database.to_string(),
+            schema: schema.map(str::to_string),
+        },
+    )
+    .await
+    else {
+        panic!()
+    };
+    let mut out = format!(
+        "engine {} database {} schema {:?}\n",
+        model.engine, "<db>", model.schema
+    );
+    for t in &model.tables {
+        let table = TableRef {
+            database: schema.is_none().then(|| database.to_string()),
+            ..t.table.clone()
+        };
+        let CatalogData::Table(alone) = load(&mut s, &CatalogRequest::Table(table)).await else {
+            panic!()
+        };
+        let mut alone = (*alone).clone();
+        alone.table.database = None;
+        for fk in &mut alone.foreign_keys {
+            if fk.references.database.as_deref() == Some(database) {
+                fk.references.database = None;
+            }
+        }
+        assert_eq!(*t, alone, "{}", t.table.name);
+        out += &format!("table {}\n", t.table.name);
+    }
+    for (name, sql) in &model.table_sql {
+        out += &format!("table sql {name}: {sql}\n");
+    }
+    for d in &model.definitions {
+        out += &format!(
+            "{:?} {} (on {:?}):\n{}\n",
+            d.kind,
+            d.name,
+            d.table,
+            d.sql.as_deref().unwrap_or("<hidden>")
+        );
+    }
+    for e in &model.enums {
+        out += &format!("enum {} {:?}\n", e.name, e.labels);
+    }
+    out
+}

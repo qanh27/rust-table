@@ -1,0 +1,70 @@
+---
+source: crates/rt-testutil/tests/schema_diff.rs
+expression: "text.replace(source.name(), \"<source>\").replace(target.name(), \"<target>\")"
+---
+-- Schema diff test
+-- MySQL commits each statement on its own: if one fails, the ones before it stay done.
+-- These changes lose data:
+--   Drop column legacy
+--   Drop table old_stuff
+
+DROP VIEW `gone`;
+
+DROP VIEW `big_orders`;
+
+DROP FUNCTION `add_one`;
+
+ALTER TABLE `orders` DROP FOREIGN KEY `orders_customer`;
+
+ALTER TABLE `orders` DROP CONSTRAINT `orders_total`;
+
+DROP INDEX `orders_status` ON `orders`;
+
+CREATE TABLE `items` (
+    `id` int NOT NULL AUTO_INCREMENT,
+    `order_id` int,
+    `sku` varchar(40) NOT NULL,
+    PRIMARY KEY (`id`)
+);
+
+CREATE INDEX `items_order` ON `items` (`order_id`);
+
+ALTER TABLE `customers` RENAME COLUMN `name` TO `full_name`;
+
+ALTER TABLE `customers` ADD COLUMN `email` varchar(200) COMMENT 'Where receipts go';
+
+ALTER TABLE `customers` DROP COLUMN `legacy`;
+
+ALTER TABLE `customers` MODIFY COLUMN `phone` varchar(30);
+
+ALTER TABLE `orders` ADD COLUMN `placed_at` datetime DEFAULT CURRENT_TIMESTAMP;
+
+ALTER TABLE `orders` MODIFY COLUMN `customer_id` int NOT NULL;
+
+ALTER TABLE `orders` MODIFY COLUMN `total` decimal(12,2);
+
+ALTER TABLE `orders` MODIFY COLUMN `status` varchar(20) DEFAULT 'open';
+
+ALTER TABLE `customers` ADD CONSTRAINT `customers_email` UNIQUE (`email`);
+
+ALTER TABLE `customers` COMMENT = 'People who buy';
+
+ALTER TABLE `orders` ADD CONSTRAINT `orders_total` CHECK (((`total` >= 0) and (`total` < 1000000)));
+
+CREATE INDEX `orders_placed` ON `orders` (`placed_at` DESC);
+
+CREATE FUNCTION `add_one`(`a` int) RETURNS int
+DETERMINISTIC
+RETURN a + 2;
+
+CREATE VIEW `big_orders` AS select `orders`.`id` AS `id`,`orders`.`total` AS `total`,`orders`.`status` AS `status` from `orders` where (`orders`.`total` > 100);
+
+CREATE VIEW `big_items` AS select `i`.`id` AS `id`,`i`.`sku` AS `sku` from (`items` `i` join `big_orders` `b` on((`b`.`id` = `i`.`order_id`)));
+
+CREATE TRIGGER `items_sku` BEFORE INSERT ON `items` FOR EACH ROW SET NEW.sku = UPPER(NEW.sku);
+
+ALTER TABLE `items` ADD CONSTRAINT `items_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`);
+
+ALTER TABLE `orders` ADD CONSTRAINT `orders_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE CASCADE;
+
+DROP TABLE `old_stuff`;

@@ -34,6 +34,9 @@ pub const CONFIRM: &str = "Confirm";
 pub const SHEET: &str = "Sheet";
 /// The Settings window.
 pub const SETTINGS: &str = "Settings";
+/// The Schema Diff window.
+pub const SCHEMA_DIFF: &str = "SchemaDiff";
+
 /// The Audit Log window.
 pub const AUDIT: &str = "AuditLog";
 /// The About window.
@@ -375,6 +378,38 @@ gpui_kit::actions!(
     ]
 );
 
+gpui_kit::actions!(
+    schema_diff,
+    [
+        /// File › Schema Diff…: compare two schemas and get the script
+        /// that makes one match the other.
+        OpenSchemaDiff,
+        /// Reads both sides again and compares them.
+        CompareSchemas,
+        /// Source and target change places.
+        SwapDiffSides,
+        /// The picked changes' script in a new SQL tab of the target's
+        /// connection; never run by the diff.
+        OpenDiffScript,
+        CopyDiffScript,
+        /// A side's schema, saved as a snapshot file.
+        SaveSourceSnapshot,
+        SaveTargetSnapshot,
+        /// ↑ / ↓ in the change list.
+        DiffPrevious,
+        DiffNext,
+        /// Space: the selected change in or out of the script.
+        TogglePicked,
+        /// Esc or ⌘W in the Schema Diff window.
+        CloseSchemaDiff,
+    ]
+);
+
+/// A choice in the Schema Diff window's option bar or list.
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = schema_diff, no_json)]
+pub struct DiffChoice(pub crate::model::schema_diff::Choice);
+
 /// A segment of the Audit Log's filter bar.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = audit, no_json)]
@@ -587,6 +622,12 @@ pub fn bind_keys(cx: &mut App) {
         // field's own ⇥ (GPUI ranks it deepest).
         KeyBinding::new("tab", FocusNext, Some(ROOT)),
         KeyBinding::new("shift-tab", FocusPrevious, Some(ROOT)),
+        KeyBinding::new("escape", CloseSchemaDiff, Some(SCHEMA_DIFF)),
+        KeyBinding::new("cmd-w", CloseSchemaDiff, Some(SCHEMA_DIFF)),
+        KeyBinding::new("up", DiffPrevious, Some(SCHEMA_DIFF)),
+        KeyBinding::new("down", DiffNext, Some(SCHEMA_DIFF)),
+        KeyBinding::new("space", TogglePicked, Some(SCHEMA_DIFF)),
+        KeyBinding::new("cmd-r", CompareSchemas, Some(SCHEMA_DIFF)),
         KeyBinding::new("escape", CloseAuditLog, Some(AUDIT)),
         KeyBinding::new("cmd-w", CloseAuditLog, Some(AUDIT)),
         KeyBinding::new("up", AuditPrevious, Some(AUDIT)),

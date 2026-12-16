@@ -98,20 +98,7 @@ pub fn create_table(d: &Dialect, s: &TableSchema) -> Result<Vec<String>, DbError
         body.join(",\n    ")
     )];
     for i in &s.indexes {
-        let mut stmt = format!(
-            "CREATE {}INDEX {} ON {table}",
-            if i.unique { "UNIQUE " } else { "" },
-            quote_ident(d, &i.name)
-        );
-        if let Some(m) = &i.method {
-            stmt.push_str(&format!(" USING {m}"));
-        }
-        // Each entry is already SQL: a quoted column or an expression, with any order.
-        stmt.push_str(&format!(" ({})", i.columns.join(", ")));
-        if let Some(p) = &i.predicate {
-            stmt.push_str(&format!(" WHERE {p}"));
-        }
-        out.push(stmt);
+        out.push(create_index(d, &table, i));
     }
     if let Some(c) = &s.comment {
         out.push(format!(
@@ -129,6 +116,24 @@ pub fn create_table(d: &Dialect, s: &TableSchema) -> Result<Vec<String>, DbError
         }
     }
     Ok(out)
+}
+
+/// A Postgres `CREATE INDEX` of `i` on `table` (quoted).
+pub(crate) fn create_index(d: &Dialect, table: &str, i: &rt_core::Index) -> String {
+    let mut stmt = format!(
+        "CREATE {}INDEX {} ON {table}",
+        if i.unique { "UNIQUE " } else { "" },
+        quote_ident(d, &i.name)
+    );
+    if let Some(m) = &i.method {
+        stmt.push_str(&format!(" USING {m}"));
+    }
+    // Each entry is already SQL: a quoted column or an expression, with any order.
+    stmt.push_str(&format!(" ({})", i.columns.join(", ")));
+    if let Some(p) = &i.predicate {
+        stmt.push_str(&format!(" WHERE {p}"));
+    }
+    stmt
 }
 
 /// Empties table `t`: the dialect's TRUNCATE, or SQLite's
@@ -186,7 +191,7 @@ fn constraint(d: &Dialect, name: Option<&str>) -> String {
         .unwrap_or_default()
 }
 
-fn column(d: &Dialect, s: &TableSchema, c: &Column) -> String {
+pub(crate) fn column(d: &Dialect, s: &TableSchema, c: &Column) -> String {
     let serial = serial_type(s, c);
     let mut out = format!(
         "{} {}",

@@ -1,0 +1,94 @@
+---
+source: crates/rt-testutil/tests/schema_diff.rs
+expression: text
+---
+-- Schema diff test
+-- One transaction: if a statement fails, nothing changes.
+-- These changes lose data:
+--   Drop column legacy
+--   Drop table old_stuff
+
+BEGIN;
+
+DROP VIEW "public"."gone";
+
+DROP VIEW "public"."big_orders";
+
+ALTER TABLE "public"."orders" DROP CONSTRAINT "orders_customer_id_fkey";
+
+ALTER TABLE "public"."orders" DROP CONSTRAINT "orders_total_check";
+
+DROP INDEX "public"."orders_status";
+
+ALTER TYPE "public"."mood" ADD VALUE 'happy' AFTER 'ok';
+
+CREATE TYPE "public"."size" AS ENUM ('s', 'm', 'l');
+
+CREATE TABLE "public"."items" (
+    "id" serial NOT NULL,
+    "order_id" integer,
+    "sku" text NOT NULL,
+    "size" size,
+    CONSTRAINT "items_pkey" PRIMARY KEY ("id")
+);
+
+ALTER TABLE "public"."customers" RENAME COLUMN "name" TO "full_name";
+
+ALTER TABLE "public"."customers" ADD COLUMN "email" text;
+
+COMMENT ON COLUMN "public"."customers"."email" IS 'Where receipts go';
+
+ALTER TABLE "public"."customers" ADD COLUMN "feeling" mood;
+
+ALTER TABLE "public"."customers" DROP COLUMN "legacy";
+
+ALTER TABLE "public"."customers" ALTER COLUMN "phone" TYPE character varying(30) USING "phone"::character varying(30);
+
+ALTER TABLE "public"."orders" ADD COLUMN "placed_at" timestamp with time zone DEFAULT now();
+
+ALTER TABLE "public"."orders" ALTER COLUMN "customer_id" SET NOT NULL;
+
+ALTER TABLE "public"."orders" ALTER COLUMN "total" TYPE numeric(12,2) USING "total"::numeric(12,2);
+
+ALTER TABLE "public"."orders" ALTER COLUMN "status" SET DEFAULT 'open'::text;
+
+ALTER TABLE "public"."customers" ADD CONSTRAINT "customers_email_key" UNIQUE ("email");
+
+COMMENT ON TABLE "public"."customers" IS 'People who buy';
+
+ALTER TABLE "public"."orders" ADD CONSTRAINT "orders_total_check" CHECK (total >= 0::numeric AND total < 1000000::numeric);
+
+CREATE INDEX "orders_placed" ON "public"."orders" USING btree (placed_at DESC);
+
+CREATE OR REPLACE FUNCTION public.add(a integer, b integer)
+ RETURNS integer
+ LANGUAGE sql
+AS $function$SELECT a + b + 0$function$;
+
+CREATE OR REPLACE FUNCTION public.touch()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$ BEGIN RETURN NEW; END $function$;
+
+CREATE VIEW public.big_orders AS
+ SELECT id,
+    total,
+    status
+   FROM orders
+  WHERE total > 100::numeric;
+
+CREATE VIEW public.big_items AS
+ SELECT i.id,
+    i.sku
+   FROM items i
+     JOIN big_orders b ON b.id = i.order_id;
+
+CREATE TRIGGER orders_touch BEFORE UPDATE ON orders FOR EACH ROW EXECUTE FUNCTION touch();
+
+ALTER TABLE "public"."items" ADD CONSTRAINT "items_order_id_fkey" FOREIGN KEY ("order_id") REFERENCES "public"."orders" ("id");
+
+ALTER TABLE "public"."orders" ADD CONSTRAINT "orders_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "public"."customers" ("id") ON DELETE CASCADE;
+
+DROP TABLE "public"."old_stuff";
+
+COMMIT;

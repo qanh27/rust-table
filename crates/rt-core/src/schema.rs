@@ -145,6 +145,14 @@ pub enum CatalogRequest {
     /// The grants and row-level policies on one database's objects, as
     /// many as the user may read.
     Grants { database: String },
+    /// Everything schema diff compares in one database (and, on Postgres,
+    /// one schema): every table's structure, the text of every view,
+    /// function, procedure and trigger, and Postgres enum types. Set-based
+    /// reads, one per kind, never one per table.
+    Schema {
+        database: String,
+        schema: Option<String>,
+    },
 }
 
 /// A view, trigger, function or procedure, named for its definition.
@@ -265,6 +273,86 @@ pub enum CatalogData {
     Access(std::sync::Arc<crate::Access>),
     Roles(std::sync::Arc<crate::Roles>),
     Grants(std::sync::Arc<crate::Grants>),
+    Schema(std::sync::Arc<SchemaModel>),
+}
+
+/// One database's (or Postgres schema's) objects as schema diff compares
+/// them; also what a snapshot file holds, as JSON.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct SchemaModel {
+    /// The snapshot format; [`SCHEMA_MODEL_VERSION`] when written.
+    #[serde(default)]
+    pub version: u32,
+    /// The engine's name (`EngineInfo::name`): models of different engines
+    /// aren't compared.
+    pub engine: String,
+    /// "PostgreSQL 17.2", for the script's header.
+    #[serde(default)]
+    pub server: String,
+    /// When it was read, in milliseconds since 1970.
+    #[serde(default)]
+    pub taken_ms: i64,
+    pub database: String,
+    #[serde(default)]
+    pub schema: Option<String>,
+    /// Tables only, by name.
+    pub tables: Vec<TableSchema>,
+    /// The server's own `CREATE` of each table, by name, where the engine
+    /// keeps it (SQLite): the script copies it rather than writing one.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub table_sql: std::collections::BTreeMap<String, String>,
+    /// Views and materialized views, functions, procedures and triggers,
+    /// by kind and name.
+    pub definitions: Vec<Definition>,
+    /// Postgres enum types, by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub enums: Vec<EnumType>,
+}
+
+impl SchemaModel {
+    /// The server it was read from, from `engine` and `server` ("MySQL
+    /// 8.4.3"): what a snapshot file's SQL is written for.
+    pub fn server_info(&self) -> Option<crate::ServerInfo> {
+        let product = [
+            crate::Product::Postgres,
+            crate::Product::MySql,
+            crate::Product::MariaDb,
+            crate::Product::Sqlite,
+        ]
+        .into_iter()
+        .find(|p| p.name() == self.engine)?;
+        let version = self
+            .server
+            .strip_prefix(self.engine.as_str())
+            .and_then(crate::Version::parse_leading)
+            .unwrap_or(crate::Version::new(0, 0, 0));
+        Some(crate::ServerInfo { product, version })
+    }
+}
+
+/// The snapshot format this build writes and reads.
+pub const SCHEMA_MODEL_VERSION: u32 = 1;
+
+/// A view, routine or trigger and the statement that creates it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Definition {
+    pub kind: ObjectKind,
+    /// A Postgres function's name carries its argument types
+    /// (`total(integer)`): overloads are different functions.
+    pub name: String,
+    /// A trigger's table.
+    #[serde(default)]
+    pub table: Option<String>,
+    /// The `CREATE` statement, without a `;`; `None` when the server keeps
+    /// it from this user.
+    pub sql: Option<String>,
+}
+
+/// A Postgres enum type and its labels, in order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnumType {
+    pub name: String,
+    pub labels: Vec<String>,
 }
 
 /// One table's structure, from the catalog.

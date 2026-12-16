@@ -51,6 +51,7 @@ pub(crate) fn dialect(server: &ServerInfo) -> Dialect {
         sequence_catch_up,
         returned,
         catalog: &super::catalog::CATALOG,
+        alter: &super::alter::ALTER,
     }
 }
 

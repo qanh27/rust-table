@@ -4,7 +4,7 @@
 
 use rt_core::{
     Access, CatalogData, CatalogRequest, DbError, DbObject, Grants, IdColumn, ObjectRef, Relations,
-    ResolvedOrigin, Roles, TableKeys, TableRef, TableSchema, Value,
+    ResolvedOrigin, Roles, SchemaModel, TableKeys, TableRef, TableSchema, Value,
 };
 
 use crate::dialect::Dialect;
@@ -18,6 +18,8 @@ pub(crate) type TableRows = (TableRef, Vec<Vec<Value>>);
 type ParseAccess = fn(&Dialect, &TableRef, &[Vec<Vec<Value>>]) -> Result<Access, DbError>;
 type ParseRoles = fn(&[Vec<Vec<Value>>]) -> Result<Roles, DbError>;
 type ParseGrants = fn(&Dialect, &str, &[Vec<Vec<Value>>]) -> Result<Grants, DbError>;
+type ParseSchema =
+    fn(&Dialect, &str, Option<&str>, &[Vec<Vec<Value>>]) -> Result<SchemaModel, DbError>;
 type ParseTable = fn(&Dialect, &TableRef, &[Vec<Vec<Value>>]) -> Result<TableSchema, DbError>;
 
 /// One engine's catalog queries and parsers; `Dialect::catalog` points at it.
@@ -44,6 +46,10 @@ pub(crate) struct Catalog {
     pub parse_definition: fn(&ObjectRef, &Rows) -> Result<Option<String>, DbError>,
     pub id_columns: fn(&Dialect, &str) -> Sql,
     pub parse_id_columns: fn(&Rows) -> Result<Vec<IdColumn>, DbError>,
+    /// `CatalogRequest::Schema` for a database and schema: its statements,
+    /// then their rows read.
+    pub schema: fn(&Dialect, &str, Option<&str>) -> Vec<Sql>,
+    pub parse_schema: ParseSchema,
     /// Users, roles and grants: only an engine with users has them.
     pub users: Option<&'static Users>,
 }
@@ -93,6 +99,7 @@ pub fn queries(d: &Dialect, request: &CatalogRequest) -> Result<Vec<Sql>, DbErro
         CatalogRequest::Access(table) => (c.users.ok_or_else(no_users)?.access)(d, table),
         CatalogRequest::Roles => (c.users.ok_or_else(no_users)?.roles)(),
         CatalogRequest::Grants { database } => (c.users.ok_or_else(no_users)?.grants)(d, database),
+        CatalogRequest::Schema { database, schema } => (c.schema)(d, database, schema.as_deref()),
     })
 }
 
@@ -131,6 +138,20 @@ pub fn parse(
         CatalogRequest::Grants { database } => CatalogData::Grants(
             (c.users.ok_or_else(no_users)?.parse_grants)(d, database, results)?.into(),
         ),
+        CatalogRequest::Schema { database, schema } => {
+            let mut model = (c.parse_schema)(d, database, schema.as_deref(), results)?;
+            model.version = rt_core::SCHEMA_MODEL_VERSION;
+            let s = d.server;
+            model.engine = s.product.name().to_string();
+            model.server = format!(
+                "{} {}.{}.{}",
+                s.product.name(),
+                s.version.major,
+                s.version.minor,
+                s.version.patch
+            );
+            CatalogData::Schema(model.into())
+        }
     })
 }
 
@@ -234,6 +255,35 @@ pub(crate) fn by_table(
             ))
         })
         .collect()
+}
+
+/// Each query's rows, in order.
+pub(crate) type Results = Vec<Vec<Vec<Value>>>;
+
+/// A set-based read of many tables split per table: each of `results` is
+/// sorted by table, named by its first `width` cells; the first lists the
+/// tables. Each table gets its rows of every result, in order, without
+/// those cells (none where a result has none for it).
+pub(crate) fn per_table(
+    results: &[Vec<Vec<Value>>],
+    width: usize,
+    named: impl Fn(&[Value]) -> Result<TableRef, DbError>,
+) -> Result<Vec<(TableRef, Results)>, DbError> {
+    let Some(listed) = results.first() else {
+        return Ok(Vec::new());
+    };
+    let mut tables: std::collections::BTreeMap<TableRef, Vec<Vec<Vec<Value>>>> = listed
+        .iter()
+        .map(|r| Ok((named(r)?, vec![Vec::new(); results.len()])))
+        .collect::<Result<_, DbError>>()?;
+    for (i, rows) in results.iter().enumerate() {
+        for (table, rows) in by_table(rows, width, &named)? {
+            if let Some(t) = tables.get_mut(&table) {
+                t[i].extend(rows);
+            }
+        }
+    }
+    Ok(tables.into_iter().collect())
 }
 
 /// Fills `tables`' `indexed` from index rows sorted by table, index and

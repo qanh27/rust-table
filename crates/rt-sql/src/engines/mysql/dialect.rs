@@ -81,6 +81,7 @@ pub(crate) fn dialect(server: &ServerInfo) -> Dialect {
         } else {
             &super::catalog::MYSQL
         },
+        alter: &super::alter::ALTER,
     }
 }
 

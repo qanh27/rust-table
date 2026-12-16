@@ -16,7 +16,12 @@
 //!   MariaDB); the objects read before it is the sidebar's, printed only;
 //! - `rt-sql`: page queries, change sets and the splitter.
 //!
-//! `RT_PERF_ONLY=overview` runs only the overview's check.
+//! - schema diff on the same 5,000 tables: one side read whole (< 2 s on
+//!   Postgres and SQLite, < 10 s on MySQL and MariaDB), and compared
+//!   (< 1 s);
+//!
+//! `RT_PERF_ONLY=overview` runs only the overview's and schema diff's
+//! checks.
 //!
 //! `cargo run -p rt-service --example perf --release`. Prints one line per
 //! check and exits 1 if a target is missed or a number is more than 20%
@@ -720,6 +725,58 @@ fn overview(
             took,
             "ms",
             Some(target),
+            50.0,
+        );
+
+        // Schema diff: one side read whole, then compared with itself
+        // (every object compared, nothing differing).
+        let one = Instant::now();
+        let job = service.load(
+            c.connection,
+            CatalogRequest::Schema {
+                database: database.clone(),
+                schema: (engine == "Postgres").then(|| "public".to_string()),
+            },
+        );
+        let (_, data) = finish(&events, job, engine).await;
+        let read = one.elapsed().as_secs_f64() * 1000.0;
+        let Some(CatalogData::Schema(model)) = data else {
+            panic!("{engine}: no schema model");
+        };
+        assert_eq!(
+            model.tables.len() + model.definitions.len(),
+            setup.len(),
+            "{engine}"
+        );
+        report.check(
+            engine,
+            "schema diff: read",
+            read,
+            "ms",
+            Some(if mysql { 10_000.0 } else { 2000.0 }),
+            200.0,
+        );
+        let product = match engine {
+            "SQLite" => rt_core::Product::Sqlite,
+            "Postgres" => rt_core::Product::Postgres,
+            "MySQL" => rt_core::Product::MySql,
+            _ => rt_core::Product::MariaDb,
+        };
+        let d = rt_sql::Dialect::for_server(&rt_core::ServerInfo {
+            product,
+            version: rt_core::Version::new(99, 0, 0),
+        });
+        let one = Instant::now();
+        let found =
+            rt_sql::schema_diff::diff(&d, &model, &model, &rt_sql::schema_diff::Options::default())
+                .unwrap();
+        assert!(found.changes.is_empty(), "{engine}");
+        report.check(
+            engine,
+            "schema diff: compare",
+            one.elapsed().as_secs_f64() * 1000.0,
+            "ms",
+            Some(1000.0),
             50.0,
         );
     });

@@ -7,7 +7,7 @@
 
 mod catalog_common;
 
-use catalog_common::relations_text;
+use catalog_common::{relations_text, schema_text};
 use rt_core::{Product, RowKey, ServerInfo, TableRef, Value, Version};
 use rt_sql::engines::sqlite::catalog;
 use rt_sql::{Dialect, Sql};
@@ -128,4 +128,13 @@ async fn relations() {
     let db = rt_testutil::sqlite();
     db.load_fixture("sqlite/catalog.sql").unwrap();
     insta::assert_snapshot!("relations", relations_text(&db, "main").await);
+}
+
+/// Schema diff's read: every table at once, as each alone reads, and
+/// each table's, view's and trigger's stored text.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn schema_model() {
+    let db = rt_testutil::sqlite();
+    db.load_fixture("sqlite/catalog.sql").unwrap();
+    insta::assert_snapshot!("schema_model", schema_text(&db, "main", None).await);
 }

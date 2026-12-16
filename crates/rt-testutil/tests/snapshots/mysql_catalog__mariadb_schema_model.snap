@@ -1,0 +1,18 @@
+---
+source: crates/rt-testutil/tests/mysql_catalog.rs
+expression: text
+---
+engine MariaDB database <db> schema None
+table child
+table parent
+View child_parent (on None):
+CREATE VIEW `child_parent` AS select `c`.`id` AS `id`,`p`.`code` AS `code` from (`child` `c` join `parent` `p` on(`p`.`id` = `c`.`parent_id`))
+Function add_one (on None):
+CREATE FUNCTION `add_one`(`a` int(11)) RETURNS int(11)
+DETERMINISTIC
+RETURN a + 1
+Procedure reset_qty (on None):
+CREATE PROCEDURE `reset_qty`()
+UPDATE child SET qty = 0
+Trigger child_qty (on Some("child")):
+CREATE TRIGGER `child_qty` BEFORE INSERT ON `child` FOR EACH ROW SET NEW.qty = GREATEST(NEW.qty, 0)

@@ -1005,6 +1005,7 @@ impl Render for WorkspaceWindow {
             .on_action(cx.listener(Self::open_overview))
             .on_action(cx.listener(Self::open_users))
             .on_action(cx.listener(Self::audit_log_for_connection))
+            .on_action(cx.listener(Self::schema_diff))
             .on_action(cx.listener(Self::who_can_on_table))
             .on_action(cx.listener(Self::show_map))
             .on_action(cx.listener(Self::show_objects))

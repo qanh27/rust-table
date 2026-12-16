@@ -8,17 +8,18 @@
 //! current database, so the service runs it on a session switched there.
 
 use rt_core::{
-    Check, ColumnType, DbError, DbObject, IdColumn, Identity, Index, ObjectKind, ObjectRef,
-    Relations, ResolvedOrigin, TableKeys, TableKind, TableRef, TableSchema, Trigger, TypeCategory,
-    Value, ViewSource,
+    Check, ColumnType, DbError, DbObject, Definition, EnumType, IdColumn, Identity, Index,
+    ObjectKind, ObjectRef, Relations, ResolvedOrigin, SchemaModel, TableKeys, TableKind, TableRef,
+    TableSchema, Trigger, TypeCategory, Value, ViewSource,
 };
 
 use super::type_category;
 use crate::catalog::{
     Catalog, Keys, Origins, Sql, by_table, index_prefixes, int, no_such_table, opt_text,
-    parse_keys, text, unexpected,
+    parse_keys, per_table, text, unexpected,
 };
 use crate::dialect::Dialect;
+use crate::quote::pg_printed_ident;
 
 pub(crate) static CATALOG: Catalog = Catalog {
     databases,
@@ -38,6 +39,8 @@ pub(crate) static CATALOG: Catalog = Catalog {
     parse_definition,
     id_columns,
     parse_id_columns,
+    schema,
+    parse_schema,
     users: Some(&super::users::USERS),
 };
 
@@ -156,34 +159,46 @@ pub fn table_schema(_: &Dialect, table: &TableRef) -> Vec<Sql> {
         Value::text(table.schema.as_deref().unwrap_or("public")),
         Value::text(&table.name),
     ];
+    table_queries(NAMED, "", params)
+}
+
+/// Tables of schema `$1` that aren't partitions.
+const IN_SCHEMA: &str = "n.nspname = $1::text AND c.relkind IN ('r', 'p') AND NOT c.relispartition";
+
+/// [`table_schema`]'s statements for the tables `scope` picks (a condition
+/// on `c` and `n`); `lead` is put first in each select list and each order,
+/// to tell many tables' rows apart.
+fn table_queries(scope: &str, lead: &str, params: Vec<Value>) -> Vec<Sql> {
     let on = |rel: &str| TABLE.replace("{}", rel);
+    let order = |rest: &str| format!("ORDER BY {lead}{rest}");
     vec![
         Sql::new(
             format!(
-                "SELECT c.relkind, obj_description(c.oid, 'pg_class') \
-                 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE {NAMED}"
+                "SELECT {lead}c.relkind, obj_description(c.oid, 'pg_class') \
+                 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE {scope}"
             ),
             params.clone(),
         ),
         // attidentity: 'a' always, 'd' by default, '' none; attgenerated: 's' stored.
         Sql::new(
             format!(
-                "SELECT a.attname, format_type(a.atttypid, a.atttypmod), t.typtype, a.attnotnull, \
+                "SELECT {lead}a.attname, format_type(a.atttypid, a.atttypmod), t.typtype, a.attnotnull, \
                    pg_get_expr(d.adbin, d.adrelid, true), a.attidentity, a.attgenerated, \
                    col_description(c.oid, a.attnum) \
                  FROM pg_attribute a {} \
                  JOIN pg_type t ON t.oid = a.atttypid \
                  LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum \
-                 WHERE {NAMED} AND a.attnum > 0 AND NOT a.attisdropped \
-                 ORDER BY a.attnum",
-                on("a.attrelid")
+                 WHERE {scope} AND a.attnum > 0 AND NOT a.attisdropped \
+                 {}",
+                on("a.attrelid"),
+                order("a.attnum")
             ),
             params.clone(),
         ),
         // A row per constrained column; `fa` is a foreign key's referenced column.
         Sql::new(
             format!(
-                "SELECT con.conname, con.contype, k.ord, a.attname, fn.nspname, fc.relname, \
+                "SELECT {lead}con.conname, con.contype, k.ord, a.attname, fn.nspname, fc.relname, \
                    fa.attname, con.confupdtype, con.confdeltype \
                  FROM pg_constraint con {} \
                  CROSS JOIN LATERAL unnest(con.conkey, COALESCE(con.confkey, con.conkey)) \
@@ -192,20 +207,22 @@ pub fn table_schema(_: &Dialect, table: &TableRef) -> Vec<Sql> {
                  LEFT JOIN pg_class fc ON fc.oid = con.confrelid \
                  LEFT JOIN pg_namespace fn ON fn.oid = fc.relnamespace \
                  LEFT JOIN pg_attribute fa ON fa.attrelid = con.confrelid AND fa.attnum = k.fattnum \
-                 WHERE {NAMED} AND con.contype IN ('p', 'u', 'f') \
-                 ORDER BY con.contype, con.conname, k.ord",
-                on("con.conrelid")
+                 WHERE {scope} AND con.contype IN ('p', 'u', 'f') \
+                 {}",
+                on("con.conrelid"),
+                order("con.contype, con.conname, k.ord")
             ),
             params.clone(),
         ),
         Sql::new(
             format!(
-                "SELECT con.conname, CASE con.contype WHEN 'c' \
+                "SELECT {lead}con.conname, CASE con.contype WHEN 'c' \
                    THEN pg_get_expr(con.conbin, con.conrelid, true) \
                    ELSE pg_get_constraintdef(con.oid, true) END, con.contype \
                  FROM pg_constraint con {} \
-                 WHERE {NAMED} AND con.contype IN ('c', 'x') ORDER BY con.conname",
-                on("con.conrelid")
+                 WHERE {scope} AND con.contype IN ('c', 'x') {}",
+                on("con.conrelid"),
+                order("con.conname")
             ),
             params.clone(),
         ),
@@ -214,7 +231,7 @@ pub fn table_schema(_: &Dialect, table: &TableRef) -> Vec<Sql> {
         // NULLS LAST, DESC NULLS FIRST) are left out, as `\d` does.
         Sql::new(
             format!(
-                "SELECT i.relname, x.indisunique, am.amname, pg_get_expr(x.indpred, x.indrelid, true), \
+                "SELECT {lead}i.relname, x.indisunique, am.amname, pg_get_expr(x.indpred, x.indrelid, true), \
                    k.ord, pg_get_indexdef(x.indexrelid, k.ord, true) || \
                    CASE x.indoption[k.ord - 1] & 3 WHEN 1 THEN ' DESC NULLS LAST' \
                      WHEN 2 THEN ' NULLS FIRST' WHEN 3 THEN ' DESC' ELSE '' END, \
@@ -223,10 +240,11 @@ pub fn table_schema(_: &Dialect, table: &TableRef) -> Vec<Sql> {
                  FROM pg_index x {} \
                  JOIN pg_class i ON i.oid = x.indexrelid JOIN pg_am am ON am.oid = i.relam \
                  CROSS JOIN LATERAL generate_series(1, x.indnkeyatts::int) AS k(ord) \
-                 WHERE {NAMED} AND x.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_constraint con \
+                 WHERE {scope} AND x.indisvalid AND NOT EXISTS (SELECT 1 FROM pg_constraint con \
                    WHERE con.conindid = x.indexrelid AND con.contype IN ('p', 'u', 'x')) \
-                 ORDER BY i.relname, k.ord",
-                on("x.indrelid")
+                 {}",
+                on("x.indrelid"),
+                order("i.relname, k.ord")
             ),
             params.clone(),
         ),
@@ -234,24 +252,161 @@ pub fn table_schema(_: &Dialect, table: &TableRef) -> Vec<Sql> {
         // 8 DELETE, 16 UPDATE, 32 TRUNCATE.
         Sql::new(
             format!(
-                "SELECT t.tgname, t.tgtype FROM pg_trigger t {} \
-                 WHERE {NAMED} AND NOT t.tgisinternal ORDER BY t.tgname",
-                on("t.tgrelid")
+                "SELECT {lead}t.tgname, t.tgtype FROM pg_trigger t {} \
+                 WHERE {scope} AND NOT t.tgisinternal {}",
+                on("t.tgrelid"),
+                order("t.tgname")
             ),
             params.clone(),
         ),
         // Enum columns' labels, in the type's order.
         Sql::new(
             format!(
-                "SELECT a.attname, e.enumlabel FROM pg_attribute a {} \
+                "SELECT {lead}a.attname, e.enumlabel FROM pg_attribute a {} \
                  JOIN pg_enum e ON e.enumtypid = a.atttypid \
-                 WHERE {NAMED} AND a.attnum > 0 AND NOT a.attisdropped \
-                 ORDER BY a.attnum, e.enumsortorder",
-                on("a.attrelid")
+                 WHERE {scope} AND a.attnum > 0 AND NOT a.attisdropped \
+                 {}",
+                on("a.attrelid"),
+                order("a.attnum, e.enumsortorder")
             ),
             params,
         ),
     ]
+}
+
+/// `CatalogRequest::Schema`: [`table_queries`] for every table of the
+/// schema (`public` when none is named), then the views, functions and
+/// procedures (not an extension's), triggers and enum types, each as its
+/// `CREATE`.
+pub fn schema(_: &Dialect, _database: &str, schema: Option<&str>) -> Vec<Sql> {
+    let params = || vec![Value::text(schema.unwrap_or("public"))];
+    let not_extension = |class: &str, oid: &str| {
+        format!(
+            "NOT EXISTS (SELECT 1 FROM pg_depend dep WHERE dep.classid = '{class}'::regclass \
+               AND dep.objid = {oid} AND dep.deptype = 'e')"
+        )
+    };
+    let mut out = table_queries(IN_SCHEMA, "n.nspname, c.relname, ", params());
+    out.extend([
+        Sql::new(
+            format!(
+                "SELECT c.relname, c.relkind, pg_get_viewdef(c.oid, true) \
+                 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+                 WHERE n.nspname = $1::text AND c.relkind IN ('v', 'm') AND {} \
+                 ORDER BY c.relname",
+                not_extension("pg_class", "c.oid")
+            ),
+            params(),
+        ),
+        Sql::new(
+            format!(
+                "SELECT p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', \
+                   p.prokind, pg_get_functiondef(p.oid) \
+                 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
+                 WHERE n.nspname = $1::text AND p.prokind IN ('f', 'p') AND {} \
+                 ORDER BY 1",
+                not_extension("pg_proc", "p.oid")
+            ),
+            params(),
+        ),
+        Sql::new(
+            "SELECT t.tgname, c.relname, pg_get_triggerdef(t.oid, true) \
+             FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid \
+             JOIN pg_namespace n ON n.oid = c.relnamespace \
+             WHERE n.nspname = $1::text AND NOT t.tgisinternal ORDER BY c.relname, t.tgname",
+            params(),
+        ),
+        Sql::new(
+            format!(
+                "SELECT t.typname, e.enumlabel FROM pg_type t \
+                 JOIN pg_namespace n ON n.oid = t.typnamespace \
+                 JOIN pg_enum e ON e.enumtypid = t.oid \
+                 WHERE n.nspname = $1::text AND {} \
+                 ORDER BY t.typname, e.enumsortorder",
+                not_extension("pg_type", "t.oid")
+            ),
+            params(),
+        ),
+    ]);
+    out
+}
+
+/// [`schema`]'s rows read.
+pub fn parse_schema(
+    d: &Dialect,
+    database: &str,
+    schema: Option<&str>,
+    results: &[Vec<Vec<Value>>],
+) -> Result<SchemaModel, DbError> {
+    let (tables, rest) = results.split_at(results.len().min(7));
+    let [view_rows, routine_rows, trigger_rows, enum_rows] = rest else {
+        return Err(unexpected("schema result count"));
+    };
+    let named = |r: &[Value]| -> Result<TableRef, DbError> {
+        Ok(TableRef::in_schema(
+            text(r, 0, "schema")?,
+            text(r, 1, "table")?,
+        ))
+    };
+    let mut model = SchemaModel {
+        database: database.to_string(),
+        schema: Some(schema.unwrap_or("public").to_string()),
+        ..SchemaModel::default()
+    };
+    for (table, results) in per_table(tables, 2, named)? {
+        model.tables.push(parse_table_schema(d, &table, &results)?);
+    }
+    let schema = model.schema.clone().unwrap_or_default();
+    let qualified =
+        |name: &str| format!("{}.{}", pg_printed_ident(&schema), pg_printed_ident(name));
+    for r in view_rows {
+        let name = text(r, 0, "view name")?;
+        let (kind, create) = match text(r, 1, "view kind")? {
+            "m" => (ObjectKind::MaterializedView, "CREATE MATERIALIZED VIEW"),
+            _ => (ObjectKind::View, "CREATE VIEW"),
+        };
+        model.definitions.push(Definition {
+            kind,
+            name: name.to_string(),
+            table: None,
+            sql: opt_text(r, 2, "view definition")?.map(|body| {
+                format!(
+                    "{create} {} AS\n{}",
+                    qualified(name),
+                    body.trim_end_matches(';').trim_end()
+                )
+            }),
+        });
+    }
+    for r in routine_rows {
+        model.definitions.push(Definition {
+            kind: match text(r, 1, "routine kind")? {
+                "p" => ObjectKind::Procedure,
+                _ => ObjectKind::Function,
+            },
+            name: text(r, 0, "routine name")?.to_string(),
+            table: None,
+            sql: opt_text(r, 2, "routine definition")?.map(|s| s.trim_end().to_string()),
+        });
+    }
+    for r in trigger_rows {
+        model.definitions.push(Definition {
+            kind: ObjectKind::Trigger,
+            name: text(r, 0, "trigger name")?.to_string(),
+            table: Some(text(r, 1, "trigger table")?.to_string()),
+            sql: opt_text(r, 2, "trigger definition")?.map(str::to_string),
+        });
+    }
+    for group in enum_rows.chunk_by(|a, b| a.first() == b.first()) {
+        model.enums.push(EnumType {
+            name: text(&group[0], 0, "enum name")?.to_string(),
+            labels: group
+                .iter()
+                .map(|r| text(r, 1, "enum label").map(str::to_string))
+                .collect::<Result<_, _>>()?,
+        });
+    }
+    Ok(model)
 }
 
 /// A view's or materialized view's definition, written as its `CREATE`

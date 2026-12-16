@@ -60,6 +60,8 @@ pub fn menus() -> Vec<Menu> {
                 item("Rename SQL Tab", RenameSqlTab),
                 item("Delete Saved Query", DeleteSavedQuery),
                 sep(),
+                item("Schema Diff…", OpenSchemaDiff),
+                sep(),
                 item("Import CSV…", ImportCsv),
                 item(label::EXPORT, Export),
                 sep(),
@@ -292,6 +294,38 @@ pub const NOT_IN_MENUS: &[(&str, &str)] = &[
         "Esc or ⌘W in the Settings window",
     ),
     ("settings::SettingChoice", "the Settings window's controls"),
+    (
+        "schema_diff::CompareSchemas",
+        "the Schema Diff's Compare (⌘R there)",
+    ),
+    ("schema_diff::SwapDiffSides", "the Schema Diff's ⇄"),
+    (
+        "schema_diff::OpenDiffScript",
+        "the Schema Diff's Open script in SQL tab",
+    ),
+    (
+        "schema_diff::CopyDiffScript",
+        "the Schema Diff's Copy script",
+    ),
+    (
+        "schema_diff::SaveSourceSnapshot",
+        "the Schema Diff's Save snapshot (source)",
+    ),
+    (
+        "schema_diff::SaveTargetSnapshot",
+        "the Schema Diff's Save snapshot (target)",
+    ),
+    ("schema_diff::DiffPrevious", "↑ in the Schema Diff"),
+    ("schema_diff::DiffNext", "↓ in the Schema Diff"),
+    ("schema_diff::TogglePicked", "Space in the Schema Diff"),
+    (
+        "schema_diff::CloseSchemaDiff",
+        "Esc or ⌘W in the Schema Diff window",
+    ),
+    (
+        "schema_diff::DiffChoice",
+        "the Schema Diff's options and checkboxes",
+    ),
     ("audit::OpenUndoSql", "the Audit Log's Open undo SQL"),
     ("audit::CopyUndoSql", "the Audit Log's Copy"),
     (
@@ -344,6 +378,7 @@ pub fn install_actions(cx: &mut App) {
     cx.on_action(|_: &ShowConnections, cx| crate::views::show_connections(cx));
     cx.on_action(|_: &OpenSettings, cx| crate::views::show_settings(cx));
     cx.on_action(|_: &OpenAuditLog, cx| crate::views::show_audit(None, cx));
+    cx.on_action(|_: &OpenSchemaDiff, cx| crate::views::show_schema_diff(None, cx));
     cx.on_action(|_: &ShowAbout, cx| crate::views::show_about(cx));
     // The Connections list handles it itself when it has the focus.
     cx.on_action(|_: &NewConnection, cx| crate::views::new_connection(cx));

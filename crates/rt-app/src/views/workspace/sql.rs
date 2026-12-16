@@ -30,6 +30,7 @@ impl WorkspaceWindow {
     pub fn open_sql_on(
         &mut self,
         id: rt_core::ConnectionId,
+        name: &str,
         text: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -38,8 +39,57 @@ impl WorkspaceWindow {
             return false;
         }
         self.show_connection(id, cx);
-        self.open_sql_tab(Some("Undo"), text, window, cx);
+        self.open_sql_tab(Some(name), text, window, cx);
         true
+    }
+
+    /// The connected connections as schema diff sides.
+    pub fn diff_sides(&self) -> Vec<crate::model::schema_diff::Side> {
+        self.ws
+            .connections
+            .iter()
+            .filter(|c| c.is_connected())
+            .filter_map(|c| {
+                let info = c.cfg.engine.info();
+                Some(crate::model::schema_diff::Side::Connection {
+                    id: c.cfg.id,
+                    name: c.cfg.name.clone(),
+                    database: c.listed_database()?,
+                    schema: info.schemas_in_database.then(|| {
+                        c.catalog
+                            .schema
+                            .clone()
+                            .or_else(|| info.default_schema.map(str::to_string))
+                            .unwrap_or_default()
+                    }),
+                })
+            })
+            .collect()
+    }
+
+    /// Connection `id`'s handle, while it is connected.
+    pub fn connected_handle(
+        &self,
+        id: rt_core::ConnectionId,
+    ) -> Option<rt_service::ConnectionHandle> {
+        let c = &self.ws.connections[self.ws.find(id)?];
+        c.is_connected().then(|| c.handle()).flatten()
+    }
+
+    /// File › Schema Diff… from the main window: the current connection is
+    /// the source.
+    pub(super) fn schema_diff(
+        &mut self,
+        _: &OpenSchemaDiff,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let current = self.ws.current().map(|c| c.cfg.id);
+        let side = self
+            .diff_sides()
+            .into_iter()
+            .find(|s| matches!(s, crate::model::schema_diff::Side::Connection { id, .. } if Some(*id) == current));
+        crate::views::show_schema_diff(side, cx);
     }
 
     /// Window › Audit Log for This Connection.

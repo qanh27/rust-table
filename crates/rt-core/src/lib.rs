@@ -26,8 +26,9 @@ pub use key::{
 pub use plan::{JoinMethod, Plan, PlanStep, StepKind};
 pub use schema::{
     CatalogData, CatalogRequest, Check, Column, ColumnMeta, ColumnOrigin, ColumnType, DbObject,
-    ForeignKey, IdColumn, Identity, Index, ObjectKind, ObjectRef, Relations, ResolvedOrigin,
-    TableKeys, TableKind, TableRef, TableSchema, Trigger, TypeCategory, UniqueKey, ViewSource,
+    Definition, EnumType, ForeignKey, IdColumn, Identity, Index, ObjectKind, ObjectRef, Relations,
+    ResolvedOrigin, SCHEMA_MODEL_VERSION, SchemaModel, TableKeys, TableKind, TableRef, TableSchema,
+    Trigger, TypeCategory, UniqueKey, ViewSource,
 };
 pub use server::{Engine, EngineInfo, Product, ServerInfo, Version};
 pub use value::{CUT_KEEP, CUT_OVER, Value, thousands};

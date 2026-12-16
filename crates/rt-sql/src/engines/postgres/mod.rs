@@ -1,5 +1,6 @@
 //! Postgres.
 
+mod alter;
 pub mod catalog;
 pub mod cursor;
 mod dialect;

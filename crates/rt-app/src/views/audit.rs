@@ -166,7 +166,7 @@ impl AuditWindow {
             return;
         };
         let (id, name) = (e.connection, e.connection_name.clone());
-        self.note = Some(if super::open_sql_on(id, &text, cx) {
+        self.note = Some(if super::open_sql_on(id, "Undo", &text, cx) {
             format!("Undo SQL opened in a new SQL tab of {name}.")
         } else {
             format!("Connect to {name} first: the undo SQL opens in one of its tabs.")

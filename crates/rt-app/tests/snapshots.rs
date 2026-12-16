@@ -34,6 +34,8 @@ mod edits;
 mod grid;
 #[path = "snapshots/overview.rs"]
 mod overview;
+#[path = "snapshots/schema_diff.rs"]
+mod schema_diff;
 #[path = "snapshots/sql.rs"]
 mod sql;
 #[path = "snapshots/transfer.rs"]
@@ -51,6 +53,7 @@ use connections::{
 use edits::{confirm_flow, edit_flow, transaction_flow};
 use grid::{grid_flow, paging_flow};
 use overview::overview_flow;
+use schema_diff::schema_diff_flow;
 use sql::{run_flow, sql_editor_flow};
 use transfer::{export_flow, import_flow};
 use users::users_flow;
@@ -597,7 +600,7 @@ fn url_parts(url: &str) -> (String, String, u16, String) {
 }
 
 fn main() {
-    let shots: [(&str, Shot); 32] = [
+    let shots: [(&str, Shot); 33] = [
         ("session-flow", session_flow),
         ("open-files-flow", open_files_flow),
         ("keyboard-flow", keyboard_flow),
@@ -617,6 +620,7 @@ fn main() {
         ("overview-flow", overview_flow),
         ("users-flow", users_flow),
         ("audit-flow", audit_flow),
+        ("schema-diff-flow", schema_diff_flow),
         ("grid", || {
             let short = gpui_kit::size(px(WINDOW.0), px(520.));
             both_themes("grid", short, |window, cx| {

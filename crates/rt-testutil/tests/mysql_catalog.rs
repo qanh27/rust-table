@@ -9,7 +9,7 @@
 
 mod catalog_common;
 
-use catalog_common::{catalog_text, relations_text};
+use catalog_common::{catalog_text, relations_text, schema_text};
 use rt_testutil::TestDb;
 
 fn servers() -> Vec<(&'static str, TestDb)> {
@@ -41,6 +41,19 @@ async fn relations() {
             .await
             .replace(db.name(), "<db>");
         insta::assert_snapshot!(format!("{flavour}_relations"), text);
+    }
+}
+
+/// Schema diff's read: every table at once, as each alone reads, and
+/// the text of every view, routine and trigger.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn schema_model() {
+    for (flavour, db) in servers() {
+        db.load_fixture("mysql/catalog.sql").unwrap();
+        let text = schema_text(&db, db.name(), None)
+            .await
+            .replace(db.name(), "<db>");
+        insta::assert_snapshot!(format!("{flavour}_schema_model"), text);
     }
 }
 

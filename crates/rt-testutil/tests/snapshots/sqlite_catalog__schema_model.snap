@@ -1,0 +1,25 @@
+---
+source: crates/rt-testutil/tests/sqlite_catalog.rs
+expression: "schema_text(&db, \"main\", None).await"
+---
+engine SQLite database <db> schema None
+table child
+table parent
+table with "quotes" [and] brackets
+table sql child: CREATE TABLE child (
+  id INTEGER PRIMARY KEY,
+  parent_id INTEGER REFERENCES parent ON DELETE CASCADE,
+  parent_code TEXT,
+  region TEXT, code TEXT,
+  email TEXT,
+  deleted_at TEXT,
+  qty INTEGER NOT NULL DEFAULT 0 CHECK (qty >= 0),
+  FOREIGN KEY (parent_code) REFERENCES parent (code) ON UPDATE SET NULL,
+  FOREIGN KEY (region, code) REFERENCES parent (region, code)
+)
+table sql parent: CREATE TABLE parent (id INTEGER PRIMARY KEY, code TEXT NOT NULL, region TEXT NOT NULL, UNIQUE (code), UNIQUE (region, code))
+table sql with "quotes" [and] brackets: CREATE TABLE "with ""quotes"" [and] brackets" ("a,b" TEXT PRIMARY KEY, "(x)" INTEGER UNIQUE) WITHOUT ROWID
+Trigger child_qty (on Some("child")):
+CREATE TRIGGER child_qty BEFORE INSERT ON child BEGIN SELECT 1; END
+View child_parent (on None):
+CREATE VIEW child_parent AS SELECT c.id, p.code FROM child c JOIN parent p ON p.id = c.parent_id

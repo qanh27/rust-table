@@ -8,6 +8,7 @@ pub mod effects;
 pub mod explain;
 pub mod grid;
 pub mod overview;
+pub mod schema_diff;
 pub mod text;
 pub mod transfer;
 pub mod users;

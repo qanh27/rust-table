@@ -57,6 +57,7 @@ pub(crate) fn dialect(server: &ServerInfo) -> Dialect {
         sequence_catch_up: |_, _, _| Vec::new(),
         returned: |column| column.to_string(),
         catalog: &super::catalog::CATALOG,
+        alter: &super::alter::ALTER,
     }
 }
 

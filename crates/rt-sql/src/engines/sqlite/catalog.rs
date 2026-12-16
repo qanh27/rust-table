@@ -6,13 +6,14 @@
 //! DDL view shows `sqlite_master.sql`) and comments (SQLite has none).
 
 use rt_core::{
-    ColumnType, DbError, DbObject, ForeignKey, IdColumn, Index, ObjectKind, ObjectRef, Relations,
-    TableKeys, TableKind, TableRef, TableSchema, Trigger, UniqueKey, Value, ViewSource,
+    ColumnType, DbError, DbObject, Definition, ForeignKey, IdColumn, Index, ObjectKind, ObjectRef,
+    Relations, SchemaModel, TableKeys, TableKind, TableRef, TableSchema, Trigger, UniqueKey, Value,
+    ViewSource,
 };
 
 use super::type_category;
 use crate::catalog::{
-    Catalog, Sql, by_table, int, no_such_table, opt_text, text, unexpected, view_tables,
+    Catalog, Sql, by_table, int, no_such_table, opt_text, per_table, text, unexpected, view_tables,
 };
 use crate::dialect::Dialect;
 use crate::quote::quote_ident;
@@ -34,6 +35,8 @@ pub(crate) static CATALOG: Catalog = Catalog {
     parse_definition,
     id_columns,
     parse_id_columns,
+    schema,
+    parse_schema,
     users: None,
 };
 
@@ -262,6 +265,127 @@ pub fn parse_table_schema(
             .map(|r| trigger(d, text(r, 0, "trigger name")?, text(r, 1, "trigger sql")?))
             .collect::<Result<_, DbError>>()?,
     })
+}
+
+/// `CatalogRequest::Schema`: [`table_schema`]'s statements for every
+/// table at once (each row led by its table's name), then each table's,
+/// view's and trigger's stored `CREATE`.
+pub fn schema(d: &Dialect, database: &str, _: Option<&str>) -> Vec<Sql> {
+    let db = quote_ident(d, database);
+    let params = || vec![Value::text(database)];
+    vec![
+        Sql::new(
+            format!(
+                "SELECT m.name, l.type, l.wr FROM {db}.sqlite_master m \
+                 JOIN pragma_table_list l ON l.schema = ?1 AND l.name = m.name \
+                 WHERE {TABLES} ORDER BY m.name"
+            ),
+            params(),
+        ),
+        Sql::new(
+            format!(
+                "SELECT m.name, x.name, x.type, x.\"notnull\", x.dflt_value, x.pk, x.hidden \
+                 FROM {db}.sqlite_master m JOIN pragma_table_xinfo(m.name, ?1) x \
+                 WHERE {TABLES} AND x.hidden IN (0, 2, 3) ORDER BY m.name, x.cid"
+            ),
+            params(),
+        ),
+        Sql::new(
+            format!(
+                "SELECT m.name, il.name, il.\"unique\", il.origin, il.partial, ii.seqno, ii.name, s.sql \
+                 FROM {db}.sqlite_master m JOIN pragma_index_list(m.name, ?1) il \
+                 JOIN pragma_index_info(il.name, ?1) ii \
+                 LEFT JOIN {db}.sqlite_master s ON s.type = 'index' AND s.name = il.name \
+                 WHERE {TABLES} ORDER BY m.name, il.name, ii.seqno"
+            ),
+            params(),
+        ),
+        Sql::new(
+            format!(
+                "SELECT m.name, fk.id, fk.seq, fk.\"table\", fk.\"from\", \
+                 COALESCE(fk.\"to\", (SELECT p.name FROM pragma_table_info(fk.\"table\", ?1) p \
+                   WHERE p.pk = fk.seq + 1)), \
+                 fk.on_update, fk.on_delete \
+                 FROM {db}.sqlite_master m JOIN pragma_foreign_key_list(m.name, ?1) fk \
+                 WHERE {TABLES} ORDER BY m.name, fk.id, fk.seq"
+            ),
+            params(),
+        ),
+        Sql::new(
+            format!(
+                "SELECT m.tbl_name, m.name, m.sql FROM {db}.sqlite_master m \
+                 WHERE m.type = 'trigger' AND ?1 = ?1 ORDER BY m.tbl_name, m.name"
+            ),
+            params(),
+        ),
+        Sql::new(
+            format!(
+                "SELECT m.type, m.name, m.tbl_name, m.sql FROM {db}.sqlite_master m \
+                 WHERE m.type IN ('table', 'view', 'trigger') AND m.sql IS NOT NULL \
+                 AND m.name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND ?1 = ?1 \
+                 ORDER BY m.type, m.name"
+            ),
+            params(),
+        ),
+    ]
+}
+
+/// [`schema`]'s rows read.
+pub fn parse_schema(
+    d: &Dialect,
+    database: &str,
+    _: Option<&str>,
+    results: &[Vec<Vec<Value>>],
+) -> Result<SchemaModel, DbError> {
+    let (tables, rest) = results.split_at(results.len().min(5));
+    let [stored] = rest else {
+        return Err(unexpected("schema result count"));
+    };
+    let named = |r: &[Value]| -> Result<TableRef, DbError> {
+        Ok(TableRef {
+            database: Some(database.to_string()),
+            schema: None,
+            name: text(r, 0, "table")?.to_string(),
+        })
+    };
+    let mut model = SchemaModel {
+        database: database.to_string(),
+        ..SchemaModel::default()
+    };
+    for (table, results) in per_table(tables, 1, named)? {
+        let mut t = parse_table_schema(d, &table, &results)?;
+        t.table.database = None;
+        for fk in &mut t.foreign_keys {
+            if fk.references.database.as_deref() == Some(database) {
+                fk.references.database = None;
+            }
+        }
+        model.tables.push(t);
+    }
+    for r in stored {
+        let name = text(r, 1, "name")?.to_string();
+        let sql = text(r, 3, "sql")?
+            .trim_end()
+            .trim_end_matches(';')
+            .to_string();
+        let kind = match text(r, 0, "type")? {
+            "table" => {
+                model.table_sql.insert(name, sql);
+                continue;
+            }
+            "view" => ObjectKind::View,
+            _ => ObjectKind::Trigger,
+        };
+        model.definitions.push(Definition {
+            kind,
+            table: (kind == ObjectKind::Trigger)
+                .then(|| text(r, 2, "table").map(str::to_string))
+                .transpose()?,
+            name,
+            sql: Some(sql),
+        });
+    }
+    Ok(model)
 }
 
 /// User tables of the attached database `?1`, as `m` (for the pragmas).

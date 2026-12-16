@@ -110,6 +110,7 @@ pub struct Dialect {
     pub(crate) sequence_catch_up:
         fn(&Dialect, &rt_core::TableRef, &[rt_core::Column]) -> Vec<String>,
     pub(crate) catalog: &'static crate::catalog::Catalog,
+    pub(crate) alter: &'static crate::schema_diff::Alter,
 }
 
 /// How the engine reads SQL text: what the tokenizer and splitter need.

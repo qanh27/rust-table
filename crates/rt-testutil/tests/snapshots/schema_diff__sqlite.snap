@@ -1,0 +1,53 @@
+---
+source: crates/rt-testutil/tests/schema_diff.rs
+expression: text
+---
+-- Schema diff test
+-- One transaction: if a statement fails, nothing changes.
+-- These changes lose data:
+--   Rebuild table customers
+--   Drop table old_stuff
+
+PRAGMA foreign_keys = OFF;
+
+BEGIN;
+
+DROP VIEW "gone";
+
+CREATE TABLE items (id INTEGER PRIMARY KEY, order_id INTEGER REFERENCES orders (id), sku TEXT NOT NULL);
+
+CREATE TABLE "customers__new" (id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT, email TEXT UNIQUE);
+
+INSERT INTO "customers__new" ("id", "name", "phone") SELECT "id", "name", "phone" FROM "customers";
+
+DROP TABLE "customers";
+
+ALTER TABLE "customers__new" RENAME TO "customers";
+
+CREATE TABLE "orders__new" (
+    id INTEGER PRIMARY KEY,
+    customer_id INTEGER NOT NULL REFERENCES customers (id) ON DELETE CASCADE,
+    total REAL CHECK (total >= 0 AND total < 1000000)
+);
+
+INSERT INTO "orders__new" ("id", "customer_id", "total") SELECT "id", "customer_id", "total" FROM "orders";
+
+DROP TABLE "orders";
+
+ALTER TABLE "orders__new" RENAME TO "orders";
+
+CREATE INDEX "orders_customer" ON "orders" ("customer_id") WHERE customer_id > 0;
+
+CREATE INDEX "orders_total" ON "orders" ("total");
+
+CREATE TRIGGER orders_check BEFORE INSERT ON orders BEGIN SELECT 1; END;
+
+CREATE VIEW big_orders AS SELECT id, total FROM orders WHERE total > 100;
+
+CREATE TRIGGER items_sku AFTER INSERT ON items BEGIN SELECT 2; END;
+
+DROP TABLE "old_stuff";
+
+COMMIT;
+
+PRAGMA foreign_keys = ON;
