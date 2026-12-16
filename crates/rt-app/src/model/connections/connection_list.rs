@@ -206,6 +206,7 @@ pub fn for_file(path: &Path, saved: &Connections, safe: SafeMode) -> ConnectionC
         tls: Default::default(),
         ssh: None,
         startup_sql: None,
+        keep_audit_values: false,
     }
 }
 
@@ -230,6 +231,7 @@ mod tests {
             tls: Default::default(),
             ssh: None,
             startup_sql: None,
+            keep_audit_values: false,
         }
     }
 

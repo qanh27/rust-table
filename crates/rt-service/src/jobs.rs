@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use rt_core::{
-    CatalogRequest, ChangeSet, Column, ConnectionConfig, DbError, TableKind, TableRef, Value,
+    AuditSource, CatalogRequest, ChangeSet, Column, ConnectionConfig, DbError, TableKind, TableRef,
+    Value,
 };
 use rt_driver::{Session, Tunnel};
 use rt_sql::Dialect;
@@ -261,6 +262,8 @@ struct Out {
     connection: ConnectionHandle,
     cache: Arc<SchemaCache>,
     log: LogTo,
+    /// A committed revision's rows as read back, for its audit entry.
+    inserted: Arc<Mutex<Vec<Vec<Value>>>>,
 }
 
 /// Runs one session's jobs in order, opening the session for the first one.
@@ -277,6 +280,9 @@ pub(crate) struct Worker {
     /// The transaction status from the statements run, for drivers that
     /// don't report it (`Session::in_transaction` is `None`: Postgres).
     tracked_transaction: bool,
+    /// The job's change, recorded in the audit log when it ends.
+    pending: Option<crate::audit::Pending>,
+    inserted: Arc<Mutex<Vec<Vec<Value>>>>,
 }
 
 impl Worker {
@@ -293,6 +299,8 @@ impl Worker {
             cache,
             slot: Slot::Closed,
             tracked_transaction: false,
+            pending: None,
+            inserted: Arc::default(),
         }
     }
 
@@ -330,9 +338,45 @@ impl Worker {
                     Err(e) => EventKind::Failed(e),
                 }
             };
+            self.audit(id, &outcome);
             self.shared.jobs().remove(&id);
             emit(&self.events, id, outcome).await;
         }
+    }
+
+    /// Records the job's change, if it was one and ran any statement.
+    fn audit(&mut self, id: JobId, outcome: &EventKind) {
+        let inserted = self.inserted_take();
+        let Some(p) = self.pending.take() else {
+            return;
+        };
+        let lines = self.opener.log.of_job(id);
+        if lines.is_empty() {
+            return;
+        }
+        let result = match outcome {
+            EventKind::Failed(e) => Err(e.clone()),
+            _ => Ok(()),
+        };
+        let in_transaction = match &self.slot {
+            Slot::Open { session, .. } => self.in_transaction(session.as_ref()),
+            Slot::Closed => false,
+        };
+        let d = p.dialect;
+        let entry = crate::audit::entry(
+            p,
+            &self.opener.cfg,
+            &d,
+            &lines,
+            &result,
+            in_transaction,
+            &inserted,
+        );
+        self.opener.audit.record(entry);
+    }
+
+    fn inserted_take(&self) -> Vec<Vec<Value>> {
+        std::mem::take(&mut *self.inserted.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     /// One started job: open the session if needed, then do the job.
@@ -344,12 +388,30 @@ impl Worker {
         let Slot::Open { session, .. } = &self.slot else {
             return Err(DbError::ConnectionLost);
         };
-        let d = Dialect::for_server(session.server());
+        let info = *session.server();
+        let d = Dialect::for_server(&info);
         let work = match job {
             Job::Connect => return Ok(()),
             Job::Query { sql, params } => {
                 let fields = (&*self.shared, &self.events, &self.opener.cfg);
                 let read_only = Self::gate(fields, &d, &sql, id, cancelled).await?;
+                let kind = classify_script(&d, &sql);
+                let ends = matches!(
+                    rt_sql::session::script_transaction_effect(&d, &sql),
+                    Some(TxEffect::Commit | TxEffect::Rollback)
+                );
+                if !kind.is_read() && (kind != StatementKind::Transaction || ends) {
+                    let gated = Gated::Statement {
+                        kind,
+                        analyze: explain_runs(&d, &sql),
+                    };
+                    let server = &info;
+                    let mut p = self.pending(&d, server, AuditSource::Sql, None, gated);
+                    if self.opener.cfg.keep_audit_values {
+                        p.values.push((sql.clone(), params.clone()));
+                    }
+                    self.pending = Some(p);
+                }
                 Work::Statement {
                     sql,
                     params,
@@ -403,6 +465,17 @@ impl Worker {
                         ask(&self.shared, &self.events, id, shown, None, cancelled).await?;
                     }
                 }
+                let server = &info;
+                let gated = Gated::Commit;
+                let mut p = self.pending(&d, server, AuditSource::Revision, Some(table), gated);
+                if self.opener.cfg.keep_audit_values {
+                    p.values = statements
+                        .iter()
+                        .map(|s| (s.sql.text.clone(), s.sql.params.clone()))
+                        .collect();
+                    p.revision = Some((columns, changes));
+                }
+                self.pending = Some(p);
                 Work::Commit(statements)
             }
             Job::Export {
@@ -445,6 +518,9 @@ impl Worker {
                     ));
                     ask(&self.shared, &self.events, id, shown, None, cancelled).await?;
                 }
+                let (server, table) = (&info, Some(plan.table.clone()));
+                let p = self.pending(&d, server, AuditSource::Import, table, Gated::Import);
+                self.pending = Some(p);
                 Work::Import(plan)
             }
             Job::Destroy { table, kind, op } => {
@@ -467,6 +543,16 @@ impl Worker {
                         ask(&self.shared, &self.events, id, asked, typed, cancelled).await?;
                     }
                 }
+                let source = match op {
+                    Destroy::Truncate => AuditSource::Truncate,
+                    Destroy::Drop => AuditSource::Drop,
+                };
+                let server = &info;
+                let gated = Gated::TruncateDrop;
+                let mut p = self.pending(&d, server, source, Some(table), gated);
+                // Always asked.
+                p.confirmed = true;
+                self.pending = Some(p);
                 Work::Statement {
                     sql,
                     params: vec![],
@@ -518,6 +604,25 @@ impl Worker {
             },
         };
         self.run_work(work, id, cancelled).await
+    }
+
+    /// A change about to run, for the audit log: confirmed where the gate
+    /// asks for `gated` (it was asked, and said yes, to get here).
+    fn pending(
+        &self,
+        d: &Dialect,
+        server: &rt_core::ServerInfo,
+        source: AuditSource,
+        table: Option<TableRef>,
+        gated: Gated,
+    ) -> crate::audit::Pending {
+        let confirmed = matches!(
+            decided(&self.opener.cfg, gated),
+            Ok(Decision::Confirm | Decision::ConfirmTyped)
+        );
+        let v = server.version;
+        let server = format!("{} {}.{}", server.product.name(), v.major, v.minor);
+        crate::audit::Pending::new(source, table, confirmed, *d, server)
     }
 
     /// The user's statement through the gate (`Job::Query`, `Job::Export`):
@@ -646,6 +751,7 @@ impl Worker {
                 job: id,
                 internal,
             },
+            inserted: self.inserted.clone(),
         };
         let mut task = tokio::spawn(perform(session, work, out, probe));
         // A cancel that reaches the server before the statement does is a no-op
@@ -915,6 +1021,10 @@ async fn commit(
             let end = rt_sql::session::end_transaction(true);
             match run(session, end, log).await {
                 Ok(_) => {
+                    out.inserted
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .extend(inserted.iter().flatten().cloned());
                     emit(&out.events, out.id, EventKind::Committed { inserted }).await;
                     return (Ok(()), Close::No);
                 }

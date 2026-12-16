@@ -139,6 +139,7 @@ pub fn config() -> ConnectionConfig {
         tls: TlsConfig::default(),
         ssh: None,
         startup_sql: None,
+        keep_audit_values: false,
     }
 }
 
@@ -275,6 +276,7 @@ pub fn on_sqlite_with(
             engine: Engine::Sqlite,
             endpoint: Endpoint::File(db.name.clone().into()),
             startup_sql: startup_sql.map(str::to_string),
+            keep_audit_values: false,
             ..config()
         });
         assert_eq!(

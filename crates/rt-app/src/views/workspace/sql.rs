@@ -25,6 +25,34 @@ impl WorkspaceWindow {
 
     /// A new SQL tab holding `text`, its editor focused: named `name`, or
     /// "SQL Query N" with the lowest N no tab and no saved query has.
+    /// `text` in a new SQL tab of connection `id`, brought forward; false
+    /// when it isn't open here.
+    pub fn open_sql_on(
+        &mut self,
+        id: rt_core::ConnectionId,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.ws.find(id).is_none() {
+            return false;
+        }
+        self.show_connection(id, cx);
+        self.open_sql_tab(Some("Undo"), text, window, cx);
+        true
+    }
+
+    /// Window › Audit Log for This Connection.
+    pub(super) fn audit_log_for_connection(
+        &mut self,
+        _: &AuditLogForConnection,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let connection = self.ws.current().map(|c| (c.cfg.id, c.cfg.name.clone()));
+        crate::views::show_audit(connection, cx);
+    }
+
     pub(super) fn open_sql_tab(
         &mut self,
         name: Option<&str>,

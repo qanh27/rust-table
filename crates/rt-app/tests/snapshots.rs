@@ -24,6 +24,8 @@ use rt_core::{
     SshConfig, TlsConfig, TlsMode,
 };
 
+#[path = "snapshots/audit.rs"]
+mod audit;
 #[path = "snapshots/connections.rs"]
 mod connections;
 #[path = "snapshots/edits.rs"]
@@ -41,6 +43,7 @@ mod users;
 #[path = "snapshots/workspace.rs"]
 mod workspace;
 
+use audit::audit_flow;
 use connections::{
     connections_flow, form_flow, open_files_flow, session_flow, settings_flow, test_flow,
     unreadable_flow,
@@ -123,6 +126,7 @@ fn sample() -> Connections {
         tls: TlsConfig::default(),
         ssh: None,
         startup_sql: None,
+        keep_audit_values: false,
     };
     let tcp = |host: &str, port| Endpoint::Tcp {
         host: host.into(),
@@ -593,7 +597,7 @@ fn url_parts(url: &str) -> (String, String, u16, String) {
 }
 
 fn main() {
-    let shots: [(&str, Shot); 31] = [
+    let shots: [(&str, Shot); 32] = [
         ("session-flow", session_flow),
         ("open-files-flow", open_files_flow),
         ("keyboard-flow", keyboard_flow),
@@ -612,6 +616,7 @@ fn main() {
         ("run-flow", run_flow),
         ("overview-flow", overview_flow),
         ("users-flow", users_flow),
+        ("audit-flow", audit_flow),
         ("grid", || {
             let short = gpui_kit::size(px(WINDOW.0), px(520.));
             both_themes("grid", short, |window, cx| {

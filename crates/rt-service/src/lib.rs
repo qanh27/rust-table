@@ -1,6 +1,7 @@
 //! The background session service: sessions, tunnels, jobs, schema cache,
 //! query log, safety gate, events. No tokio types appear in its public API.
 
+mod audit;
 pub mod events;
 pub mod formats;
 pub mod import;

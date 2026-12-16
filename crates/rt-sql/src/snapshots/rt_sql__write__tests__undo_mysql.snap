@@ -1,0 +1,7 @@
+---
+source: crates/rt-sql/src/write.rs
+expression: "out.join(\"\\n\")"
+---
+INSERT INTO `people` (`id`, `name`, `doc`, `f`, `data`) VALUES (3, 'Cy', '{"a": 1}', 0.1, X'DEAD')
+UPDATE `people` SET `id` = 1, `name` = 'O''Neil', `f` = 0.1 WHERE `id` = 10 AND `name` IS NULL
+DELETE FROM `people` WHERE `id` = 9

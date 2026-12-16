@@ -23,6 +23,7 @@ fn the_next_job_reconnects_after_a_lost_connection() {
     with_service(async |service, events, fakes| {
         let c = service.connect(ConnectionConfig {
             startup_sql: Some("SET a = 1".into()),
+            keep_audit_values: false,
             ..config()
         });
         until_end(events, c.job).await;

@@ -488,6 +488,114 @@ fn approximate(ty: &ColumnType) -> bool {
         )
 }
 
+/// A value as a literal for `column`: text that runs on its own.
+fn literal(d: &Dialect, column: &Column, value: &Value) -> Result<String, WriteError> {
+    Ok(match value {
+        Value::Null => "NULL".to_string(),
+        Value::Text(t) => text_literal(d, &column.ty, t),
+        Value::Bytes(b) => bytes_literal(d, b),
+        Value::Truncated { .. } => return Err(WriteError::CutValue),
+    })
+}
+
+/// "`column` holds `value`" with the value as a literal, or `None` where it
+/// can't be told exactly (geometry, floating point): compared as
+/// `unchanged` compares, typed or by the server's text.
+fn holds(d: &Dialect, column: &Column, value: &Value) -> Result<Option<String>, WriteError> {
+    let col = quote_ident(d, &column.name);
+    let as_text = match column.ty.category {
+        TypeCategory::Geometry => return Ok(None),
+        TypeCategory::Numeric if approximate(&column.ty) => return Ok(None),
+        TypeCategory::Text | TypeCategory::Json | TypeCategory::Array | TypeCategory::Other => true,
+        _ => false,
+    };
+    Ok(Some(match value {
+        Value::Null => format!("{col} IS NULL"),
+        Value::Text(t) if as_text => d.same_text(&col, &column.ty, &quote_literal(d, t)),
+        v => format!("{col} = {}", literal(d, column, v)?),
+    }))
+}
+
+/// The statements that put back what a committed revision changed, values
+/// written as literals so they run on their own (a SQL tab): deleted rows
+/// inserted again, edited cells set back to their loaded values, and rows
+/// it inserted (`inserted`: as read back, every column) deleted. Each
+/// UPDATE and DELETE names its row by key and changes it only if it still
+/// holds what the revision wrote, so a row changed since is left alone.
+/// A cell set to DEFAULT is set back unguarded (what the server wrote is
+/// unknown).
+pub fn undo_sql(
+    d: &Dialect,
+    table: &TableRef,
+    columns: &[Column],
+    changes: &ChangeSet,
+    inserted: &[Vec<Value>],
+) -> Result<Vec<String>, WriteError> {
+    let key = changes.key();
+    if key.is_empty() {
+        return Err(WriteError::NoKey);
+    }
+    let column = |i: usize| columns.get(i).ok_or(WriteError::NoSuchColumn);
+    let name = quote_table(d, table);
+    // The WHERE naming `row` by its key, then each of `also` as it holds.
+    let at = |row: &[Value], also: &mut dyn Iterator<Item = usize>| {
+        let mut parts = Vec::new();
+        for i in key.iter().copied().chain(also) {
+            let value = row.get(i).ok_or(WriteError::NoSuchColumn)?;
+            if matches!(value, Value::Truncated { .. }) {
+                return Err(WriteError::CutKey);
+            }
+            if let Some(p) = holds(d, column(i)?, value)? {
+                parts.push(p);
+            }
+        }
+        Ok::<_, WriteError>(parts.join(" AND "))
+    };
+    let mut out = Vec::new();
+    for row in changes.deletes() {
+        let written: Vec<&Column> = columns.iter().filter(|c| !c.generated).collect();
+        let values: Vec<Value> = columns
+            .iter()
+            .zip(row)
+            .filter(|(c, _)| !c.generated)
+            .map(|(_, v)| v.clone())
+            .collect();
+        out.push(insert(d, table, &written, &[values], ValueMode::Literals)?.text);
+    }
+    for edit in changes.updates() {
+        // The row as the revision left it: its key may have changed.
+        let mut now = edit.loaded.clone();
+        for (&i, v) in &edit.cells {
+            if let Some(slot) = now.get_mut(i) {
+                *slot = v.clone();
+            }
+        }
+        let mut sets = Vec::new();
+        for &i in edit.cells.keys().chain(&edit.defaults) {
+            let c = column(i)?;
+            let old = edit.loaded.get(i).ok_or(WriteError::NoSuchColumn)?;
+            sets.push(format!(
+                "{} = {}",
+                quote_ident(d, &c.name),
+                literal(d, c, old)?
+            ));
+        }
+        let guarded = &mut edit.cells.keys().copied().filter(|i| !key.contains(i));
+        out.push(format!(
+            "UPDATE {name} SET {} WHERE {}",
+            sets.join(", "),
+            at(&now, guarded)?
+        ));
+    }
+    for row in inserted {
+        out.push(format!(
+            "DELETE FROM {name} WHERE {}",
+            at(row, &mut std::iter::empty())?
+        ));
+    }
+    Ok(out)
+}
+
 /// After an import into `table` wrote values for `columns`: the statements
 /// that move their sequences past those values (Postgres; empty elsewhere).
 pub fn sequence_catch_up(d: &Dialect, table: &TableRef, columns: &[Column]) -> Vec<String> {
@@ -622,6 +730,68 @@ mod tests {
             })
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    /// Undo of a revision: the deleted row inserted again, edits set back
+    /// guarded by what they wrote (floats and geometry unguarded), the
+    /// inserted row deleted by key; values as literals.
+    #[test]
+    fn undo_sql_per_dialect() {
+        for (name, product, types) in [
+            (
+                "postgres",
+                Product::Postgres,
+                ["integer", "text", "json", "double precision", "bytea"],
+            ),
+            (
+                "mysql",
+                Product::MySql,
+                ["int", "varchar(20)", "json", "double", "blob"],
+            ),
+            (
+                "sqlite",
+                Product::Sqlite,
+                ["INTEGER", "TEXT", "JSON", "REAL", "BLOB"],
+            ),
+        ] {
+            let d = dialect(product);
+            let names = ["id", "name", "doc", "f", "data"];
+            let columns: Vec<Column> = names
+                .iter()
+                .zip(types)
+                .map(|(n, t)| Column {
+                    name: (*n).into(),
+                    ty: ty(t, d.type_category(t)),
+                    nullable: *n != "id",
+                    default: None,
+                    identity: None,
+                    generated: false,
+                    comment: None,
+                    enum_labels: Vec::new(),
+                })
+                .collect();
+            let row = |id: &str, name: &str| {
+                vec![
+                    Value::text(id),
+                    Value::text(name),
+                    Value::text("{\"a\": 1}"),
+                    Value::text("0.1"),
+                    Value::Bytes(vec![0xde, 0xad].into()),
+                ]
+            };
+            let mut c = ChangeSet::new(vec![0]);
+            let one = row("1", "O'Neil");
+            c.edit(&one, 0, Value::text("10")).unwrap();
+            c.edit(&one, 1, Value::Null).unwrap();
+            c.edit(&one, 3, Value::text("0.5")).unwrap();
+            c.delete(&row("3", "Cy")).unwrap();
+            let inserted = [row("9", "Di")];
+            let out = undo_sql(&d, &TableRef::new("people"), &columns, &c, &inserted).unwrap();
+            insta::assert_snapshot!(format!("undo_{name}"), out.join("\n"));
+        }
+        let d = dialect(Product::Sqlite);
+        let none = undo_sql(&d, &TableRef::new("t"), &[], &ChangeSet::new(vec![]), &[]);
+        assert_eq!(none, Err(WriteError::NoKey));
     }
 
     /// One statement per row, deletes then updates then inserts;

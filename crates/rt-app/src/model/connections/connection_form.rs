@@ -62,6 +62,8 @@ pub struct ConnectionForm {
     pub ssh_password: Option<Secret>,
     pub use_system_ssh: bool,
     pub startup_sql: String,
+    /// Keep each change's values in the audit log (`keep_audit_values`).
+    pub keep_audit_values: bool,
 }
 
 /// Fields that can be wrong, for marking them in the view.
@@ -133,6 +135,7 @@ impl ConnectionForm {
             ssh_password: None,
             use_system_ssh: false,
             startup_sql: String::new(),
+            keep_audit_values: false,
         }
     }
 
@@ -154,6 +157,7 @@ impl ConnectionForm {
             client_cert: path_text(&cfg.tls.client_cert),
             client_key: path_text(&cfg.tls.client_key),
             startup_sql: cfg.startup_sql.clone().unwrap_or_default(),
+            keep_audit_values: cfg.keep_audit_values,
             ..ConnectionForm::new()
         };
         f.set_endpoint(cfg.endpoint.clone());
@@ -367,6 +371,7 @@ impl ConnectionForm {
             },
             ssh,
             startup_sql: text(&self.startup_sql),
+            keep_audit_values: self.keep_audit_values,
         };
         let keep =
             |pw: &Option<Secret>, how: SecretRef| pw.clone().filter(|_| how == SecretRef::Keychain);
@@ -453,6 +458,7 @@ mod tests {
                 use_system_ssh: true,
             }),
             startup_sql: Some("SET search_path = shop;".into()),
+            keep_audit_values: false,
         }
     }
 

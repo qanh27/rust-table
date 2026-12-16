@@ -218,6 +218,7 @@ impl TestDb {
                 },
                 ssh: None,
                 startup_sql: None,
+                keep_audit_values: false,
             },
             password,
         ))
@@ -413,6 +414,7 @@ pub fn config_from_url(
             },
             ssh: None,
             startup_sql: None,
+            keep_audit_values: false,
         },
         p.password,
     ))

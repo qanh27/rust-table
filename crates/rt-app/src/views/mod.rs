@@ -1,6 +1,7 @@
 //! App views.
 
 pub mod about;
+pub mod audit;
 pub mod connection_form;
 pub mod connections;
 pub mod settings;
@@ -55,6 +56,7 @@ struct Windows {
     connections: Slot<connections::ConnectionsWindow>,
     settings: Slot<settings::SettingsWindow>,
     about: Slot<about::AboutWindow>,
+    audit: Slot<audit::AuditWindow>,
     workspace: Slot<workspace::WorkspaceWindow>,
 }
 
@@ -255,6 +257,43 @@ pub fn show_settings(cx: &mut App) {
         settings::SettingsWindow::new,
         cx,
     );
+}
+
+/// Window › Audit Log, brought forward or opened; with `connection`, its
+/// entries only, else every connection's. Read again either way.
+pub fn show_audit(connection: Option<(rt_core::ConnectionId, String)>, cx: &mut App) {
+    show_one(
+        "Audit Log",
+        audit::window_size(),
+        |w| &mut w.audit,
+        audit::AuditWindow::new,
+        cx,
+    );
+    let kept = cx.try_global::<Windows>().and_then(|w| w.audit.clone());
+    if let Some((_, view)) = live(kept, cx)
+        && let Some(view) = view.upgrade()
+    {
+        view.update(cx, |w, cx| w.show_connection(connection, cx));
+    }
+}
+
+/// `text` in a new SQL tab of the main window's connection `id`, brought
+/// forward; false when that connection isn't open there.
+pub fn open_sql_on(id: rt_core::ConnectionId, text: &str, cx: &mut App) -> bool {
+    let kept = cx.try_global::<Windows>().and_then(|w| w.workspace.clone());
+    let Some((handle, ws)) = live(kept, cx) else {
+        return false;
+    };
+    let Some(ws) = ws.upgrade() else { return false };
+    handle
+        .update(cx, |_, window, cx| {
+            let opened = ws.update(cx, |ws, cx| ws.open_sql_on(id, text, window, cx));
+            if opened {
+                window.activate_window();
+            }
+            opened
+        })
+        .unwrap_or(false)
 }
 
 /// rust-table › About rust-table, brought forward or opened.

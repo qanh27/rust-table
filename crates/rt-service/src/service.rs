@@ -45,6 +45,7 @@ pub struct SessionService {
     shared: Arc<Shared>,
     cache: Arc<SchemaCache>,
     log: Arc<QueryLog>,
+    audit: Arc<crate::audit::AuditLog>,
     connector: Arc<dyn Connector>,
     secrets: Arc<dyn SecretSource>,
     tunnels: Arc<Tunnels>,
@@ -73,6 +74,7 @@ impl SessionService {
                 shared: Arc::default(),
                 cache: Arc::default(),
                 log: Arc::default(),
+                audit: Arc::default(),
                 connector,
                 secrets,
                 tunnels: Arc::default(),
@@ -111,6 +113,7 @@ impl SessionService {
                 secrets: self.secrets.clone(),
                 tunnels: self.tunnels.clone(),
                 log: self.log.clone(),
+                audit: self.audit.clone(),
                 connection,
             },
             self.events.clone(),
@@ -276,6 +279,12 @@ impl SessionService {
     fn metadata(&self, connection: ConnectionHandle) -> SessionId {
         let metadata = self.lock_registry().metadata.get(&connection).copied();
         metadata.unwrap_or_else(|| SessionId(self.next()))
+    }
+
+    /// Audit entries numbered past `after` (0 for all held), oldest first,
+    /// with their numbers: every change a job made, for the app to store.
+    pub fn audit_since(&self, after: u64) -> Vec<(u64, rt_core::AuditEntry)> {
+        self.audit.since(after)
     }
 
     /// Query log entries newer than `after` (0 for all kept), oldest first.

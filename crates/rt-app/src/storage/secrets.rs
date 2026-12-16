@@ -235,6 +235,7 @@ mod tests {
                 use_system_ssh: false,
             }),
             startup_sql: None,
+            keep_audit_values: false,
         }
     }
 

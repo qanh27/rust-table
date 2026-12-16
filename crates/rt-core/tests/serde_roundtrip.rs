@@ -224,6 +224,7 @@ fn connection_config() {
             use_system_ssh: false,
         }),
         startup_sql: Some("SET statement_timeout = '30s'".into()),
+        keep_audit_values: false,
     };
     round_trip(pg.clone());
     round_trip(ConnectionConfig {
@@ -284,6 +285,7 @@ fn config_never_contains_a_password_field() {
         tls: TlsConfig::default(),
         ssh: None,
         startup_sql: None,
+        keep_audit_values: false,
     })
     .unwrap();
     assert!(!json.to_lowercase().contains("password"), "{json}");

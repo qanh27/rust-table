@@ -923,6 +923,27 @@ impl Render for FormView {
         }
         cells.push(Cell::new("Safe mode", self.safe_mode_popup(p, cx)));
         cells.push(self.text_cell("Startup SQL", Text::StartupSql, None, p));
+        cells.push(Cell::new(
+            "Audit log",
+            self.toggle(
+                "keep-audit-values",
+                f.keep_audit_values,
+                "Keep values",
+                |f| f.keep_audit_values = !f.keep_audit_values,
+                p,
+                cx,
+            ),
+        ));
+        cells.push(Cell::new(
+            "",
+            div()
+                .text_color(color(p.muted))
+                .child(if f.keep_audit_values {
+                    "Each change's values are stored on this Mac, so it can be undone by hand."
+                } else {
+                    "Statements and row counts only. Values make undo possible."
+                }),
+        ));
 
         let mut body = div()
             .flex()

@@ -46,6 +46,10 @@ pub struct ConnectionConfig {
     pub ssh: Option<SshConfig>,
     /// Runs on every new session of this connection.
     pub startup_sql: Option<String>,
+    /// The audit log keeps the values each change wrote and replaced (and
+    /// so its undo SQL), on this Mac. Off: statements and row counts only.
+    #[serde(default)]
+    pub keep_audit_values: bool,
 }
 
 /// Where the server is.

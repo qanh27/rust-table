@@ -90,6 +90,7 @@ fn startup_sql_runs_once_per_session_before_its_jobs() {
     with_service(async |service, events, fakes| {
         let c = service.connect(ConnectionConfig {
             startup_sql: Some("SET a = ';';\n-- comment\nSET b = 2;".into()),
+            keep_audit_values: false,
             ..config()
         });
         until_end(events, c.job).await;
@@ -122,6 +123,7 @@ fn failing_startup_sql_fails_the_open() {
     with_service(async |service, events, _| {
         let c = service.connect(ConnectionConfig {
             startup_sql: Some("SET a = 1; SELEC 2".into()),
+            keep_audit_values: false,
             ..config()
         });
         let kinds = until_end(events, c.job).await;
@@ -157,6 +159,7 @@ fn use_database_reconnects_on_postgres() {
     with_service(async |service, events, fakes| {
         let c = service.connect(ConnectionConfig {
             startup_sql: Some("SET x = 1".into()),
+            keep_audit_values: false,
             ..config()
         });
         until_end(events, c.job).await;
@@ -347,6 +350,7 @@ fn startup_sql_runs_once_per_session_on_sqlite() {
             startup_sql: Some(
                 "CREATE TEMP TABLE started (n int); INSERT INTO started VALUES (1);".into(),
             ),
+            keep_audit_values: false,
             ..config()
         });
         let kinds = until_end(&events, c.job).await;

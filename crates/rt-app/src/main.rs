@@ -68,7 +68,13 @@ fn main() {
         actions::bind_keys(cx);
         if let Some(dir) = rt_app::storage::store::app_dir() {
             match rt_app::storage::history::History::open(&dir) {
-                Ok(h) => cx.set_global(h),
+                Ok(h) => {
+                    let s = &settings;
+                    if let Err(err) = h.prune_audit(s.audit_days, s.audit_mb) {
+                        tracing::warn!("pruning the audit log failed: {err:#}");
+                    }
+                    cx.set_global(h)
+                }
                 Err(err) => tracing::error!("query history is unavailable: {err:#}"),
             }
             cx.set_global(rt_app::storage::store::Store::new(dir));

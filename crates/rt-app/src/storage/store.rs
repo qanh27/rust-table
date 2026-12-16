@@ -488,6 +488,7 @@ mod tests {
                 use_system_ssh: false,
             }),
             startup_sql: Some("SET search_path = shop".into()),
+            keep_audit_values: false,
         }
     }
 

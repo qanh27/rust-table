@@ -24,9 +24,38 @@ pub struct Backend {
     pub secrets_error: Option<String>,
     routes: Routes,
     prompts: async_channel::Receiver<PromptRequest>,
+    /// The last audit entry stored.
+    audit_seen: std::cell::Cell<u64>,
+    /// Why the last change couldn't be recorded in the audit log; shown in
+    /// the Audit Log window. The change itself stands.
+    pub audit_failed: std::cell::RefCell<Option<String>>,
 }
 
 impl Global for Backend {}
+
+impl Backend {
+    /// Stores the audit entries the service recorded since the last call
+    /// (`History`'s `audit` table). Without a history (tests that make
+    /// none), they stay with the service.
+    pub fn store_audit(cx: &App) {
+        let (Some(b), Some(h)) = (
+            cx.try_global::<Backend>(),
+            cx.try_global::<crate::storage::history::History>(),
+        ) else {
+            return;
+        };
+        for (seq, entry) in b.service.audit_since(b.audit_seen.get()) {
+            b.audit_seen.set(seq);
+            if let Err(e) = h.add_audit(&entry) {
+                tracing::warn!("couldn't record a change in the audit log: {e:#}");
+                *b.audit_failed.borrow_mut() = Some(format!(
+                    "Couldn't record a change on {} in the audit log: {e}",
+                    entry.connection_name
+                ));
+            }
+        }
+    }
+}
 
 /// A secret the service is waiting for; answer it once (dropping it answers
 /// `None`, which the connect reports as "no password given").
@@ -92,15 +121,21 @@ impl Backend {
         let (service, events) = SessionService::new(drivers.clone(), source)?;
         let routes = Routes::default();
         let pump = routes.clone();
-        cx.spawn(async move |_| {
+        cx.spawn(async move |cx| {
             while let Ok(ev) = events.recv().await {
                 let done = matches!(ev.kind, EventKind::Finished | EventKind::Failed(_));
-                let mut routes = pump.borrow_mut();
-                if let Some(tx) = routes.get(&ev.job) {
-                    let _ = tx.try_send(ev.kind);
+                {
+                    let mut routes = pump.borrow_mut();
+                    if let Some(tx) = routes.get(&ev.job) {
+                        let _ = tx.try_send(ev.kind);
+                    }
+                    if done {
+                        routes.remove(&ev.job);
+                    }
                 }
+                // A job's audit entry is recorded before its last event.
                 if done {
-                    routes.remove(&ev.job);
+                    cx.update(|cx| Backend::store_audit(cx));
                 }
             }
         })
@@ -112,6 +147,8 @@ impl Backend {
             secrets_error,
             routes,
             prompts,
+            audit_seen: Default::default(),
+            audit_failed: Default::default(),
         });
         Ok(())
     }

@@ -63,6 +63,8 @@ impl SettingsWindow {
             Field::RowCap,
             Field::NullText,
             Field::QueryTimeout,
+            Field::AuditDays,
+            Field::AuditMb,
         ] {
             let text = field.text(current(cx));
             let input = cx.new(|cx| {
@@ -331,6 +333,9 @@ impl Render for SettingsWindow {
             .child(self.field_row("Row cap", Field::RowCap, 120., None, p))
             .child(self.field_row("NULL shown as", Field::NullText, 120., None, p))
             .child(self.field_row("Query timeout", Field::QueryTimeout, 96., Some("s"), p))
+            .child(block_label("AUDIT LOG", p))
+            .child(self.field_row("Keep entries", Field::AuditDays, 96., Some("days"), p))
+            .child(self.field_row("Up to", Field::AuditMb, 96., Some("MB"), p))
             .child(block_label("EDITOR", p))
             .child(row("Text size", sizes.into_any_element()))
             .child(row("Tab size", tabs.into_any_element()))

@@ -226,7 +226,13 @@ pub fn menus() -> Vec<Menu> {
         ),
         menu(
             "Window",
-            vec![item("Minimize", Minimize), item("Zoom", Zoom)],
+            vec![
+                item("Minimize", Minimize),
+                item("Zoom", Zoom),
+                sep(),
+                item("Audit Log", OpenAuditLog),
+                item("Audit Log for This Connection", AuditLogForConnection),
+            ],
         ),
         // A debug build's way to try the crash alert.
         #[cfg(debug_assertions)]
@@ -286,6 +292,17 @@ pub const NOT_IN_MENUS: &[(&str, &str)] = &[
         "Esc or ⌘W in the Settings window",
     ),
     ("settings::SettingChoice", "the Settings window's controls"),
+    ("audit::OpenUndoSql", "the Audit Log's Open undo SQL"),
+    ("audit::CopyUndoSql", "the Audit Log's Copy"),
+    (
+        "audit::ExportAuditJson",
+        "the Audit Log's Export JSON lines",
+    ),
+    ("audit::ExportAuditCsv", "the Audit Log's Export CSV"),
+    ("audit::AuditPrevious", "↑ in the Audit Log"),
+    ("audit::AuditNext", "↓ in the Audit Log"),
+    ("audit::CloseAuditLog", "Esc or ⌘W in the Audit Log window"),
+    ("audit::AuditChoice", "the Audit Log's filter bar"),
     ("grid::OpenCalendar", "⌥↓ in a date cell's editor"),
     ("grid::HideColumn", "a column header's menu"),
     ("grid::SortColumn", "a column header, clicked"),
@@ -326,6 +343,7 @@ pub fn install_actions(cx: &mut App) {
     });
     cx.on_action(|_: &ShowConnections, cx| crate::views::show_connections(cx));
     cx.on_action(|_: &OpenSettings, cx| crate::views::show_settings(cx));
+    cx.on_action(|_: &OpenAuditLog, cx| crate::views::show_audit(None, cx));
     cx.on_action(|_: &ShowAbout, cx| crate::views::show_about(cx));
     // The Connections list handles it itself when it has the focus.
     cx.on_action(|_: &NewConnection, cx| crate::views::new_connection(cx));

@@ -38,6 +38,7 @@ fn config(path: &Path, safe_mode: SafeMode) -> ConnectionConfig {
         tls: TlsConfig::default(),
         ssh: None,
         startup_sql: None,
+        keep_audit_values: false,
     }
 }
 

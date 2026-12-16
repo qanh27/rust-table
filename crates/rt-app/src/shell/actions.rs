@@ -34,6 +34,8 @@ pub const CONFIRM: &str = "Confirm";
 pub const SHEET: &str = "Sheet";
 /// The Settings window.
 pub const SETTINGS: &str = "Settings";
+/// The Audit Log window.
+pub const AUDIT: &str = "AuditLog";
 /// The About window.
 pub const ABOUT: &str = "About";
 /// A tab's name being edited.
@@ -350,6 +352,34 @@ gpui_kit::actions!(
     ]
 );
 
+gpui_kit::actions!(
+    audit,
+    [
+        /// Window › Audit Log: every change the app made, opened or
+        /// brought forward.
+        OpenAuditLog,
+        /// The Audit Log, filtered to the current connection.
+        AuditLogForConnection,
+        /// The selected entry's undo statements in a new SQL tab of its
+        /// connection; never run by the log.
+        OpenUndoSql,
+        CopyUndoSql,
+        /// The entries shown, to a file.
+        ExportAuditJson,
+        ExportAuditCsv,
+        /// ↑ / ↓ in the list.
+        AuditPrevious,
+        AuditNext,
+        /// Esc or ⌘W in the Audit Log window.
+        CloseAuditLog,
+    ]
+);
+
+/// A segment of the Audit Log's filter bar.
+#[derive(Clone, PartialEq, Debug, Deserialize, Action)]
+#[action(namespace = audit, no_json)]
+pub struct AuditChoice(pub crate::model::audit::Choice);
+
 /// A segment or checkbox of the Settings window.
 #[derive(Clone, PartialEq, Debug, Deserialize, Action)]
 #[action(namespace = settings, no_json)]
@@ -557,6 +587,10 @@ pub fn bind_keys(cx: &mut App) {
         // field's own ⇥ (GPUI ranks it deepest).
         KeyBinding::new("tab", FocusNext, Some(ROOT)),
         KeyBinding::new("shift-tab", FocusPrevious, Some(ROOT)),
+        KeyBinding::new("escape", CloseAuditLog, Some(AUDIT)),
+        KeyBinding::new("cmd-w", CloseAuditLog, Some(AUDIT)),
+        KeyBinding::new("up", AuditPrevious, Some(AUDIT)),
+        KeyBinding::new("down", AuditNext, Some(AUDIT)),
         KeyBinding::new("escape", CloseSettings, Some(SETTINGS)),
         KeyBinding::new("cmd-w", CloseSettings, Some(SETTINGS)),
         KeyBinding::new("escape", CloseAbout, Some(ABOUT)),

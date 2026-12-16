@@ -69,7 +69,7 @@ pub struct Found {
 /// The open history. The running app installs one as a GPUI global; tests
 /// open their own.
 pub struct History {
-    db: Connection,
+    pub(super) db: Connection,
 }
 
 impl gpui_kit::Global for History {}
@@ -100,6 +100,7 @@ impl History {
                  PRIMARY KEY (connection, name)
              );",
         )
+        .and_then(|()| db.execute_batch(super::audit::SCHEMA))
         .with_context(|| format!("preparing {}", path.display()))?;
         Ok(History { db })
     }
@@ -285,7 +286,7 @@ impl SavedQuery {
 }
 
 /// `%`, `_` and the escape itself taken literally.
-fn escape_like(w: &str) -> String {
+pub(super) fn escape_like(w: &str) -> String {
     let mut out = String::with_capacity(w.len());
     for c in w.chars() {
         if matches!(c, '%' | '_' | '\\') {

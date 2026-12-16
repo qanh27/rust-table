@@ -100,6 +100,7 @@ pub(crate) struct Opener {
     pub secrets: Arc<dyn SecretSource>,
     pub tunnels: Arc<Tunnels>,
     pub log: Arc<QueryLog>,
+    pub audit: Arc<crate::audit::AuditLog>,
     pub connection: ConnectionHandle,
 }
 

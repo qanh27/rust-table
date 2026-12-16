@@ -53,6 +53,17 @@ impl QueryLog {
         inner.entries.push_back(entry);
     }
 
+    /// `job`'s entries of the user's statements (not the app's own),
+    /// oldest first.
+    pub fn of_job(&self, job: JobId) -> Vec<LogEntry> {
+        self.lock()
+            .entries
+            .iter()
+            .filter(|e| e.job == job && !e.internal)
+            .cloned()
+            .collect()
+    }
+
     /// Entries with `seq > after`, oldest first.
     pub fn since(&self, after: u64) -> Vec<LogEntry> {
         self.lock()

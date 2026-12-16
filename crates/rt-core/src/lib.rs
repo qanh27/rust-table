@@ -1,6 +1,7 @@
 //! Domain types shared by every rust-table crate. No I/O, no async.
 
 pub mod access;
+pub mod audit;
 pub mod change;
 pub mod config;
 pub mod error;
@@ -12,6 +13,7 @@ pub mod url;
 pub mod value;
 
 pub use access::{Access, Grant, Grantable, Grants, Policy, Privilege, Right, Role, Roles};
+pub use audit::{AUDIT_STATEMENTS, AuditEntry, AuditOutcome, AuditSource, AuditStatement};
 pub use change::{ChangeSet, EditRefused, NewRow, RowEdit};
 pub use config::{
     ConnectionConfig, ConnectionId, Endpoint, EnvTag, SafeMode, Secret, SecretRef, SshAuth,

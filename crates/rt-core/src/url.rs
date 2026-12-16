@@ -252,6 +252,7 @@ mod tests {
             },
             ssh: None,
             startup_sql: None,
+            keep_audit_values: false,
         }
     }
 

@@ -107,6 +107,10 @@ pub struct Settings {
     /// The overview opens with names showing (middle zoom) up to this
     /// many tables and views; past it, on groups.
     pub overview_names_up_to: usize,
+    /// The audit log keeps entries this many days, and at most this many
+    /// megabytes of them; older ones are dropped.
+    pub audit_days: u64,
+    pub audit_mb: u64,
 }
 
 impl Default for Settings {
@@ -120,6 +124,8 @@ impl Default for Settings {
             editor: EditorSettings::default(),
             safe_mode: SafeDefaults::default(),
             overview_names_up_to: 150,
+            audit_days: 180,
+            audit_mb: 200,
         }
     }
 }
@@ -171,6 +177,8 @@ pub enum Field {
     RowCap,
     NullText,
     QueryTimeout,
+    AuditDays,
+    AuditMb,
 }
 
 impl Field {
@@ -184,6 +192,8 @@ impl Field {
                 .query_timeout
                 .map(crate::model::text::thousands)
                 .unwrap_or_default(),
+            Field::AuditDays => crate::model::text::thousands(s.audit_days),
+            Field::AuditMb => crate::model::text::thousands(s.audit_mb),
         }
     }
 
@@ -207,6 +217,8 @@ impl Field {
                     Some(whole(typed, 1, 86_400, TIMEOUT_RANGE)?)
                 }
             }
+            Field::AuditDays => s.audit_days = whole(typed, 1, 3_650, AUDIT_DAYS_RANGE)?,
+            Field::AuditMb => s.audit_mb = whole(typed, 10, 10_000, AUDIT_MB_RANGE)?,
         }
         Ok(())
     }
@@ -214,6 +226,8 @@ impl Field {
 
 const PAGE_SIZE_RANGE: &str = "A whole number from 50 to 5,000.";
 const ROW_CAP_RANGE: &str = "A whole number from 100 to 1,000,000.";
+const AUDIT_DAYS_RANGE: &str = "A whole number of days from 1 to 3,650.";
+const AUDIT_MB_RANGE: &str = "A whole number of MB from 10 to 10,000.";
 const TIMEOUT_RANGE: &str = "A whole number of seconds from 1 to 86,400, or empty.";
 
 /// A whole number in `low..=high`, thousands separators allowed.
@@ -239,6 +253,8 @@ impl Settings {
         keep(Field::PageSize, self.page_size.to_string(), &mut s);
         keep(Field::RowCap, self.row_cap.to_string(), &mut s);
         keep(Field::NullText, self.null_text.clone(), &mut s);
+        keep(Field::AuditDays, self.audit_days.to_string(), &mut s);
+        keep(Field::AuditMb, self.audit_mb.to_string(), &mut s);
         if let Some(t) = self.query_timeout {
             keep(Field::QueryTimeout, t.to_string(), &mut s);
         }
