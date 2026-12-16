@@ -216,16 +216,26 @@ impl SessionService {
         self.submit(self.metadata(connection), Job::Catalog(request))
     }
 
-    /// Runs `sql` on the connection's metadata session with its values
-    /// whole (`Job::FetchValue`): a cut cell's full value, by row key.
-    pub fn fetch_value(&self, connection: ConnectionHandle, sql: rt_sql::Sql) -> JobId {
-        self.submit(
-            self.metadata(connection),
-            Job::FetchValue {
-                sql: sql.text,
-                params: sql.params,
-            },
-        )
+    /// The server's answer to the smallest query on `session` (a
+    /// connection test).
+    pub fn ping(&self, session: SessionId) -> JobId {
+        let sql = rt_sql::session::ping().to_string();
+        let params = Vec::new();
+        self.submit(session, Job::Query { sql, params })
+    }
+
+    /// Commits or rolls back the transaction the user opened on `session`,
+    /// as their own `COMMIT` or `ROLLBACK` would (gated and logged so).
+    pub fn end_transaction(&self, session: SessionId, commit: bool) -> JobId {
+        let sql = rt_sql::session::end_transaction(commit).to_string();
+        let params = Vec::new();
+        self.submit(session, Job::Query { sql, params })
+    }
+
+    /// Runs `read` on the connection's metadata session (`Job::Read`): a
+    /// cut cell's full value by row key, or a delete's reach.
+    pub fn fetch(&self, connection: ConnectionHandle, read: crate::Read) -> JobId {
+        self.submit(self.metadata(connection), Job::Read(read))
     }
 
     /// Empties or drops `table` on the connection's metadata session
@@ -251,12 +261,27 @@ impl SessionService {
         path: std::path::PathBuf,
         format: crate::formats::Format,
     ) -> JobId {
+        let source = crate::Exported::Statement {
+            sql: sql.text,
+            params: sql.params,
+        };
+        self.export_from(connection, source, path, format)
+    }
+
+    /// As [`export`](Self::export), of `source`: the user's statement or a
+    /// table's rows.
+    pub fn export_from(
+        &self,
+        connection: ConnectionHandle,
+        source: crate::Exported,
+        path: std::path::PathBuf,
+        format: crate::formats::Format,
+    ) -> JobId {
         let session = self.open_session(connection);
         let job = self.submit(
             session,
             Job::Export {
-                sql: sql.text,
-                params: sql.params,
+                source,
                 path,
                 format,
             },

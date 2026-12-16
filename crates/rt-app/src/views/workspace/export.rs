@@ -18,12 +18,16 @@ impl WorkspaceWindow {
             return;
         }
         let Some(c) = self.ws.current() else { return };
-        let (Some(handle), Some(d)) = (c.handle(), c.dialect()) else {
+        let Some(handle) = c.handle() else {
             return;
         };
         let table = c.object_ref(o.schema.as_deref(), &o.name);
-        let none = rt_sql::filter::Filters::default();
-        let sql = rt_sql::browse::table_rows(&d, &table, &none, &[], &[]);
+        let source = rt_service::Exported::Table(rt_service::Rows {
+            table: table.clone(),
+            filters: Default::default(),
+            sort: Vec::new(),
+            key: Vec::new(),
+        });
         let all = crate::model::transfer::export::Scope::Table {
             filters: 0,
             sorted_by: None,
@@ -34,7 +38,7 @@ impl WorkspaceWindow {
             connection: c.cfg.id,
             connection_name: c.cfg.name.clone(),
             handle,
-            sql,
+            source,
             table: Some(table),
         };
         self.open_export(target, window, cx);
@@ -44,7 +48,7 @@ impl WorkspaceWindow {
     /// sort, every page; a SQL tab's shown result, its statement run again.
     pub(super) fn export_shown(&mut self, _: &Export, window: &mut Window, cx: &mut Context<Self>) {
         let Some(c) = self.ws.current() else { return };
-        let (Some(handle), Some(d)) = (c.handle(), c.dialect()) else {
+        let Some(handle) = c.handle() else {
             return;
         };
         let (connection, connection_name) = (c.cfg.id, c.cfg.name.clone());
@@ -55,7 +59,6 @@ impl WorkspaceWindow {
             };
             let filters = applied(tv, cx);
             let key_columns = tv.order.clone().unwrap_or_default();
-            let sql = rt_sql::browse::table_rows(&d, &table, &filters, &tv.sort, &key_columns);
             let what = crate::model::transfer::export::Scope::Table {
                 filters: if filters.raw.is_some() {
                     1
@@ -70,7 +73,12 @@ impl WorkspaceWindow {
                 connection,
                 connection_name,
                 handle,
-                sql,
+                source: rt_service::Exported::Table(rt_service::Rows {
+                    table: table.clone(),
+                    filters,
+                    sort: tv.sort.clone(),
+                    key: key_columns,
+                }),
                 table: Some(table),
             }
         } else {
@@ -91,8 +99,8 @@ impl WorkspaceWindow {
                 connection,
                 connection_name,
                 handle,
-                sql: rt_sql::Sql {
-                    text,
+                source: rt_service::Exported::Statement {
+                    sql: text,
                     params: Vec::new(),
                 },
                 table: g.table.clone(),
@@ -240,7 +248,7 @@ impl WorkspaceWindow {
         };
         let job = b
             .service
-            .export(s.target.handle, s.target.sql, path.clone(), format);
+            .export_from(s.target.handle, s.target.source, path.clone(), format);
         let events = b.watch(job);
         self.exports.start(
             crate::model::transfer::export::Way::Export,

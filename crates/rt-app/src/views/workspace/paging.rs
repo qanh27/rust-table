@@ -161,19 +161,22 @@ impl WorkspaceWindow {
             return;
         };
         let Some(c) = self.ws.current() else { return };
-        let (Some(t), Some(d)) = (c.browsing(), c.dialect()) else {
+        let Some(t) = c.browsing() else {
             return;
         };
         let table = c.table_ref(t);
         let Some(tv) = self.tables.get_mut(&key) else {
             return;
         };
-        let sql = rt_sql::browse::count_query(&d, &table, &applied(tv, cx));
+        let read = rt_service::Read::Count {
+            table,
+            filters: applied(tv, cx),
+        };
         if tv.pager.count == Count::Counting {
             return;
         }
         tv.pager.count = Count::Counting;
-        self.query(sql, window, cx, move |this, result, _, _, _| {
+        self.read(read, window, cx, move |this, result, _, _, _| {
             let n = result.ok().and_then(|f| match f.rows().first()?.first()? {
                 Value::Text(t) => t.parse().ok(),
                 _ => None,

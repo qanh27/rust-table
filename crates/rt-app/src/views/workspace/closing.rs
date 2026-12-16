@@ -132,13 +132,7 @@ impl WorkspaceWindow {
             .tabs
             .iter()
             .map(|(s, _, _)| {
-                let job = b.service.submit(
-                    *s,
-                    Job::Query {
-                        sql: rt_sql::session::end_transaction(commit).to_string(),
-                        params: Vec::new(),
-                    },
-                );
+                let job = b.service.end_transaction(*s, commit);
                 (*s, b.watch(job))
             })
             .collect();

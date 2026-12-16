@@ -42,6 +42,31 @@ impl WorkspaceWindow {
         self.query_with(sql, None, window, cx, done);
     }
 
+    /// As `query`, of a read the service builds (`Job::Read`): a table
+    /// tab's page or count. Its statement stands for it in the title block.
+    pub(super) fn read(
+        &mut self,
+        read: rt_service::Read,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        done: impl FnOnce(
+            &mut Self,
+            Result<Fetched, DbError>,
+            Option<Duration>,
+            &mut Window,
+            &mut Context<Self>,
+        ) + 'static,
+    ) {
+        let line = match self.ws.current().map(|c| &c.state) {
+            Some(State::Connected { server, .. }) => read
+                .statement(server)
+                .map(|s| crate::model::text::one_line(&s.text))
+                .unwrap_or_default(),
+            _ => String::new(),
+        };
+        self.submit_job(Job::Read(read), line, None, window, cx, done);
+    }
+
     /// As `query`; with `stream`, a SQL tab's run: the job pauses
     /// after `cap` rows, and its results go to the stream as they come
     /// rather than into the `Fetched` handed to `done`.

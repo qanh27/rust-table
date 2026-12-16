@@ -7,6 +7,7 @@ pub mod formats;
 pub mod import;
 pub mod jobs;
 pub mod log;
+pub mod reads;
 pub mod safety;
 mod schema_cache;
 pub mod service;
@@ -16,7 +17,8 @@ pub mod test_hooks;
 mod tunnels;
 
 pub use events::{ConnectionHandle, Event, EventKind, EventRx, JobId, SessionId};
-pub use jobs::{Destroy, Job};
+pub use jobs::{Destroy, Exported, Job};
 pub use log::LogEntry;
+pub use reads::{KeyValue, Read, Rows};
 pub use service::{Connecting, SessionService};
 pub use sessions::{Connector, Drivers, SecretFor, SecretSource};

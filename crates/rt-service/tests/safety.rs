@@ -172,10 +172,9 @@ fn no_or_a_cancel_sends_nothing() {
     });
 }
 
-/// Text with several statements is gated by its strictest one, and a
-/// value fetch that isn't a read never runs.
+/// Text with several statements is gated by its strictest one.
 #[test]
-fn a_script_and_a_value_fetch_cannot_slip_past() {
+fn a_script_cannot_slip_past() {
     with_service(async |service, events, fakes| {
         let s = session(service, events, SafeMode::ConfirmWrites).await;
         sent(fakes);
@@ -187,20 +186,6 @@ fn a_script_and_a_value_fetch_cannot_slip_past() {
         );
         service.reject(job);
         until_end(events, job).await;
-        let job = service.submit(
-            s,
-            Job::FetchValue {
-                sql: "DELETE FROM t".into(),
-                params: vec![],
-            },
-        );
-        assert!(
-            matches!(
-                until_end(events, job).await.last(),
-                Some(EventKind::Failed(DbError::Other { .. }))
-            ),
-            "refused"
-        );
         assert!(sent(fakes).is_empty(), "nothing reached the driver");
     });
 }

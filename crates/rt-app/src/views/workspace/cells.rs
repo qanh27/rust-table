@@ -45,7 +45,7 @@ impl WorkspaceWindow {
             return;
         };
         let load = matches!(value, Value::Truncated { .. })
-            .then(|| result_value_query(g.table.as_ref()?, grid, row, column))
+            .then(|| result_value_read(g.table.as_ref()?, grid, row, column))
             .flatten();
         let place = format!("Result {}, row {}", shown + 1, row + 1);
         let viewer = CellViewer::new(col, value, place, load, cx.focus_handle());
@@ -116,7 +116,7 @@ impl WorkspaceWindow {
             .unwrap_or_default();
         let place = format!("{table}, row {}", tv.pager.offset() + row as u64 + 1);
         let load = matches!(value, Value::Truncated { .. })
-            .then(|| self.value_query(tv, data, row, &col.name))
+            .then(|| self.value_read(tv, data, row, &col.name))
             .flatten();
         let col = GridColumn {
             category,
@@ -157,40 +157,36 @@ impl WorkspaceWindow {
         self.active_grid()?.read(cx).delegate().selection_tsv()
     }
 
-    /// The query that reads `column` of data row `row` whole, by the row
-    /// key; `None` without a key.
-    pub(super) fn value_query(
+    /// The read of `column` of data row `row` whole, by the row key;
+    /// `None` without a key.
+    pub(super) fn value_read(
         &self,
         tv: &TableView,
         data: &GridData,
         row: usize,
         column: &str,
-    ) -> Option<rt_sql::Sql> {
+    ) -> Option<rt_service::Read> {
         let c = self.ws.current()?;
-        let (Some(t), State::Connected { server, .. }) = (c.browsing(), &c.state) else {
-            return None;
-        };
+        let t = c.browsing()?;
         let key = tv.order.as_deref().filter(|k| !k.is_empty())?;
         let values = data.rows.get(row)?;
-        let parts = key
+        let key = key
             .iter()
             .map(|k| {
                 let i = data.columns.iter().position(|c| c.name == *k)?;
                 let (_, ty) = tv.columns.iter().find(|(n, _)| n == k)?;
-                Some(rt_sql::write::KeyPart {
-                    column: k,
-                    ty,
-                    value: values.get(i)?,
+                Some(rt_service::KeyValue {
+                    column: k.clone(),
+                    ty: ty.clone(),
+                    value: values.get(i)?.clone(),
                 })
             })
             .collect::<Option<Vec<_>>>()?;
-        let d = rt_sql::Dialect::for_server(server);
-        Some(rt_sql::write::value_query(
-            &d,
-            &c.table_ref(t),
-            column,
-            &parts,
-        ))
+        Some(rt_service::Read::Value {
+            table: c.table_ref(t),
+            column: column.to_string(),
+            key,
+        })
     }
 
     /// "Load full value": the whole value, by the row's key, on the
@@ -213,10 +209,10 @@ impl WorkspaceWindow {
         else {
             return;
         };
-        let (Some(sql), Some(b)) = (v.load.clone(), cx.try_global::<Backend>()) else {
+        let (Some(read), Some(b)) = (v.load.clone(), cx.try_global::<Backend>()) else {
             return;
         };
-        let events = b.fetch_value(handle, sql.clone());
+        let events = b.fetch(handle, read.clone());
         v.loading = true;
         v.problem = None;
         cx.spawn_in(window, async move |this, cx| {
@@ -228,7 +224,7 @@ impl WorkspaceWindow {
                     .sheet
                     .as_mut()
                     .and_then(Sheet::viewer_mut)
-                    .filter(|v| v.load.as_ref() == Some(&sql))
+                    .filter(|v| v.load.as_ref() == Some(&read))
                 else {
                     return;
                 };
@@ -310,32 +306,36 @@ impl WorkspaceWindow {
     }
 }
 
-/// The query that reads data column `column` of a result's row `row` whole,
-/// by the row key its check found; `None` before or without one.
-fn result_value_query(
+/// The read of data column `column` of a result's row `row` whole, by the
+/// row key its check found; `None` before or without one.
+fn result_value_read(
     table: &rt_core::TableRef,
     grid: &DataGrid,
     row: usize,
     column: usize,
-) -> Option<rt_sql::Sql> {
+) -> Option<rt_service::Read> {
     let e = grid.editable()?;
     let values = grid.data().rows.get(row)?;
-    let parts = e
+    let key = e
         .changes
         .key()
         .iter()
         .map(|&i| {
             let c = e.columns.get(i)?.as_ref()?;
-            Some(rt_sql::write::KeyPart {
-                column: &c.name,
-                ty: &c.ty,
-                value: values.get(i)?,
+            Some(rt_service::KeyValue {
+                column: c.name.clone(),
+                ty: c.ty.clone(),
+                value: values.get(i)?.clone(),
             })
         })
         .collect::<Option<Vec<_>>>()?;
     // The table's name for it: the result may call it something else.
-    let name = &e.columns.get(column)?.as_ref()?.name;
-    Some(rt_sql::write::value_query(&e.dialect, table, name, &parts))
+    let name = e.columns.get(column)?.as_ref()?.name.clone();
+    Some(rt_service::Read::Value {
+        table: table.clone(),
+        column: name,
+        key,
+    })
 }
 
 impl CellViewer {
@@ -345,7 +345,7 @@ impl CellViewer {
         col: &GridColumn,
         value: &Value,
         place: String,
-        load: Option<rt_sql::Sql>,
+        load: Option<rt_service::Read>,
         focus: FocusHandle,
     ) -> Self {
         let category = col.category;

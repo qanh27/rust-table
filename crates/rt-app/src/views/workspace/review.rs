@@ -299,7 +299,7 @@ impl WorkspaceWindow {
     ) {
         use crate::model::effects::{self, Count};
         let Some(c) = self.ws.current() else { return };
-        let (Some(handle), Some(d)) = (c.handle(), c.dialect()) else {
+        let Some(handle) = c.handle() else {
             return;
         };
         let Some(b) = cx.try_global::<Backend>() else {
@@ -338,31 +338,36 @@ impl WorkspaceWindow {
                 }
             };
             let reach = effects::delete_reach(&relations, &table, effects::REACH_DEPTH);
-            let parts: Vec<Vec<rt_sql::write::KeyPart>> = keys
-                .iter()
+            let keys: Vec<Vec<rt_service::KeyValue>> = keys
+                .into_iter()
                 .map(|k| {
                     key.iter()
                         .zip(k)
-                        .map(|(&i, value)| rt_sql::write::KeyPart {
-                            column: &columns[i].name,
-                            ty: &columns[i].ty,
+                        .map(|(&i, value)| rt_service::KeyValue {
+                            column: columns[i].name.clone(),
+                            ty: columns[i].ty.clone(),
                             value,
                         })
                         .collect()
                 })
                 .collect();
-            let reads: Vec<Option<rt_sql::Sql>> = reach
+            let reads: Vec<Option<rt_service::Read>> = reach
                 .iter()
-                .map(|r| rt_sql::relations::count_reached(&d, &r.links, &parts))
+                .map(|r| {
+                    (!r.links.is_empty()).then(|| rt_service::Read::Reached {
+                        links: r.links.clone(),
+                        keys: keys.clone(),
+                    })
+                })
                 .collect();
             let watching = this.update(cx, |this, cx| {
                 let i = this.issuing.as_mut().filter(|i| i.sent == sent)?;
                 let b = cx.global::<Backend>();
                 let mut watching = Vec::new();
-                for (k, (r, sql)) in reach.into_iter().zip(reads).enumerate() {
-                    let count = match sql {
-                        Some(sql) => {
-                            let job = b.service.fetch_value(handle, sql);
+                for (k, (r, read)) in reach.into_iter().zip(reads).enumerate() {
+                    let count = match read {
+                        Some(read) => {
+                            let job = b.service.fetch(handle, read);
                             i.effects.jobs.push(job);
                             watching.push((k, b.watch(job)));
                             Count::Counting

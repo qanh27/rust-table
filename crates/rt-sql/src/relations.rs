@@ -10,7 +10,7 @@ use crate::{Dialect, Sql, quote_ident, quote_table};
 
 /// One foreign key followed: from `columns` of `child` to `referenced` of
 /// `parent`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Link {
     pub child: TableRef,
     pub columns: Vec<String>,

@@ -39,9 +39,11 @@ pub enum Job {
     /// Reads the catalog; the answer comes as one `Catalog` event and is
     /// cached for the connection.
     Catalog(CatalogRequest),
-    /// One statement whose values come whole: `Query` cuts text over
-    /// `Value::CUT_OVER` bytes, this doesn't (a cut cell's full value).
-    FetchValue { sql: String, params: Vec<Value> },
+    /// A read built here (`Read::statement`): a page or count runs as the
+    /// user's statement would, a value or reach count with its values
+    /// whole (`Query` cuts text over `Value::CUT_OVER` bytes) and internal
+    /// in the query log.
+    Read(crate::reads::Read),
     /// A table's pending edits, issued as one revision: their
     /// statements (`change_set_sql`; `columns` are the table's, in the
     /// change set's order) are confirmed, then run in one transaction,
@@ -62,13 +64,12 @@ pub enum Job {
         kind: TableKind,
         op: Destroy,
     },
-    /// The first result of `sql` written to the file at `path` as
+    /// The first result of `source` written to the file at `path` as
     /// `format`, row batch by row batch, with `Progress` events.
     /// Gated as the same statement in `Query` would be; not under the
     /// query timeout. On failure or cancel the partial file is removed.
     Export {
-        sql: String,
-        params: Vec<Value>,
+        source: Exported,
         path: PathBuf,
         format: crate::formats::Format,
     },
@@ -81,6 +82,15 @@ pub enum Job {
     /// timeout. Its rows are internal in the query log (one entry per row
     /// would bury the user's own statements).
     Import(crate::import::Plan),
+}
+
+/// What [`Job::Export`] writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Exported {
+    /// The user's statement, as typed.
+    Statement { sql: String, params: Vec<Value> },
+    /// A table's rows, as browsed, unpaged.
+    Table(crate::reads::Rows),
 }
 
 /// What [`Job::Destroy`] does.
@@ -421,21 +431,33 @@ impl Worker {
                     read_only,
                 }
             }
-            // Built by `rt_sql::write::value_query`: a read, never gated.
-            // Anything else is refused, so no write gets past the gate
-            // this way.
-            Job::FetchValue { sql, params } => {
+            Job::Read(read) => {
+                let Some(rt_sql::Sql { text: sql, params }) = read.statement(&info) else {
+                    return Err(DbError::other("there is nothing to read"));
+                };
+                // Built by rt-sql as a SELECT; checked all the same, so no
+                // write gets past the gate this way.
                 if classify_script(&d, &sql) != StatementKind::Read {
-                    return Err(DbError::other(
-                        "a value is read with a SELECT; this statement may write",
-                    ));
+                    return Err(DbError::other("a read was built that may write"));
                 }
-                Work::Statement {
-                    sql,
-                    params,
-                    internal: true,
-                    cut: false,
-                    read_only: false,
+                if read.internal() {
+                    Work::Statement {
+                        sql,
+                        params,
+                        internal: true,
+                        cut: false,
+                        read_only: false,
+                    }
+                } else {
+                    let fields = (&*self.shared, &self.events, &self.opener.cfg);
+                    let read_only = Self::gate(fields, &d, &sql, id, cancelled).await?;
+                    Work::Statement {
+                        sql,
+                        params,
+                        internal: false,
+                        cut: true,
+                        read_only,
+                    }
                 }
             }
             Job::Catalog(request) => Work::Catalog(request),
@@ -480,11 +502,17 @@ impl Worker {
                 Work::Commit(statements)
             }
             Job::Export {
-                sql,
-                params,
+                source,
                 path,
                 format,
             } => {
+                let (sql, params) = match source {
+                    Exported::Statement { sql, params } => (sql, params),
+                    Exported::Table(rows) => {
+                        let s = rows.statement(&info);
+                        (s.text, s.params)
+                    }
+                };
                 let fields = (&*self.shared, &self.events, &self.opener.cfg);
                 let read_only = Self::gate(fields, &d, &sql, id, cancelled).await?;
                 Work::Export {

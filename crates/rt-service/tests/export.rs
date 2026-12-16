@@ -306,26 +306,20 @@ fn a_million_rows_in_flat_memory_and_cancel_leaves_no_file() {
     );
 }
 
-/// Every row of `table`, values whole (`FetchValue` doesn't cut).
-async fn all_rows(
-    service: &SessionService,
-    events: &EventRx,
-    s: rt_service::SessionId,
-    table: &str,
-) -> Vec<Vec<rt_core::Value>> {
-    let job = service.submit(
-        s,
-        rt_service::Job::FetchValue {
-            sql: format!("SELECT * FROM {table} ORDER BY id"),
-            params: vec![],
-        },
-    );
-    let kinds = until_end(events, job).await;
-    assert_eq!(kinds.last(), Some(&EventKind::Finished), "{kinds:?}");
-    kinds
+/// Every row of `table`, values whole: read by the driver, past the
+/// service, which cuts long ones.
+async fn all_rows(db: &rt_testutil::TestDb, table: &str) -> Vec<Vec<rt_core::Value>> {
+    let (cfg, secret) = db.config().unwrap();
+    let mut s = rt_driver::connect(&cfg, secret.as_ref(), None)
+        .await
+        .unwrap();
+    let sql = format!("SELECT * FROM {table} ORDER BY id");
+    let (r, events) = rt_testutil::session_suite::collect(&mut s, &sql, &[]).await;
+    r.unwrap();
+    events
         .into_iter()
-        .filter_map(|k| match k {
-            EventKind::Rows(r) => Some(r),
+        .filter_map(|e| match e {
+            rt_driver::ResultEvent::Rows(r) => Some(r),
             _ => None,
         })
         .flatten()
@@ -391,7 +385,7 @@ fn inserts_reproduce_the_table_on_every_engine() {
         on_server_with(
             Some(from),
             |_| {},
-            async |service, events, c, _| {
+            async |service, events, c, from| {
                 for table in [types, "rt_gen", "rt_auto"] {
                     let path = file(&format!("{label}-{table}-sql"));
                     let format = Format::Insert(rt_service::formats::InsertOptions {
@@ -413,7 +407,7 @@ fn inserts_reproduce_the_table_on_every_engine() {
                     );
                     let text = std::fs::read_to_string(&path).unwrap();
                     std::fs::remove_file(&path).unwrap();
-                    let rows = all_rows(service, events, c.metadata, table).await;
+                    let rows = all_rows(from, table).await;
                     let inserts = text.matches("INSERT INTO").count();
                     assert_eq!(inserts, rows.len().div_ceil(2), "{label}: {text}");
                     // The generated column is left out of every INSERT.
@@ -429,16 +423,16 @@ fn inserts_reproduce_the_table_on_every_engine() {
         on_server_with(
             Some(into),
             |_| {},
-            async |service, events, c, into| {
+            async |_, _, _, into| {
                 for (table, text, rows) in &files {
                     into.exec(text)
                         .unwrap_or_else(|e| panic!("{label} {table}: {e:#}\n{text}"));
-                    let again = all_rows(service, events, c.metadata, table).await;
+                    let again = all_rows(into, table).await;
                     assert_eq!(&again, rows, "{label} {table}");
                 }
                 into.exec("INSERT INTO rt_auto (v) VALUES (4)")
                     .unwrap_or_else(|e| panic!("{label}: a new row after the load: {e:#}"));
-                let auto = all_rows(service, events, c.metadata, "rt_auto").await;
+                let auto = all_rows(into, "rt_auto").await;
                 assert_eq!(auto.len(), 4, "{label}: {auto:?}");
             },
         );

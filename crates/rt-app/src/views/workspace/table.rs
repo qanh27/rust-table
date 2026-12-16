@@ -203,16 +203,17 @@ impl WorkspaceWindow {
         };
         let sort = tv.sort.clone();
         let filters = applied(tv, cx);
-        let sql = rt_sql::browse::table_query(
-            &dialect,
-            &table,
-            &filters,
-            &sort,
-            &order,
-            tv.pager.size,
-            crate::model::grid::pager::offset(page, tv.pager.size),
-        );
-        self.query(sql, window, cx, move |this, result, _, window, cx| {
+        let read = rt_service::Read::Page {
+            rows: rt_service::Rows {
+                table,
+                filters,
+                sort: sort.clone(),
+                key: order,
+            },
+            limit: tv.pager.size,
+            offset: crate::model::grid::pager::offset(page, tv.pager.size),
+        };
+        self.read(read, window, cx, move |this, result, _, window, cx| {
             this.page_loaded(&key, page, sort, result, window, cx);
         });
     }

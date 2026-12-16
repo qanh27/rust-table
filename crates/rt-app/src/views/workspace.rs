@@ -492,7 +492,7 @@ struct ExportTarget {
     connection: ConnectionId,
     connection_name: String,
     handle: rt_service::ConnectionHandle,
-    sql: rt_sql::Sql,
+    source: rt_service::Exported,
     /// What SQL INSERTs go into; `None` for a result that isn't editable.
     table: Option<rt_core::TableRef>,
 }
@@ -664,8 +664,8 @@ struct CellViewer {
     /// What Copy puts on the clipboard.
     stored: Option<String>,
     focus: FocusHandle,
-    /// A cut value's full-value query, by the row's key.
-    load: Option<rt_sql::Sql>,
+    /// A cut value's read whole, by the row's key.
+    load: Option<rt_service::Read>,
     loading: bool,
     /// The key didn't find exactly one row.
     problem: Option<String>,

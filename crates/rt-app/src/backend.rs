@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::{App, Global};
 use rt_core::{ConnectionConfig, DbError, Secret, ServerInfo};
-use rt_service::{Drivers, EventKind, Job, JobId, SecretFor, SecretSource, SessionService};
+use rt_service::{Drivers, EventKind, JobId, SecretFor, SecretSource, SessionService};
 
 use crate::storage::secrets::{Prompt, Secrets};
 
@@ -170,14 +170,14 @@ impl Backend {
         self.watch(job)
     }
 
-    /// Reads one value whole on the connection's metadata session
-    /// (`Job::FetchValue`); the answer is the job's first result.
-    pub fn fetch_value(
+    /// Runs `read` on the connection's metadata session (`Job::Read`), a
+    /// cut value whole; the answer is the job's first result.
+    pub fn fetch(
         &self,
         connection: rt_service::ConnectionHandle,
-        sql: rt_sql::Sql,
+        read: rt_service::Read,
     ) -> async_channel::Receiver<EventKind> {
-        let job = self.service.fetch_value(connection, sql);
+        let job = self.service.fetch(connection, read);
         self.watch(job)
     }
 
@@ -203,13 +203,7 @@ impl Backend {
                 let server = until_done(&connecting)
                     .await?
                     .ok_or(DbError::ConnectionLost)?;
-                let ping = service.submit(
-                    c.metadata,
-                    Job::Query {
-                        sql: rt_sql::session::ping().to_string(),
-                        params: Vec::new(),
-                    },
-                );
+                let ping = service.ping(c.metadata);
                 until_done(&watch(&routes, ping)).await?;
                 Ok((server, started.elapsed()))
             }
