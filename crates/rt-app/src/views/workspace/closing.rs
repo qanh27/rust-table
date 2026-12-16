@@ -647,6 +647,31 @@ impl WorkspaceWindow {
         }
     }
 
+    /// Trust and connect: records the SSH host's key, then connects again.
+    pub(super) fn trust_host(
+        &mut self,
+        _: &TrustHostAndConnect,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(i) = self.ws.active else { return };
+        let State::Failed(DbError::Ssh(rt_core::SshError::UnknownHost {
+            host, port, key, ..
+        })) = &self.ws.connections[i].state
+        else {
+            return;
+        };
+        let trusted = match cx.try_global::<Backend>() {
+            Some(b) => b.drivers.trust_host(host, *port, key),
+            None => return,
+        };
+        match trusted {
+            Ok(()) => self.start(i, window, cx),
+            Err(e) => self.ws.connections[i].state = State::Failed(e),
+        }
+        cx.notify();
+    }
+
     pub(super) fn edit(&mut self, _: &EditConnection, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(c) = self.ws.current() {
             cx.emit(WorkspaceEvent::Edit(c.cfg.id));

@@ -545,11 +545,27 @@ pub(super) fn switch_flow() -> Vec<PathBuf> {
         } else {
             assert_eq!(c.state, first, "the same connection");
             assert_eq!(c.tabs.len(), 1);
+            assert!(c.tabs[0].session.is_some(), "the SQL tab keeps its session");
             assert!(
                 c.catalog.objects().iter().any(|o| o.name == "moved"),
                 "{:?}",
                 c.catalog.objects()
             );
+            // The SQL tab's session, and a new tab's, run on the new
+            // database: `moved` is found unqualified.
+            for tab in ["scratch", "fresh"] {
+                in_window(&mut cx, &|w, _, cx| {
+                    w.open_object(ObjectKind::Sql, None, tab, cx)
+                });
+                in_window(&mut cx, &|w, window, cx| {
+                    w.run("SELECT id FROM moved", window, cx)
+                });
+                wait_for(&mut cx, "the unqualified read", &|cx| {
+                    !matches!(current(cx).activity().clone(), Activity::Running { .. })
+                });
+                let a = current(&mut cx).activity().clone();
+                assert!(matches!(a, Activity::Done { .. }), "{tab}: {a:?}");
+            }
             // Left as found, so the next run switches again.
             in_window(&mut cx, &|w, window, cx| {
                 w.run("DROP DATABASE rt_ws_switch", window, cx)

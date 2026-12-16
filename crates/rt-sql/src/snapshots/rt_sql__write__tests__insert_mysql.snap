@@ -4,7 +4,7 @@ expression: text
 ---
 Params: INSERT INTO `people` (`id`, `name`, `data`) VALUES (?, ?, ?), (?, ?, ?)
   [Text("1"), Text("it's a\\b"), Bytes([0, 255]), Text("2"), Null, Null]
-Literals: INSERT INTO `people` (`id`, `name`, `data`) VALUES ('1', _utf8mb4 X'6974277320615C62', X'00FF'), ('2', NULL, NULL)
+Literals: INSERT INTO `people` (`id`, `name`, `data`) VALUES (1, _utf8mb4 X'6974277320615C62', X'00FF'), (2, NULL, NULL)
   []
 one column: INSERT INTO `people` (`name`) VALUES (?)
 all defaults: INSERT INTO `people` () VALUES ()

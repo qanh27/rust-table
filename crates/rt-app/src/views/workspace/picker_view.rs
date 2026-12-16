@@ -332,8 +332,81 @@ impl WorkspaceWindow {
         if reconnect {
             self.start(i, window, cx);
         } else {
+            // The SQL tabs keep their sessions: each moves to the new
+            // database before its next statement.
+            if let Some(b) = cx.try_global::<Backend>() {
+                for s in self.ws.connections[i].tabs.iter().filter_map(|t| t.session) {
+                    b.service.submit(s, Job::UseDatabase(database.clone()));
+                }
+            }
             self.load_catalog(id, cx);
         }
+    }
+
+    /// A profile saved in the connections window. An open connection that
+    /// used it connects again with it, so its sessions (and the safety gate)
+    /// take the change: its table tabs close, pending lines asking first,
+    /// and an open transaction stops it. A failed one just takes it for its
+    /// next try.
+    pub fn profile_saved(
+        &mut self,
+        cfg: ConnectionConfig,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(i) = self.ws.find(cfg.id) else {
+            return;
+        };
+        let c = &self.ws.connections[i];
+        if c.cfg == cfg {
+            return;
+        }
+        if matches!(c.state, State::Failed(_)) {
+            self.ws.connections[i].cfg = cfg;
+            cx.notify();
+            return;
+        }
+        let keys = c.tabs.iter().map(|t| tab_key(c, t)).collect();
+        let again = cfg.clone();
+        if !self.go_on_all(
+            keys,
+            Box::new(move |w, window, cx| w.profile_saved(again, window, cx)),
+            None,
+            window,
+            cx,
+        ) {
+            return;
+        }
+        let c = &self.ws.connections[i];
+        let open_tx = c
+            .tabs
+            .iter()
+            .find(|t| t.session.is_some_and(|s| self.open_tx.contains(&s)));
+        if let Some(tab) = open_tx.map(|t| t.name.clone()) {
+            let failure = Failure::new(
+                format!("{} wasn't connected again", c.cfg.name),
+                c.cfg.name.clone(),
+                DbError::other(format!(
+                    "a transaction is open in {tab}: the saved changes apply when the \
+                     connection is opened again"
+                )),
+                cx,
+            );
+            self.raise_failure(failure, window, cx);
+            cx.notify();
+            return;
+        }
+        let id = cfg.id;
+        for t in &c.tabs {
+            if let Some(e) = self.editors.get_mut(&sql_key(id, &t.name)) {
+                e.output = None;
+                e.failure = None;
+            }
+        }
+        let closed = self.ws.reconfigure(i, cfg);
+        self.close(closed, cx);
+        self.start(i, window, cx);
+        cx.notify();
     }
 
     /// The open picker's rows, as shown (tests).

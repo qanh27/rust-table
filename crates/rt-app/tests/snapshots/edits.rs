@@ -169,6 +169,52 @@ pub(super) fn transaction_flow() -> Vec<PathBuf> {
             Some(1),
             "{engine:?}: committed"
         );
+        // The server ends a session holding a transaction: the tab's
+        // TRANSACTION cell clears and its next statement says the
+        // transaction was lost.
+        if engine == Engine::Postgres {
+            // Runs `text` from the current tab's editor, as Run does.
+            let typed = |cx: &mut HeadlessAppContext, text: &str| {
+                let editor = cx.update(|cx| w.read(cx).editor()).unwrap();
+                let text = text.to_string();
+                cx.update_window(handle, |_, window, cx| {
+                    editor.update(cx, |e, cx| {
+                        e.set_value(text, window, cx);
+                        e.focus(window, cx);
+                    })
+                })
+                .unwrap();
+                act(cx, Box::new(rt_app::shell::actions::RunStatement));
+                wait_for(cx, "the statement", &|cx| {
+                    !matches!(current(cx).activity().clone(), Activity::Running { .. })
+                });
+            };
+            open(&mut cx, "lost");
+            typed(&mut cx, "BEGIN");
+            typed(&mut cx, "SELECT 'rt-lost-tx-marker'");
+            assert!(in_tx(&mut cx));
+            open(&mut cx, "killer");
+            typed(
+                &mut cx,
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
+                 WHERE query = 'SELECT ''rt-lost-tx-marker''' AND pid <> pg_backend_pid()",
+            );
+            act(&mut cx, Box::new(rt_app::shell::actions::PreviousTab));
+            let name = current(&mut cx).current_tab().map(|t| t.name.clone());
+            assert_eq!(name.as_deref(), Some("lost"));
+            typed(&mut cx, "SELECT 1");
+            assert!(!in_tx(&mut cx), "the transaction is gone");
+            let messages = cx.update(|cx| w.read(cx).run_messages());
+            assert!(
+                messages
+                    .iter()
+                    .any(|m| m.contains("with a transaction open")),
+                "{messages:?}"
+            );
+            act(&mut cx, Box::new(CloseTab));
+            assert_eq!(ending(&mut cx), None, "nothing left to commit or roll back");
+            act(&mut cx, Box::new(CloseTab));
+        }
         let cleanup = if engine == Engine::MySql {
             "DROP DATABASE rt_ws_tx".to_string()
         } else {

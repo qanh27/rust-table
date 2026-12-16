@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use keyring_core::{CredentialStore, Entry};
-use rt_core::{ConnectionConfig, ConnectionId, DbError, Secret, SecretRef};
+use rt_core::{ConnectionConfig, ConnectionId, DbError, Secret, SecretRef, SshError};
 use rt_service::{SecretFor, SecretSource};
 
 pub const SERVICE: &str = "rust-table";
@@ -104,8 +104,17 @@ impl Secrets {
         }
     }
 
-    /// Drops the asked secrets of a connection (after a failed login, so the
-    /// next connect asks again).
+    /// After a connect failed: when the server or the SSH host refused the
+    /// credentials, drops the ones asked for this connection, so the next
+    /// try asks again rather than sending the same wrong password.
+    pub fn after_failed_connect(&self, id: ConnectionId, e: &DbError) {
+        if matches!(e, DbError::Auth | DbError::Ssh(SshError::Auth)) {
+            self.forget(id);
+        }
+    }
+
+    /// Drops the asked and held secrets of a connection: after a refused
+    /// login, a save, or a delete.
     pub fn forget(&self, id: ConnectionId) {
         if let Ok(mut asked) = self.asked.lock() {
             asked.retain(|(c, _), _| *c != id);
@@ -309,6 +318,26 @@ mod tests {
             s.secret(&a, SecretFor::Ssh).unwrap(),
             Some(Secret::new("ssh pw"))
         );
+    }
+
+    #[test]
+    fn asked_again_only_after_refused_credentials() {
+        let prompt = answer(Some("typed"));
+        let s = mock(prompt.clone());
+        let c = cfg(SecretRef::AskEveryTime, SecretRef::AskEveryTime);
+        let ask = |s: &Secrets| s.secret(&c, SecretFor::Database).unwrap();
+        ask(&s);
+        // Not a login problem: the typed password stays.
+        s.after_failed_connect(c.id, &DbError::Timeout);
+        ask(&s);
+        assert_eq!(prompt.asked.load(Ordering::SeqCst), 1);
+        // Refused by the server, then by the SSH host: asked again each time.
+        s.after_failed_connect(c.id, &DbError::Auth);
+        ask(&s);
+        assert_eq!(prompt.asked.load(Ordering::SeqCst), 2);
+        s.after_failed_connect(c.id, &DbError::Ssh(SshError::Auth));
+        ask(&s);
+        assert_eq!(prompt.asked.load(Ordering::SeqCst), 3);
     }
 
     #[test]

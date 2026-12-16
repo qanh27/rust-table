@@ -882,9 +882,12 @@ impl WorkspaceWindow {
                     Err(e) => State::Failed(e),
                 };
                 let id = open.cfg.id;
-                if matches!(open.state, State::Failed(_))
+                if let State::Failed(e) = &open.state
                     && let Some(b) = cx.try_global::<Backend>()
                 {
+                    if let Some(s) = &b.secrets {
+                        s.after_failed_connect(id, e);
+                    }
                     b.service.close_connection(c.connection);
                 } else {
                     this.restore_sql(id, cx);
@@ -970,6 +973,7 @@ impl Render for WorkspaceWindow {
             .on_action(cx.listener(Self::previous_tab))
             .on_action(cx.listener(Self::cancel_query))
             .on_action(cx.listener(Self::retry))
+            .on_action(cx.listener(Self::trust_host))
             .on_action(cx.listener(Self::edit))
             .on_action(cx.listener(Self::refresh))
             .on_action(cx.listener(Self::switch_database))

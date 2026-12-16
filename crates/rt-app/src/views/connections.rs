@@ -50,14 +50,17 @@ pub fn open_saved(window: &mut Window, cx: &mut App) -> Entity<ConnectionsWindow
         None => (
             Connections::default(),
             None,
-            Some("HOME isn't set, so there is nowhere to save connections".to_string()),
+            Some((
+                "Connections can't be saved.",
+                "HOME isn't set, so there is nowhere to save them.".to_string(),
+            )),
             None,
         ),
     };
     let backend = cx.try_global::<crate::backend::Backend>();
     let secrets = backend.and_then(|b| b.secrets.clone());
     if let Some(e) = backend.and_then(|b| b.secrets_error.clone()) {
-        error.get_or_insert(e);
+        error.get_or_insert(("The Keychain couldn't be opened.", e));
     }
     cx.new(|cx| {
         let mut this = ConnectionsWindow::new(conns, broken, store, secrets, window, cx);
@@ -75,6 +78,9 @@ pub fn open_saved(window: &mut Window, cx: &mut App) -> Entity<ConnectionsWindow
     })
 }
 
+/// The banner's title when a change couldn't be saved.
+const UNSAVED: &str = "Your change wasn't saved.";
+
 pub struct ConnectionsWindow {
     conns: Connections,
     /// Where changes are saved; `None` keeps them in memory (snapshots).
@@ -82,8 +88,9 @@ pub struct ConnectionsWindow {
     secrets: Option<Arc<Secrets>>,
     /// The unreadable file moved aside at load.
     broken: Option<PathBuf>,
-    /// The last save or Keychain failure.
-    error: Option<String>,
+    /// The last save or Keychain failure, or why nothing can be saved:
+    /// the banner's title and the cause.
+    error: Option<(&'static str, String)>,
     /// Why connections.json, which is there, couldn't be read: nothing is
     /// saved over it.
     unreadable: Option<String>,
@@ -203,14 +210,16 @@ impl ConnectionsWindow {
     fn save(&mut self) {
         let Some(store) = &self.store else { return };
         if self.unreadable.is_some() {
-            self.error =
-                Some("connections.json couldn't be read, so saving would replace it.".into());
+            self.error = Some((
+                UNSAVED,
+                "connections.json couldn't be read, so saving would replace it.".into(),
+            ));
             return;
         }
         self.error = store
             .save_connections(&self.conns)
             .err()
-            .map(|e| format!("{e:#}"));
+            .map(|e| (UNSAVED, format!("{e:#}")));
     }
 
     /// A deleted connection's column layouts leave `state.json` too.
@@ -222,13 +231,13 @@ impl ConnectionsWindow {
             store.save_state(&state)
         });
         if let Err(e) = forgot {
-            self.error = Some(format!("{e:#}"));
+            self.error = Some((UNSAVED, format!("{e:#}")));
         }
     }
 
     fn keychain(&mut self, result: Result<(), rt_core::DbError>) {
         if let Err(e) = result {
-            self.error = Some(e.to_string());
+            self.error = Some((UNSAVED, e.to_string()));
         }
     }
 
@@ -286,6 +295,11 @@ impl ConnectionsWindow {
         }
     }
 
+    /// The error banner's title, while one shows (tests).
+    pub fn error_title(&self) -> Option<&str> {
+        self.error.as_ref().map(|(title, _)| *title)
+    }
+
     pub fn form_view(&self) -> Option<Entity<FormView>> {
         self.editing.as_ref().map(|(f, _)| f.clone())
     }
@@ -340,6 +354,8 @@ impl ConnectionsWindow {
                 secrets.forget(id);
             }
             self.save();
+            let cfg = saved.config.clone();
+            cx.defer(move |cx| crate::views::profile_saved(cfg, cx));
             self.select_shown(id, window, cx);
             if *connect {
                 cx.emit(ConnectionsEvent::Connect(id));
@@ -640,8 +656,8 @@ impl ConnectionsWindow {
                     .into_any_element(),
             );
         }
-        if let Some(err) = &self.error {
-            out.push(error_banner("Your change wasn't saved.", err.clone(), p).into_any_element());
+        if let Some((title, err)) = &self.error {
+            out.push(error_banner(*title, err.clone(), p).into_any_element());
         }
         out
     }

@@ -34,57 +34,54 @@ pub enum Decision {
     Refuse,
 }
 
+/// Every kind and job is matched by name, with no catch-all: a new
+/// `StatementKind` or `Gated` doesn't compile until its row is decided here.
 pub fn decide(job: Gated, mode: SafeMode, env: EnvTag) -> Decision {
     use Decision::*;
     use SafeMode::{ConfirmWrites, Off, ReadOnly};
-    match (job, mode) {
-        // BEGIN, COMMIT, SAVEPOINT write nothing themselves; what runs
-        // inside the transaction is gated statement by statement.
-        (
-            Gated::Statement {
-                kind: StatementKind::Transaction,
-                ..
+    match job {
+        Gated::Statement { kind, explain } => match kind {
+            // BEGIN, COMMIT, SAVEPOINT write nothing themselves; what runs
+            // inside the transaction is gated statement by statement.
+            StatementKind::Transaction => Run,
+            StatementKind::Read => match mode {
+                ReadOnly => RunReadOnly,
+                Off | ConfirmWrites => Run,
             },
-            _,
-        ) => Run,
-        (
-            Gated::Statement {
-                kind: StatementKind::Read,
-                ..
+            StatementKind::Write | StatementKind::Ddl | StatementKind::Unknown => match mode {
+                ReadOnly => Refuse,
+                // EXPLAIN ANALYZE of a write runs it.
+                Off | ConfirmWrites if explain => Confirm,
+                Off => Run,
+                ConfirmWrites => Confirm,
             },
-            ReadOnly,
-        ) => RunReadOnly,
-        (
-            Gated::Statement {
-                kind: StatementKind::Read,
-                ..
-            },
-            _,
-        ) => Run,
-        (_, ReadOnly) => Refuse,
-        (Gated::Statement { explain: true, .. }, _) => Confirm,
-        (Gated::Statement { .. }, Off) => Run,
-        (Gated::Statement { .. }, ConfirmWrites) => Confirm,
-        (Gated::Commit, _) => Confirm,
-        (Gated::TruncateDrop, ConfirmWrites) if env == EnvTag::Production => ConfirmTyped,
-        (Gated::TruncateDrop, _) => Confirm,
-        (Gated::Import, Off) => Run,
-        (Gated::Import, ConfirmWrites) => Confirm,
+        },
+        Gated::Commit => match mode {
+            ReadOnly => Refuse,
+            Off | ConfirmWrites => Confirm,
+        },
+        Gated::TruncateDrop => match mode {
+            ReadOnly => Refuse,
+            ConfirmWrites if env == EnvTag::Production => ConfirmTyped,
+            Off | ConfirmWrites => Confirm,
+        },
+        Gated::Import => match mode {
+            ReadOnly => Refuse,
+            Off => Run,
+            ConfirmWrites => Confirm,
+        },
     }
 }
 
 /// The refusal's text: the mode and what was refused.
 pub(crate) fn refused(job: Gated) -> String {
     let what = match job {
-        Gated::Statement {
-            kind: StatementKind::Ddl,
-            ..
-        } => "a schema change",
-        Gated::Statement {
-            kind: StatementKind::Unknown,
-            ..
-        } => "a statement that may write",
-        Gated::Statement { .. } => "a write",
+        Gated::Statement { kind, .. } => match kind {
+            StatementKind::Ddl => "a schema change",
+            StatementKind::Unknown => "a statement that may write",
+            // Reads and transaction control are never refused.
+            StatementKind::Write | StatementKind::Read | StatementKind::Transaction => "a write",
+        },
         Gated::Commit => "edits",
         Gated::TruncateDrop => "truncate or drop",
         Gated::Import => "an import",

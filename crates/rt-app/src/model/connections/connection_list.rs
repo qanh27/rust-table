@@ -92,12 +92,13 @@ pub fn copy_url(cfg: &ConnectionConfig) -> String {
     rt_core::url::to_url(cfg)
 }
 
-/// Safe mode as the form names it.
+/// Safe mode's name, wherever the app shows it: the form, Settings, the
+/// title block, confirm sheets.
 pub fn safe_mode_label(mode: rt_core::SafeMode) -> &'static str {
     match mode {
         rt_core::SafeMode::Off => "Off",
         rt_core::SafeMode::ConfirmWrites => "Confirm writes",
-        rt_core::SafeMode::ReadOnly => "Read-only",
+        rt_core::SafeMode::ReadOnly => "Read only",
     }
 }
 

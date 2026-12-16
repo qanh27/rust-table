@@ -273,6 +273,12 @@ impl ConnectionForm {
         } else if self.use_socket {
             if self.socket.trim().is_empty() {
                 err(Field::Socket, "Enter the socket path.");
+            } else if self.ssh {
+                // A tunnel forwards to a host and port on the SSH host.
+                err(
+                    Field::Socket,
+                    "An SSH tunnel needs a host and port: use one, or turn the tunnel off.",
+                );
             }
             Endpoint::Socket(PathBuf::from(self.socket.trim()))
         } else {
@@ -461,9 +467,15 @@ mod tests {
             // And the form of the saved config is the same form.
             assert_eq!(ConnectionForm::from_config(&saved.config), form);
         }
-        // Socket endpoints and the other SSH logins too.
+        // A socket endpoint (no tunnel), and the other SSH logins.
+        let mut socket = full(Engine::MySql);
+        socket.endpoint = Endpoint::Socket("/tmp/mysql.sock".into());
+        socket.ssh = None;
+        assert_eq!(
+            ConnectionForm::from_config(&socket).save().unwrap().config,
+            socket
+        );
         let mut cfg = full(Engine::MySql);
-        cfg.endpoint = Endpoint::Socket("/tmp/mysql.sock".into());
         for auth in [SshAuth::Password, SshAuth::Agent] {
             let ssh = cfg.ssh.as_mut().unwrap();
             ssh.secret = if auth == SshAuth::Agent {
@@ -533,6 +545,20 @@ mod tests {
                 Field::SshLogin
             ]
         );
+        // A socket can't go through a tunnel.
+        let mut sock = ConnectionForm::new();
+        sock.name = "s".into();
+        sock.use_socket = true;
+        sock.socket = "/tmp/mysql.sock".into();
+        sock.ssh = true;
+        sock.ssh_host = "bastion".into();
+        let errors = sock.save().unwrap_err();
+        assert_eq!(
+            errors.iter().map(|e| e.field).collect::<Vec<_>>(),
+            [Field::Socket]
+        );
+        sock.ssh = false;
+        assert!(sock.save().is_ok());
         f.set_engine(Engine::Sqlite);
         f.name = "x".into();
         // SQLite needs a file, and ignores the network fields.

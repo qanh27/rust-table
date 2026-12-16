@@ -172,7 +172,7 @@ pub fn insert(
                     d.write_param(params.len(), &c.ty, v)
                 }
                 (ValueMode::Literals, Value::Null) => "NULL".to_string(),
-                (ValueMode::Literals, Value::Text(t)) => quote_literal(d, t),
+                (ValueMode::Literals, Value::Text(t)) => text_literal(d, &c.ty, t),
                 (ValueMode::Literals, Value::Bytes(b)) => bytes_literal(d, b),
             });
         }
@@ -193,6 +193,63 @@ pub fn insert(
         ),
         params,
     ))
+}
+
+/// A text value as a literal: numbers and bools unquoted where the column's
+/// type says so and the text is plainly one, so the file doesn't lean on
+/// the server converting text; anything else is quoted.
+fn text_literal(d: &Dialect, ty: &ColumnType, t: &str) -> String {
+    match ty.category {
+        TypeCategory::Numeric if is_plain_number(t) && !is_negative_zero(t) => t.to_string(),
+        TypeCategory::Bool => match t.to_ascii_lowercase().as_str() {
+            "t" | "true" | "1" => d.bool_text(true).to_string(),
+            "f" | "false" | "0" => d.bool_text(false).to_string(),
+            _ => quote_literal(d, t),
+        },
+        _ => quote_literal(d, t),
+    }
+}
+
+/// `-0`, `-0.0`, `-0e5`: unquoted, Postgres reads it as the integer 0 and
+/// a float column loses the sign; quoted, it is cast and keeps it.
+fn is_negative_zero(t: &str) -> bool {
+    t.strip_prefix('-').is_some_and(|rest| {
+        let mantissa = rest.split(['e', 'E']).next().unwrap_or(rest);
+        mantissa.bytes().all(|b| b == b'0' || b == b'.')
+    })
+}
+
+/// An optional sign, digits with an optional fraction, and an optional
+/// exponent: a literal every engine reads as a number. `NaN`, `Infinity`
+/// and anything printed unusually are not.
+fn is_plain_number(t: &str) -> bool {
+    let b = t.as_bytes();
+    let mut i = usize::from(matches!(b.first(), Some(b'+' | b'-')));
+    let digits = |i: &mut usize| {
+        let start = *i;
+        while b.get(*i).is_some_and(u8::is_ascii_digit) {
+            *i += 1;
+        }
+        *i - start
+    };
+    let mut n = digits(&mut i);
+    if b.get(i) == Some(&b'.') {
+        i += 1;
+        n += digits(&mut i);
+    }
+    if n == 0 {
+        return false;
+    }
+    if matches!(b.get(i), Some(b'e' | b'E')) {
+        i += 1;
+        if matches!(b.get(i), Some(b'+' | b'-')) {
+            i += 1;
+        }
+        if digits(&mut i) == 0 {
+            return false;
+        }
+    }
+    i == b.len()
 }
 
 /// The INSERT of one new row of `changes`, and how its row is read back.
@@ -704,6 +761,66 @@ mod tests {
             let defaults = insert(&d, &t, &[], &[Vec::new()], ValueMode::Literals).unwrap();
             text.push_str(&format!("all defaults: {}", defaults.text));
             insta::assert_snapshot!(format!("insert_{name}"), text);
+        }
+    }
+
+    #[test]
+    fn literal_numbers_and_bools() {
+        let cases: &[(&str, TypeCategory, &str)] = &[
+            ("int", TypeCategory::Numeric, "100000"),
+            ("numeric", TypeCategory::Numeric, "-157.13"),
+            ("float", TypeCategory::Numeric, "1.5e-7"),
+            ("nan", TypeCategory::Numeric, "NaN"),
+            ("inf", TypeCategory::Numeric, "Infinity"),
+            ("money", TypeCategory::Numeric, "$1.00"),
+            ("negzero", TypeCategory::Numeric, "-0"),
+            ("yes", TypeCategory::Bool, "t"),
+            ("no", TypeCategory::Bool, "0"),
+            ("odd", TypeCategory::Bool, "maybe"),
+            ("code", TypeCategory::Text, "007"),
+            ("gone", TypeCategory::Numeric, ""),
+        ];
+        let columns: Vec<Column> = cases
+            .iter()
+            .map(|(n, cat, _)| Column {
+                name: (*n).into(),
+                ty: ty(n, *cat),
+                nullable: true,
+                default: None,
+                identity: None,
+                generated: false,
+                comment: None,
+                enum_labels: Vec::new(),
+            })
+            .collect();
+        let all: Vec<&Column> = columns.iter().collect();
+        let mut row: Vec<Value> = cases.iter().map(|(_, _, v)| Value::text(v)).collect();
+        *row.last_mut().unwrap() = Value::Null;
+        let mut text = String::new();
+        for product in [Product::Postgres, Product::MySql, Product::Sqlite] {
+            let d = dialect(product);
+            let sql = insert(
+                &d,
+                &TableRef::new("t"),
+                &all,
+                &[row.clone()],
+                ValueMode::Literals,
+            )
+            .unwrap();
+            text.push_str(&format!("{product:?}: {}\n", sql.text));
+        }
+        insta::assert_snapshot!(text);
+    }
+
+    #[test]
+    fn plain_numbers() {
+        for t in ["0", "-1", "+2", "3.", ".5", "6.02e23", "1E-9", "-0.0"] {
+            assert!(is_plain_number(t), "{t}");
+        }
+        for t in [
+            "", "-", ".", "e5", "1e", "1e+", "1.2.3", " 1", "0x1F", "NaN", "1_000",
+        ] {
+            assert!(!is_plain_number(t), "{t}");
         }
     }
 

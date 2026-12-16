@@ -2,7 +2,31 @@
 
 pub use rt_sql::browse::PAGE_SIZE;
 
+use rt_core::{RowKey, TableSchema, TypeCategory};
+
 use crate::model::text::thousands;
+
+/// The columns a table's pages are ordered by after the user's sort: its
+/// row key, or for a table or view without one, every column each engine
+/// can order by. `LIMIT … OFFSET` over an unordered scan may repeat or skip
+/// rows between pages; ordered by every column, only identical rows tie.
+pub fn page_order(schema: &TableSchema) -> Vec<String> {
+    if let Some(key) = RowKey::for_table(schema).columns() {
+        return key.to_vec();
+    }
+    schema
+        .columns
+        .iter()
+        // Postgres can't order `json`, `point` or some unknown types.
+        .filter(|c| {
+            !matches!(
+                c.ty.category,
+                TypeCategory::Json | TypeCategory::Geometry | TypeCategory::Other
+            )
+        })
+        .map(|c| c.name.clone())
+        .collect()
+}
 
 /// The table's row count: the exact one, once asked for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -113,6 +137,46 @@ impl Pager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rt_core::{Column, ColumnType, TableKind, TableRef};
+
+    #[test]
+    fn keyless_pages_are_ordered_by_every_orderable_column() {
+        let col = |name: &str, category| Column {
+            name: name.into(),
+            ty: ColumnType {
+                engine_name: name.into(),
+                category,
+            },
+            nullable: true,
+            default: None,
+            identity: None,
+            generated: false,
+            comment: None,
+            enum_labels: Vec::new(),
+        };
+        let mut s = TableSchema {
+            table: TableRef::new("events"),
+            kind: TableKind::Table,
+            columns: vec![
+                col("at", TypeCategory::DateTime),
+                col("body", TypeCategory::Json),
+                col("who", TypeCategory::Text),
+                col("place", TypeCategory::Geometry),
+            ],
+            primary_key: None,
+            primary_key_name: None,
+            unique_keys: vec![],
+            indexes: vec![],
+            foreign_keys: vec![],
+            checks: vec![],
+            exclusions: vec![],
+            comment: None,
+            triggers: vec![],
+        };
+        assert_eq!(page_order(&s), ["at", "who"]);
+        s.primary_key = Some(vec!["who".into()]);
+        assert_eq!(page_order(&s), ["who"], "the key, when there is one");
+    }
 
     #[test]
     fn text_and_buttons() {

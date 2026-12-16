@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// Shown with the statement that found its session gone while a
+/// transaction was open.
+pub(crate) const LOST_TRANSACTION: &str = "The connection was lost with a transaction open: its changes \
+     weren't committed. Statements run now aren't in a transaction.";
+
 impl WorkspaceWindow {
     /// Runs a statement on the current object tab's session, shown in the
     /// title block; `done` gets its first result.
@@ -68,15 +73,30 @@ impl WorkspaceWindow {
     ) -> Option<rt_service::JobId> {
         let backend = cx.try_global::<Backend>()?;
         let service = backend.service.clone();
+        let switched = self
+            .ws
+            .active
+            .and_then(|i| self.ws.switched_database(i))
+            .map(str::to_string);
         let conn = self.ws.current_mut()?;
         let t = conn.active_tab.filter(|&t| t < conn.tabs.len());
         let (State::Connected { handle, .. }, Some(t)) = (&conn.state, t) else {
             return None;
         };
         let handle = *handle;
-        let session = *conn.tabs[t]
-            .session
-            .get_or_insert_with(|| service.open_session(handle));
+        let session = match conn.tabs[t].session {
+            Some(s) => s,
+            None => {
+                let s = service.open_session(handle);
+                conn.tabs[t].session = Some(s);
+                // Queued first: a new session runs on the database ⌘K
+                // chose, not the profile's.
+                if let Some(db) = switched {
+                    service.submit(s, Job::UseDatabase(db));
+                }
+                s
+            }
+        };
         let (job, mut stream) = match stream {
             Some((cap, s)) => (service.submit_capped(session, job, cap), Some(s)),
             None => (service.submit(session, job), None),
@@ -110,6 +130,14 @@ impl WorkspaceWindow {
                         }
                     }
                     EventKind::TxState { open } => this.tx_state(session, open),
+                    // The session is gone, and an open transaction with it:
+                    // the next statement would run outside it.
+                    EventKind::Disconnected { in_transaction } => {
+                        this.tx_state(session, false);
+                        if in_transaction && let Some(s) = stream.as_mut() {
+                            s(this, EventKind::Notice(LOST_TRANSACTION.into()), window, cx);
+                        }
+                    }
                     EventKind::SchemaChanged => schema.set(true),
                     EventKind::CommitStopped { statement } => {
                         if let Some(i) = this.issuing.as_mut().filter(|i| i.job == job) {

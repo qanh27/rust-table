@@ -166,10 +166,32 @@ pub(super) fn unreadable_flow() -> Vec<PathBuf> {
         1,
         "the change stays on screen"
     );
+    assert_eq!(
+        cx.update(|cx| w.read(cx).error_title().map(str::to_string)),
+        Some("Your change wasn't saved.".to_string())
+    );
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
     assert!(
         std::fs::read(&file).unwrap() == before,
         "the saved connections were replaced"
+    );
+    // With nowhere to save (no HOME, so no Store), the banner says so
+    // from the start, not as a failed change.
+    cx.update(|cx| cx.remove_global::<Store>());
+    let nowhere = std::rc::Rc::new(std::cell::RefCell::new(None));
+    cx.open_window(size(px(WINDOW.0), px(WINDOW.1)), {
+        let nowhere = nowhere.clone();
+        move |window, cx| {
+            let w = views::connections::open_saved(window, cx);
+            *nowhere.borrow_mut() = Some(w.clone());
+            w
+        }
+    })
+    .unwrap();
+    let w: gpui_kit::Entity<ConnectionsWindow> = nowhere.borrow().clone().unwrap();
+    assert_eq!(
+        cx.update(|cx| w.read(cx).error_title().map(str::to_string)),
+        Some("Connections can't be saved.".to_string())
     );
     let _ = std::fs::remove_dir_all(&dir);
     Vec::new()
@@ -523,6 +545,66 @@ pub(super) fn test_flow() -> Vec<PathBuf> {
                 .save(id, SecretFor::Ssh, &rt_core::Secret::new(ssh.3.clone()))
                 .unwrap();
         });
+        // From the main window first: the connect stops at the new host,
+        // its note shows the fingerprint, and Trust and Connect records the
+        // key and connects through the tunnel.
+        {
+            use rt_app::model::workspace::State;
+            // A profile of its own: tunnels are shared per profile, and
+            // the form's test below must open a new one.
+            let mut copy = cfg.clone();
+            copy.id = rt_core::ConnectionId::new();
+            cx.update(|cx| {
+                let secrets = cx.global::<Backend>().secrets.clone().unwrap();
+                secrets.copy(cfg.id, copy.id).unwrap();
+            });
+            let before = cx.update(|cx| cx.windows().len());
+            cx.update(|cx| views::connect(copy.clone(), cx));
+            cx.run_until_parked();
+            let main = cx.update(|cx| cx.windows()[before]);
+            let ws = cx
+                .update_window(main, |root, _, cx| {
+                    let m: gpui_kit::Entity<views::Main> = root.downcast().unwrap();
+                    m.read(cx)
+                        .view
+                        .clone()
+                        .downcast::<rt_app::views::workspace::WorkspaceWindow>()
+                        .unwrap()
+                })
+                .unwrap();
+            let state = |cx: &mut HeadlessAppContext| {
+                cx.update(|cx| ws.read(cx).workspace().current().unwrap().state.clone())
+            };
+            wait_for(&mut cx, "the unknown host", &|cx| {
+                !matches!(state(cx), State::Connecting { .. })
+            });
+            let State::Failed(e) = state(&mut cx) else {
+                panic!("expected the unknown host, got {:?}", state(&mut cx));
+            };
+            match rt_app::model::connections::connect_result::failed(&e) {
+                Note::Failed { hint, .. } => assert!(hint.contains("SHA256:"), "{hint}"),
+                other => panic!("{other:?}"),
+            }
+            assert!(!known_hosts.exists(), "nothing recorded before trusting");
+            cx.update_window(main, |_, window, cx| {
+                window.dispatch_action(Box::new(rt_app::shell::actions::TrustHostAndConnect), cx)
+            })
+            .unwrap();
+            wait_for(&mut cx, "the tunnelled connect", &|cx| {
+                matches!(state(cx), State::Connected { .. } | State::Failed(_))
+            });
+            assert!(
+                matches!(state(&mut cx), State::Connected { .. }),
+                "{:?}",
+                state(&mut cx)
+            );
+            assert!(known_hosts.exists());
+            // Unknown again, for the form's own trust sheet below.
+            std::fs::remove_file(&known_hosts).unwrap();
+            cx.update_window(main, |_, window, _| window.remove_window())
+                .unwrap();
+            cx.run_until_parked();
+        }
         in_window(&mut cx, &|w, window, cx| {
             let mut c = w.connections().clone();
             c.upsert(cfg.clone());
@@ -989,6 +1071,40 @@ pub(super) fn open_files_flow() -> Vec<PathBuf> {
         "the new one isn't saved"
     );
     shots.extend(shot(&mut cx, handle, "open-files-film"));
+
+    // Saving an open profile: the connection connects again with it.
+    let before = opened(&mut cx)[0].1.clone();
+    let mut edited = opened(&mut cx)[0].0.clone();
+    edited.safe_mode = SafeMode::ReadOnly;
+    cx.update(|cx| views::profile_saved(edited.clone(), cx));
+    wait_for(&mut cx, "connected again", &|cx| {
+        let o = opened(cx);
+        matches!(o[0].1, State::Connected { .. }) && o[0].1 != before
+    });
+    assert_eq!(opened(&mut cx)[0].0, edited, "the saved profile is in use");
+
+    // ⌘N with the main window in front: the connections window comes
+    // forward with a new connection's form.
+    cx.update(rt_app::shell::menus::install_actions);
+    // The menu bar asks the app, which counts app-level handlers.
+    cx.update_window(handle, |_, window, _| window.activate_window())
+        .unwrap();
+    let enabled = cx.update(|cx| cx.is_action_available(&rt_app::shell::actions::NewConnection));
+    assert!(enabled, "New Connection is enabled in the main window");
+    cx.update_window(handle, |_, window, cx| {
+        window.dispatch_action(Box::new(rt_app::shell::actions::NewConnection), cx)
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let form_open = cx
+        .update_window(list, |root, _, cx| {
+            let main: gpui_kit::Entity<views::Main> = root.downcast().unwrap();
+            let w: gpui_kit::Entity<ConnectionsWindow> =
+                main.read(cx).view.clone().downcast().unwrap();
+            w.read(cx).form_view().is_some()
+        })
+        .unwrap();
+    assert!(form_open, "⌘N opens the new connection form");
     let _ = std::fs::remove_dir_all(&dir);
     shots
 }

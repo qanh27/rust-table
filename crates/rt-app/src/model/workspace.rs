@@ -577,7 +577,9 @@ impl Workspace {
     /// (they browse the database they were opened in); SQL tabs stay, their
     /// text kept. `reconnect` (a server that reads one database per
     /// connection, Postgres): the connection is to connect again, and SQL
-    /// tabs open a session on the new database when next run. Returns what
+    /// tabs open a session on the new database when next run. Otherwise
+    /// (MySQL) SQL tabs keep their sessions, which the caller moves to the
+    /// new database (`Job::UseDatabase`). Returns what
     /// to close in the service; the caller connects again.
     pub fn retarget(&mut self, i: usize, database: &str, reconnect: bool) -> Closed {
         let Some(c) = self.connections.get_mut(i) else {
@@ -612,6 +614,44 @@ impl Workspace {
             sessions,
             connection,
         }
+    }
+
+    /// A saved change to connection `i`'s profile: `cfg` replaces it, and
+    /// the connection is to connect again with it (its sessions took the
+    /// old one). Its table and view tabs close; SQL tabs stay, their text
+    /// kept, on no session until they run again. Returns what to close in
+    /// the service; the caller connects again.
+    pub fn reconfigure(&mut self, i: usize, cfg: ConnectionConfig) -> Closed {
+        let Some(c) = self.connections.get_mut(i) else {
+            return Closed::default();
+        };
+        let mut sessions = Vec::new();
+        c.tabs.retain_mut(|t| {
+            sessions.extend(t.session.take());
+            t.kind == ObjectKind::Sql
+        });
+        let connection = match c.state {
+            State::Connecting { handle, .. } | State::Connected { handle, .. } => Some(handle),
+            State::Failed(_) => None,
+        };
+        c.active_tab = (!c.tabs.is_empty()).then_some(0);
+        c.catalog = Catalog::default();
+        c.cfg = cfg;
+        Closed {
+            sessions,
+            connection,
+        }
+    }
+
+    /// The database ⌘K switched connection `i` to, where its sessions
+    /// stay open and must be told (`Job::UseDatabase`): an engine that
+    /// reads every database from one connection (MySQL). `None` while the
+    /// sessions are on the profile's own database.
+    pub fn switched_database(&self, i: usize) -> Option<&str> {
+        let c = self.connections.get(i)?;
+        let db = c.catalog.database.as_deref()?;
+        (!c.cfg.engine.info().one_database_per_connection && c.cfg.database.as_deref() != Some(db))
+            .then_some(db)
     }
 
     /// Open in New Tab: always a new tab, even for an open object.
@@ -1300,6 +1340,31 @@ mod tests {
         assert_eq!(c.cfg.database.as_deref(), Some("fleet_archive"));
         assert_eq!(c.catalog.database.as_deref(), Some("fleet_archive"));
         assert_eq!(c.catalog.filter, "");
+    }
+
+    #[test]
+    fn reconfigure_takes_the_profile_and_reconnects() {
+        let mut w = Workspace::default();
+        w.open(cfg("a"), connecting(7));
+        w.open_tab(tab("x", 1));
+        w.open_tab(ObjectTab {
+            session: Some(SessionId(4)),
+            ..ObjectTab::new(ObjectKind::Sql, None, "Query 1")
+        });
+        let mut saved = cfg("a renamed");
+        saved.id = w.current().unwrap().cfg.id;
+        let closed = w.reconfigure(0, saved.clone());
+        assert_eq!(
+            closed,
+            Closed {
+                sessions: vec![SessionId(1), SessionId(4)],
+                connection: Some(ConnectionHandle(7)),
+            }
+        );
+        let c = w.current().unwrap();
+        assert_eq!(c.cfg, saved);
+        assert_eq!(c.tabs.len(), 1, "the SQL tab stays");
+        assert_eq!(c.tabs[0].session, None);
     }
 
     #[test]

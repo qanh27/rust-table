@@ -78,14 +78,26 @@ impl WorkspaceWindow {
                                     Box::new(EditConnection),
                                     p,
                                 ))
-                                .child(button(
-                                    "retry",
-                                    "Retry",
-                                    None,
-                                    ButtonKind::Primary,
-                                    Box::new(RetryConnect),
-                                    p,
-                                )),
+                                .child(match e {
+                                    // The fingerprint is in the note: the
+                                    // key is recorded only when asked.
+                                    DbError::Ssh(rt_core::SshError::UnknownHost { .. }) => button(
+                                        "trust-host",
+                                        "Trust and Connect",
+                                        None,
+                                        ButtonKind::Primary,
+                                        Box::new(TrustHostAndConnect),
+                                        p,
+                                    ),
+                                    _ => button(
+                                        "retry",
+                                        "Retry",
+                                        None,
+                                        ButtonKind::Primary,
+                                        Box::new(RetryConnect),
+                                        p,
+                                    ),
+                                }),
                         )
                         .into_any_element(),
                 ),

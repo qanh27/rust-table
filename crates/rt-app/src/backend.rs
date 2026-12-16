@@ -155,6 +155,8 @@ impl Backend {
         &self,
         cfg: ConnectionConfig,
     ) -> impl Future<Output = Result<(ServerInfo, Duration), DbError>> + 'static {
+        let id = cfg.id;
+        let secrets = self.secrets.clone();
         let (service, routes) = (self.service.clone(), self.routes.clone());
         let started = Instant::now();
         let c = service.connect(cfg);
@@ -176,6 +178,9 @@ impl Backend {
             }
             .await;
             service.close_connection(c.connection);
+            if let (Err(e), Some(s)) = (&result, &secrets) {
+                s.after_failed_connect(id, e);
+            }
             result
         }
     }

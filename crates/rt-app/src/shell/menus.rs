@@ -214,6 +214,10 @@ pub const NOT_IN_MENUS: &[(&str, &str)] = &[
     ),
     ("workspace::CopyRevisionSql", "the review sheet's button"),
     (
+        "workspace::TrustHostAndConnect",
+        "the failed-connect screen's button",
+    ),
+    (
         "workspace::ToggleOnlyIfUnchanged",
         "the review sheet's checkbox",
     ),
@@ -254,9 +258,15 @@ pub const NOT_IN_MENUS: &[(&str, &str)] = &[
     ("sheet::RollBack", "the open-transaction sheet's button"),
 ];
 
-/// Sets the menu bar and the app's own actions (quit, hide, windows,
-/// Settings, Connections).
+/// Sets the menu bar and the app's own actions.
 pub fn install(cx: &mut App) {
+    install_actions(cx);
+    cx.set_menus(menus());
+}
+
+/// The app's own actions (quit, hide, windows, Settings, Connections, New
+/// Connection), handled whichever window is in front.
+pub fn install_actions(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_action(|_: &Hide, cx| cx.hide());
     cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
@@ -274,6 +284,8 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &ShowConnections, cx| crate::views::show_connections(cx));
     cx.on_action(|_: &OpenSettings, cx| crate::views::show_settings(cx));
     cx.on_action(|_: &ShowAbout, cx| crate::views::show_about(cx));
+    // The Connections list handles it itself when it has the focus.
+    cx.on_action(|_: &NewConnection, cx| crate::views::new_connection(cx));
     #[cfg(debug_assertions)]
     cx.on_action(|_: &ForcePanic, _| {
         #[allow(clippy::panic)]
@@ -281,5 +293,4 @@ pub fn install(cx: &mut App) {
             panic!("Force Panic (the Debug menu)")
         }
     });
-    cx.set_menus(menus());
 }

@@ -410,6 +410,25 @@ pub fn connect(cfg: rt_core::ConnectionConfig, cx: &mut App) {
     });
 }
 
+/// A profile saved in the connections window: the main window's
+/// connection that uses it takes the change.
+pub fn profile_saved(cfg: rt_core::ConnectionConfig, cx: &mut App) {
+    let kept = cx.try_global::<Windows>().and_then(|w| w.workspace.clone());
+    if let Some((handle, ws)) = live(kept, cx) {
+        let _ = handle.update(cx, |_, window, cx| {
+            if let Some(ws) = ws.upgrade() {
+                ws.update(cx, |ws, cx| ws.profile_saved(cfg, window, cx));
+            }
+        });
+    }
+}
+
+/// ⌘N from any window: the connections window, brought forward or opened,
+/// with a new connection's form.
+pub fn new_connection(cx: &mut App) {
+    in_connections(cx, |w, window, cx| w.start_editing(true, window, cx));
+}
+
 /// Edit connection (after a failed connect): the connections window with
 /// that connection's form open.
 fn edit_connection(id: rt_core::ConnectionId, cx: &mut App) {

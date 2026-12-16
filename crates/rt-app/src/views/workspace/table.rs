@@ -156,14 +156,10 @@ impl WorkspaceWindow {
             };
             let events = b.load(handle, CatalogRequest::Table(table));
             cx.spawn_in(window, async move |this, cx| {
-                // A table without a key (or a structure that can't be read)
-                // still pages, unordered.
+                // A structure that can't be read still pages, unordered.
                 let (order, columns, not_null, schema) = match table_schema(&events).await {
                     Ok(s) => (
-                        RowKey::for_table(&s)
-                            .columns()
-                            .map(<[String]>::to_vec)
-                            .unwrap_or_default(),
+                        crate::model::grid::pager::page_order(&s),
                         s.columns
                             .iter()
                             .map(|c| (c.name.clone(), c.ty.clone()))

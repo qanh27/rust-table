@@ -1,0 +1,7 @@
+---
+source: crates/rt-sql/src/write.rs
+expression: text
+---
+Postgres: INSERT INTO "t" ("int", "numeric", "float", "nan", "inf", "money", "negzero", "yes", "no", "odd", "code", "gone") VALUES (100000, -157.13, 1.5e-7, 'NaN', 'Infinity', '$1.00', '-0', true, false, 'maybe', '007', NULL)
+MySql: INSERT INTO `t` (`int`, `numeric`, `float`, `nan`, `inf`, `money`, `negzero`, `yes`, `no`, `odd`, `code`, `gone`) VALUES (100000, -157.13, 1.5e-7, 'NaN', 'Infinity', '$1.00', '-0', 1, 0, 'maybe', '007', NULL)
+Sqlite: INSERT INTO "t" ("int", "numeric", "float", "nan", "inf", "money", "negzero", "yes", "no", "odd", "code", "gone") VALUES (100000, -157.13, 1.5e-7, 'NaN', 'Infinity', '$1.00', '-0', 1, 0, 'maybe', '007', NULL)

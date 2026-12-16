@@ -49,7 +49,8 @@ pub fn body(value: &Value, category: TypeCategory) -> Body {
 }
 
 /// The header's size line: "1,204 characters", "16 bytes", or for a cut
-/// value "first 1,000 of 5,242,880 characters".
+/// value "first 4,096 of 5,242,880 characters" (the kept prefix, `CUT_KEEP`
+/// bytes, counted in characters).
 pub fn size(value: &Value, category: TypeCategory) -> Option<String> {
     if let Some(b) = pg_bytes(value, category) {
         return Some(plural(b.len() as u64, "byte"));

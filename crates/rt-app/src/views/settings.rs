@@ -360,14 +360,13 @@ impl Render for SettingsWindow {
             };
             let control = segmented(
                 id,
-                [
-                    ("Off", SafeMode::Off),
-                    ("Confirm writes", SafeMode::ConfirmWrites),
-                    ("Read only", SafeMode::ReadOnly),
-                ]
-                .into_iter()
-                .map(|(l, m)| choice(l, mode == m, Choice::SafeMode(env, m)))
-                .collect(),
+                [SafeMode::Off, SafeMode::ConfirmWrites, SafeMode::ReadOnly]
+                    .into_iter()
+                    .map(|m| {
+                        let label = crate::model::connections::connection_list::safe_mode_label(m);
+                        choice(label, mode == m, Choice::SafeMode(env, m))
+                    })
+                    .collect(),
                 p,
             );
             body = body.child(

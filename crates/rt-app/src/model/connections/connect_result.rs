@@ -86,9 +86,13 @@ pub fn failed(e: &DbError) -> Note {
             ),
             detail: None,
         },
-        DbError::Ssh(SshError::UnknownHost { host, .. }) => Note::Failed {
+        DbError::Ssh(SshError::UnknownHost {
+            host, fingerprint, ..
+        }) => Note::Failed {
             title: format!("{host} isn't trusted yet."),
-            hint: "Connect again to see its fingerprint.".to_string(),
+            hint: format!(
+                "Its key's fingerprint is {fingerprint}. Trust it only if it matches the SSH server's own."
+            ),
             detail: None,
         },
         DbError::Ssh(SshError::Other(d)) => note(
@@ -223,7 +227,7 @@ mod tests {
                     fingerprint: "SHA256:abc".into(),
                     key: "ssh-ed25519 AAAA".into(),
                 }),
-                "see its fingerprint",
+                "Its key's fingerprint is SHA256:abc.",
             ),
             (DbError::Timeout, "firewall"),
             (DbError::Cancelled, "asked for it"),

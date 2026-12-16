@@ -107,6 +107,9 @@ gpui_kit::actions!(
         CancelQuery,
         /// Connect again after a failed connect.
         RetryConnect,
+        /// After a connect stopped at an SSH host not yet known: record its
+        /// key, then connect again.
+        TrustHostAndConnect,
         /// ⌘R: read the sidebar's objects again.
         Refresh,
         /// The sidebar's selected object, in its tab (or a new one).
@@ -459,6 +462,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-h", Hide, None),
         KeyBinding::new("alt-cmd-h", HideOthers, None),
         KeyBinding::new("cmd-m", Minimize, None),
+        KeyBinding::new("cmd-n", NewConnection, None),
         // In the root context: a binding with none would outrank every
         // field's own ⇥ (GPUI ranks it deepest).
         KeyBinding::new("tab", FocusNext, Some(ROOT)),
@@ -467,7 +471,6 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-w", CloseSettings, Some(SETTINGS)),
         KeyBinding::new("escape", CloseAbout, Some(ABOUT)),
         KeyBinding::new("cmd-w", CloseAbout, Some(ABOUT)),
-        KeyBinding::new("cmd-n", NewConnection, list),
         KeyBinding::new("enter", Connect, list),
         KeyBinding::new("cmd-d", DuplicateConnection, list),
         KeyBinding::new("cmd-backspace", DeleteConnection, list),
