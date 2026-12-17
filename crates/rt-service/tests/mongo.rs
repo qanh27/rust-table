@@ -417,6 +417,15 @@ fn shell_statements_run() {
                 "{kinds:?}"
             );
             assert_eq!(documents(db, "orders")[1].get_str("status"), Ok("paid"));
+            // A write's reply is no result, and the catalog is read again
+            // (an insert can make a collection).
+            assert!(
+                !kinds
+                    .iter()
+                    .any(|k| matches!(k, EventKind::ResultStarted(_))),
+                "{kinds:?}"
+            );
+            assert!(kinds.contains(&EventKind::SchemaChanged), "{kinds:?}");
 
             // Explain is a read: the plan comes back, nothing changes.
             let kinds = until_end(

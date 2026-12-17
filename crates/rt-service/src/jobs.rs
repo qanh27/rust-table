@@ -901,7 +901,9 @@ impl Worker {
             command: call.command,
             internal: false,
             cut: true,
-            schema: !call.kind.is_read() && call.kind != StatementKind::Write,
+            // A write may make a collection (an insert or upsert into a new
+            // one, `$out`, `$merge`): the catalog is read again after any.
+            schema: !call.kind.is_read(),
         }))
     }
 

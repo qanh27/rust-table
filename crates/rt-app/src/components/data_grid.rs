@@ -1461,6 +1461,10 @@ pub fn grid(state: &Entity<TableState<DataGrid>>) -> impl IntoElement {
     .on_action(row_action::<SetEmptyString>(state, |d| d.fill(Fill::Empty)))
     .on_action(row_action::<RemoveField>(state, |d| d.fill(Fill::Missing)))
     .relative()
+    // gpui-component gives every table's root the same id ("table"): this
+    // one makes each grid's path its own, or two grids under one parent
+    // (the Structure tab's sections) share accessibility node ids.
+    .id(("grid", state.entity_id()))
     .child(table(state))
     .child(clouds(state))
 }

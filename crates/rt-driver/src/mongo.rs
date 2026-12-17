@@ -1,7 +1,7 @@
 //! MongoDB, through the official driver. Every request is a database
 //! command (`find`, `aggregate`, `count`, `listCollections`…) built in
 //! rt-nosql and run with `runCommand`: a cursor's documents stream out as
-//! rows, any other reply as one row.
+//! rows, a write's count as rows affected, any other reply as one row.
 //!
 //! Rows: the columns are the documents' top-level fields, `_id` first, then
 //! in the order they first appear among the first batch's documents. A
@@ -12,7 +12,7 @@
 //! operation; Cancel finds it with `$currentOp` and ends it with `killOp`.
 //!
 //! Writes: `insert`, `update` and `delete` report the documents they
-//! matched as rows affected; a write error in the reply is the command's
+//! matched as rows affected, and no rows; a write error in the reply is the command's
 //! error. Transactions: `startTransaction` (rt-nosql's `write::begin`)
 //! starts one in a driver session, and the commands after it run in it
 //! until `commitTransaction` or `abortTransaction` ends it.
@@ -241,15 +241,19 @@ impl MongoSession {
         let mut send = Sender::new(out);
         if !CURSOR_COMMANDS.contains(&c.name()) {
             let reply = self.reply(c.name(), &db, command).await?;
-            let affected = WRITE_COMMANDS
-                .contains(&c.name())
-                .then(|| matched(&reply))
-                .flatten();
+            // A write reports what it matched, as a SQL write does: its
+            // reply (`n`, `opTime`, `$clusterTime`…) is no result.
+            if WRITE_COMMANDS.contains(&c.name()) {
+                if send.done(matched(&reply)).await.is_err() {
+                    return Ok(ExecOutcome::Abandoned);
+                }
+                return Ok(ExecOutcome::Completed);
+            }
             let docs = [reply];
             let names = columns(&docs);
             if send.columns(metas(&names, &docs)).await.is_err()
                 || send.row(row(&names, &docs[0])).await.is_err()
-                || send.done(affected).await.is_err()
+                || send.done(None).await.is_err()
             {
                 return Ok(ExecOutcome::Abandoned);
             }

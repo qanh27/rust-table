@@ -25,6 +25,7 @@ impl WorkspaceWindow {
                 .text_color(color(p.muted))
                 .child(text)
         };
+        let documents = catalog.is_some_and(|c| !c.runs_sql());
         let content: AnyElement = match catalog.map(|c| &c.catalog) {
             None => div().into_any_element(),
             Some(c) => match &c.objects {
@@ -72,7 +73,12 @@ impl WorkspaceWindow {
                     muted("No database chosen".into()).into_any_element()
                 }
                 Loaded::Ready(_) if c.rows.is_empty() => {
-                    muted("No tables, views or functions".into()).into_any_element()
+                    let none = if documents {
+                        "No collections or views"
+                    } else {
+                        "No tables, views or functions"
+                    };
+                    muted(none.into()).into_any_element()
                 }
                 Loaded::Ready(_) => uniform_list(
                     "objects",
