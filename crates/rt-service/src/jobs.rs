@@ -263,6 +263,9 @@ enum Work {
         /// As `Statement`'s.
         internal: bool,
         cut: bool,
+        /// It may change collections or indexes: the cached catalog is
+        /// dropped after it (`SchemaChanged`).
+        schema: bool,
     },
     /// A revision's statements, in one transaction (`Job::Commit`).
     Commit(Vec<ChangeStatement>),
@@ -431,6 +434,7 @@ impl Worker {
                     let revision = (table, columns, changes, only_if_unchanged);
                     self.document_commit(&info, revision, id, cancelled).await?
                 }
+                Job::Query { sql, .. } => self.document_query(&info, sql, id, cancelled).await?,
                 job => self.document_work(job, &info)?,
             };
             return match work {
@@ -453,6 +457,7 @@ impl Worker {
                         kind,
                         analyze: explain_runs(&d, &sql),
                         outside: reaches_outside(&d, &sql),
+                        destroys: false,
                     };
                     let server = &info;
                     let mut p = self.pending(Some(d), server, AuditSource::Sql, None, gated);
@@ -703,6 +708,7 @@ impl Worker {
                     command,
                     internal,
                     cut: !internal,
+                    schema: false,
                 })
             }
             Job::Catalog(request) => Some(Work::Catalog(request)),
@@ -712,13 +718,57 @@ impl Worker {
                 None
             }
             Job::Commit { .. } => return Err(DbError::other("a revision reached the wrong step")),
-            Job::Query { .. } | Job::Export { .. } | Job::Import(_) | Job::Destroy { .. } => {
+            Job::Query { .. } => return Err(DbError::other("a query reached the wrong step")),
+            Job::Export { .. } | Job::Import(_) | Job::Destroy { .. } => {
                 return Err(DbError::other(format!(
-                    "{} connections are read only in rust-table",
+                    "rust-table doesn't do this on {} yet",
                     server.product.name()
                 )));
             }
         })
+    }
+
+    /// A statement of the query tab on a document session: the shell call
+    /// as its command (`rt_nosql::shell`), through the gate as a statement
+    /// of its kind; dropping a collection or a database, or an admin
+    /// command, is asked about in every mode but Read only.
+    async fn document_query(
+        &mut self,
+        server: &rt_core::ServerInfo,
+        text: String,
+        id: JobId,
+        cancelled: &AtomicBool,
+    ) -> Result<Option<Work>, DbError> {
+        let database = self.opener.cfg.database.clone().ok_or_else(|| {
+            DbError::other("pick a database first: the statement runs in the one shown")
+        })?;
+        let call = rt_nosql::shell::parse(&text, &database)?;
+        let gated = Gated::Statement {
+            kind: call.kind,
+            analyze: false,
+            outside: false,
+            destroys: call.destroys,
+        };
+        match decided(&self.opener.cfg, gated)? {
+            Decision::Refuse | Decision::Run | Decision::RunReadOnly => {}
+            Decision::Confirm | Decision::ConfirmTyped => {
+                let shown = vec![call.command.text()];
+                ask(&self.shared, &self.events, id, shown, None, None, cancelled).await?;
+            }
+        }
+        if !call.kind.is_read() {
+            let mut p = self.pending(None, server, AuditSource::Sql, None, gated);
+            if self.opener.cfg.keep_audit_values {
+                p.values.push(call.command.logged());
+            }
+            self.pending = Some(p);
+        }
+        Ok(Some(Work::Document {
+            command: call.command,
+            internal: false,
+            cut: true,
+            schema: !call.kind.is_read() && call.kind != StatementKind::Write,
+        }))
     }
 
     /// A revision of a collection's documents (`Job::Commit` on a
@@ -810,6 +860,7 @@ impl Worker {
             kind,
             analyze: explain_runs(d, sql),
             outside: reaches_outside(d, sql),
+            destroys: false,
         };
         match decided(cfg, gated)? {
             Decision::Run | Decision::Refuse => Ok(false),
@@ -1168,11 +1219,21 @@ async fn perform(
 /// Work on a document session: its reads and its catalog.
 async fn documents(session: &mut dyn Session, work: Work, out: &Out) -> Result<(), DbError> {
     match work {
-        Work::Document { command, cut, .. } => {
+        Work::Document {
+            command,
+            cut,
+            schema,
+            ..
+        } => {
             let statement = rt_core::Statement::Mongo(command);
-            execute_statement(session, &statement, &out.log, emitted(out, cut))
+            let r = execute_statement(session, &statement, &out.log, emitted(out, cut))
                 .await
-                .map(|_| ())
+                .map(|_| ());
+            if schema {
+                out.cache.invalidate(out.connection);
+                emit(&out.events, out.id, EventKind::SchemaChanged).await;
+            }
+            r
         }
         Work::Catalog(request) => {
             let generation = out.cache.generation(out.connection);

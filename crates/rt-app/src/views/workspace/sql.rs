@@ -13,20 +13,15 @@ pub(super) enum Mode {
 }
 
 impl WorkspaceWindow {
-    /// ⌘E: "SQL Query N", the lowest N the connection's tabs don't use.
+    /// ⌘E: "SQL Query N" (on a document connection "Query N", its
+    /// statements the shell's), the lowest N the connection's tabs don't
+    /// use.
     pub(super) fn new_sql_tab(
         &mut self,
         _: &NewSqlTab,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self
-            .ws
-            .current()
-            .is_some_and(|c| c.is_connected() && !c.runs_sql())
-        {
-            return;
-        }
         self.open_sql_tab(None, "", window, cx);
     }
 
@@ -126,10 +121,11 @@ impl WorkspaceWindow {
         if !c.is_connected() {
             return;
         }
+        let stem = if c.runs_sql() { "SQL Query" } else { "Query" };
         let name = match name {
             Some(n) => n.to_string(),
             None => (1..)
-                .map(|n| format!("SQL Query {n}"))
+                .map(|n| format!("{stem} {n}"))
                 .find(|name| !c.tabs.iter().any(|t| &t.name == name) && !saved.contains(name))
                 .unwrap_or_default(),
         };
@@ -228,7 +224,11 @@ impl WorkspaceWindow {
         ) {
             return;
         }
-        let Some(d) = self.ws.current().and_then(|c| c.dialect()) else {
+        let Some(c) = self.ws.current().filter(|c| c.is_connected()) else {
+            return;
+        };
+        let Some(d) = c.dialect() else {
+            self.run_documents(editor, all, mode, window, cx);
             return;
         };
         let (text, selected) = {
@@ -272,6 +272,51 @@ impl WorkspaceWindow {
         self.start_run(editor, statements, mode != Mode::Run, window, cx);
     }
 
+    /// `run_editor` on a document connection: statements split as the
+    /// shell's (`rt_service::shell::split`); ⌘⌥E and ⌘⌥⇧E end each with
+    /// `.explain()` (its plan) or `.explain("executionStats")` (the query
+    /// runs; a write's changes aren't made). The plan shows as the reply.
+    fn run_documents(
+        &mut self,
+        editor: Entity<EditorState>,
+        all: bool,
+        mode: Mode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use rt_service::shell;
+        let (text, selected) = {
+            let e = editor.read(cx);
+            (e.value().to_string(), e.selected_range())
+        };
+        let spans: Vec<std::ops::Range<usize>> = if all {
+            shell::split(&text)
+        } else if !selected.is_empty() {
+            let at = selected.start;
+            shell::split(&text[selected])
+                .into_iter()
+                .map(|s| s.start + at..s.end + at)
+                .collect()
+        } else {
+            shell::statement_at(&text, selected.start)
+                .into_iter()
+                .collect()
+        };
+        let statements = spans
+            .into_iter()
+            .map(|r| {
+                let statement = text[r.clone()].to_string();
+                let statement = match mode {
+                    Mode::Run => statement,
+                    Mode::Explain => format!("{statement}.explain()"),
+                    Mode::Analyze => format!("{statement}.explain(\"executionStats\")"),
+                };
+                (r, statement)
+            })
+            .collect::<VecDeque<_>>();
+        self.start_run(editor, statements, false, window, cx);
+    }
+
     /// A new run of `editor`'s tab: `statements` in turn, their results
     /// plans where `plan`. Nothing starts while another statement runs; a
     /// run paused at the row cap is dropped for it.
@@ -300,10 +345,8 @@ impl WorkspaceWindow {
             Activity::Running { .. } => return,
             _ => None,
         };
-        // SQL tabs run SQL; a document connection has none.
-        let Some(d) = rt_sql::dialect::Dialect::for_server(server) else {
-            return;
-        };
+        // `None`: a document connection's statements.
+        let d = rt_sql::dialect::Dialect::for_server(server);
         if let (Some(job), Some(b)) = (dropped, cx.try_global::<Backend>()) {
             b.service.cancel(job);
         }
@@ -326,7 +369,7 @@ impl WorkspaceWindow {
         &mut self,
         editor: Entity<EditorState>,
         run: u64,
-        d: rt_sql::dialect::Dialect,
+        d: Option<rt_sql::dialect::Dialect>,
         mut rest: std::collections::VecDeque<(std::ops::Range<usize>, String)>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -341,7 +384,20 @@ impl WorkspaceWindow {
         if let Some(out) = self.output_of(&editor, run) {
             out.statement = Some((range.clone(), sql.clone()));
         }
-        let kind = rt_sql::classify::classify(&d, &sql);
+        let kind = match &d {
+            Some(d) => rt_sql::classify::classify(d, &sql),
+            // Unparsed, it fails before anything is sent; counted as a
+            // write meanwhile, as an unknown statement is.
+            None => {
+                let database = self
+                    .ws
+                    .current()
+                    .and_then(|c| c.catalog.database.clone())
+                    .unwrap_or_default();
+                rt_service::shell::parse(&sql, &database)
+                    .map_or(rt_sql::classify::StatementKind::Unknown, |c| c.kind)
+            }
+        };
         let read = kind.is_read();
         let to = editor.clone();
         let text = sql.clone();
@@ -372,7 +428,8 @@ impl WorkspaceWindow {
                         let position = e.position();
                         let text = editor.read(cx).value().to_string();
                         let at = position
-                            .and_then(|p| rt_sql::tokens::error_token(&d, &sql, p))
+                            .zip(d.as_ref())
+                            .and_then(|(p, d)| rt_sql::tokens::error_token(d, &sql, p))
                             // The statement ends `sql`; ⌘⌥E put EXPLAIN before it.
                             .and_then(|t| {
                                 let shift = sql.len().saturating_sub(range.len());

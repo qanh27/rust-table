@@ -1,7 +1,8 @@
 //! A MongoDB collection browsed: its documents as rows, typed values in
 //! shell form, absent fields as "missing", and the cell viewer on a nested
 //! document; then edited: a field typed as its type, a field removed, the
-//! review sheet, and the documents saved. No SQL tab.
+//! review sheet, and the documents saved; then the query tab: shell
+//! statements run, a write's count, a drop asked about, an unsupported call.
 
 use super::*;
 
@@ -198,11 +199,94 @@ pub(super) fn documents_flow() -> Vec<PathBuf> {
     assert_eq!(grace.get("born"), Some(&Bson::Int32(1907)), "{saved:?}");
     let alan = saved[1].as_document().unwrap();
     assert!(!alan.contains_key("born"), "{saved:?}");
-    // No SQL tab on a document connection.
-    let tabs = |cx: &mut HeadlessAppContext| current(cx).tabs.len();
-    let before = tabs(&mut cx);
+    // ⌘E opens "Query 1": shell statements, not SQL.
     act(&mut cx, Box::new(NewSqlTab));
-    assert_eq!(tabs(&mut cx), before);
+    let tab = current(&mut cx).current_tab().map(|t| t.name.clone());
+    assert_eq!(tab.as_deref(), Some("Query 1"));
+    let editor = cx.update(|cx| w.read(cx).editor()).unwrap();
+    let idle = |cx: &mut HeadlessAppContext| {
+        !matches!(
+            current(cx).activity().clone(),
+            rt_app::model::workspace::Activity::Running { .. }
+        )
+    };
+    let type_and = |cx: &mut HeadlessAppContext, text: &str, keys: &str| {
+        let text = text.to_string();
+        cx.update_window(handle, |_, window, cx| {
+            editor.update(cx, |e, cx| {
+                e.set_value(text, window, cx);
+                e.set_selected_range(0..0, cx);
+                e.focus(window, cx);
+            })
+        })
+        .unwrap();
+        cx.run_until_parked();
+        press(cx, handle, &[keys]);
+    };
+    // ⌘↩ runs the statement at the caret, a chained call included.
+    let two = "db.people.find({ born: { $gt: 1900 } }, { name: 1, born: 1 })\n  .sort({ _id: 1 })\ndb.people.countDocuments({})";
+    type_and(&mut cx, two, "cmd-enter");
+    wait_for(&mut cx, "the find", &idle);
+    assert_eq!(
+        cx.update(|cx| w.read(cx).result_tabs()),
+        Some((
+            vec!["Result 1 · 1 row".to_string(), "Messages".to_string()],
+            Some(0)
+        ))
+    );
+    shots.extend(shot(&mut cx, handle, "documents-query"));
+    // ⌘⇧↩ runs both; an insert runs (safe mode off) and says what it did.
+    let script =
+        format!("{two};\ndb.people.insertOne({{ name: 'Edsger', born: NumberLong(1930) }})");
+    type_and(&mut cx, &script, "cmd-shift-enter");
+    wait_for(&mut cx, "the script", &idle);
+    assert_eq!(
+        cx.update(|cx| w.read(cx).run_messages()),
+        [
+            "db.people.find({ born: { $gt: 1900 } }, { name: 1, born: 1 }) — 1 row",
+            "db.people.countDocuments({}) — 1 row",
+            "db.people.insertOne({ name: 'Edsger', born: NumberLong(1930) }) — 1 row affected",
+        ]
+    );
+    let edsger = db
+        .command(doc! { "find": "people", "filter": { "name": "Edsger" } })
+        .unwrap();
+    let edsger = edsger
+        .get_document("cursor")
+        .unwrap()
+        .get_array("firstBatch")
+        .unwrap()[0]
+        .as_document()
+        .unwrap()
+        .clone();
+    assert_eq!(edsger.get("born"), Some(&Bson::Int64(1930)));
+    // A drop is asked about even with safe mode off; Esc keeps it.
+    type_and(&mut cx, "db.people.drop()", "cmd-enter");
+    wait_for(&mut cx, "the drop's sheet", &|cx| {
+        cx.update(|cx| w.read(cx).confirming()).is_some()
+    });
+    let shown = cx.update(|cx| w.read(cx).confirming()).unwrap();
+    assert!(
+        shown.len() == 1 && shown[0].ends_with("db.runCommand({ drop: \"people\" })"),
+        "{shown:?}"
+    );
+    press(&mut cx, handle, &["escape"]);
+    wait_for(&mut cx, "the refused drop", &idle);
+    assert!(
+        db.command(doc! { "count": "people" })
+            .unwrap()
+            .get_i32("n")
+            .unwrap()
+            > 0
+    );
+    // Outside the subset: the error names what is supported.
+    type_and(&mut cx, "db.people.mapReduce()", "cmd-enter");
+    wait_for(&mut cx, "the failure", &idle);
+    let failure = cx.update(|cx| w.read(cx).statement_failure(cx));
+    assert!(
+        matches!(&failure, Some((class, None, None)) if class == "The statement failed."),
+        "{failure:?}"
+    );
     drop(db);
     shots
 }

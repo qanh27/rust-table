@@ -13,10 +13,13 @@ pub enum Gated {
     /// shows a plan by running `kind` (`EXPLAIN ANALYZE`, MariaDB's
     /// `ANALYZE SELECT`). `outside`: it reaches outside the database
     /// (`classify::reaches_outside`: DuckDB's `COPY … TO`, `INSTALL`).
+    /// `destroys`: it drops a collection, a database or indexes, or is an
+    /// admin command (MongoDB's query tab, `rt_nosql::shell`).
     Statement {
         kind: StatementKind,
         analyze: bool,
         outside: bool,
+        destroys: bool,
     },
     /// Edits, issued as one revision.
     Commit,
@@ -50,6 +53,7 @@ pub fn decide(job: Gated, mode: SafeMode, env: EnvTag) -> Decision {
             kind,
             analyze,
             outside,
+            destroys,
         } => match kind {
             // BEGIN, COMMIT, SAVEPOINT write nothing themselves; what runs
             // inside the transaction is gated statement by statement.
@@ -64,7 +68,7 @@ pub fn decide(job: Gated, mode: SafeMode, env: EnvTag) -> Decision {
                 ReadOnly => Refuse,
                 // EXPLAIN ANALYZE of a write runs it; a file written or an
                 // extension loaded is asked about however writes are.
-                Off | ConfirmWrites if analyze || outside => Confirm,
+                Off | ConfirmWrites if analyze || outside || destroys => Confirm,
                 Off => Run,
                 ConfirmWrites => Confirm,
             },
@@ -114,6 +118,7 @@ mod tests {
             kind,
             analyze: false,
             outside: false,
+            destroys: false,
         }
     }
 
@@ -124,16 +129,25 @@ mod tests {
             kind: StatementKind::Write,
             analyze: true,
             outside: false,
+            destroys: false,
         };
         let analyze_read = Gated::Statement {
             kind: StatementKind::Read,
             analyze: true,
             outside: false,
+            destroys: false,
         };
         let outside = |kind| Gated::Statement {
             kind,
             analyze: false,
             outside: true,
+            destroys: false,
+        };
+        let destroys = |kind| Gated::Statement {
+            kind,
+            analyze: false,
+            outside: false,
+            destroys: true,
         };
         let rows = [
             (statement(StatementKind::Read), [Run, Run, RunReadOnly]),
@@ -148,6 +162,8 @@ mod tests {
             (analyze_write, [Confirm, Confirm, Refuse]),
             (outside(StatementKind::Write), [Confirm, Confirm, Refuse]),
             (outside(StatementKind::Unknown), [Confirm, Confirm, Refuse]),
+            (destroys(StatementKind::Ddl), [Confirm, Confirm, Refuse]),
+            (destroys(StatementKind::Unknown), [Confirm, Confirm, Refuse]),
         ];
         for (job, want) in rows {
             let got = [Off, ConfirmWrites, ReadOnly].map(|m| decide(job, m, Local));

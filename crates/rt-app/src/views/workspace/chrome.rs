@@ -316,7 +316,23 @@ impl WorkspaceWindow {
             .border_color(color(p.rule))
             .children(crumb)
             // Toolbar: the ghost SQL button opens a SQL tab (⌘E); Overview, the
-            // database's map and objects.
+            // database's map and objects. A document connection's is "Query",
+            // a tab of shell statements.
+            .when(
+                self.ws
+                    .current()
+                    .is_some_and(|c| c.is_connected() && !c.runs_sql()),
+                |d| {
+                    d.child(div().w(px(metrics::SPACE[2]))).child(button(
+                        "new-sql-tab",
+                        "Query",
+                        Some(icon(ObjectKind::Sql)),
+                        ButtonKind::Ghost,
+                        Box::new(NewSqlTab),
+                        p,
+                    ))
+                },
+            )
             .when(self.ws.current().is_some_and(|c| c.runs_sql()), |d| {
                 d.child(div().w(px(metrics::SPACE[2])))
                     .child(button(

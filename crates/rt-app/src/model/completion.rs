@@ -1,6 +1,6 @@
 //! SQL completion: the
 //! editor's completion list, fed by `rt_sql::complete` over the connection's
-//! catalog. A table's columns are read (through the schema cache) the first
+//! catalog (`rt_service::shell::complete` on a document connection). A table's columns are read (through the schema cache) the first
 //! time it is in scope, and the list waits for them.
 
 use std::sync::Arc;
@@ -20,7 +20,9 @@ use crate::views::workspace::WorkspaceWindow;
 
 /// What completion needs of a connection, read from the workspace.
 pub(crate) struct Source {
-    pub dialect: Dialect,
+    /// `None`: a document connection, its statements the shell's
+    /// (`rt_service::shell::complete`).
+    pub dialect: Option<Dialect>,
     pub index: Arc<SchemaIndex>,
     pub handle: ConnectionHandle,
     /// The database listed: the one columns are read in.
@@ -54,8 +56,13 @@ impl CompletionProvider for SqlCompletions {
                 };
                 let found = {
                     let (sql, index, d) = (sql.clone(), source.index.clone(), source.dialect);
-                    cx.background_spawn(async move { complete(&d, &sql, offset, &index) })
-                        .await
+                    cx.background_spawn(async move {
+                        match d {
+                            Some(d) => complete(&d, &sql, offset, &index),
+                            None => rt_service::shell::complete(&sql, offset, &index),
+                        }
+                    })
+                    .await
                 };
                 if found.missing.is_empty() || read {
                     return Ok(CompletionResponse::Array(items(&rope, &found)));

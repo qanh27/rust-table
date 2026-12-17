@@ -11,7 +11,7 @@
 mod common;
 
 use bson::{Bson, doc, oid::ObjectId};
-use common::real::{on_server, query};
+use common::real::{on_server, on_server_with, query};
 use common::{next, until_end};
 use rt_core::{CatalogData, CatalogRequest, ChangeSet, Column, ObjectKind, TableRef, Value};
 use rt_service::{EventKind, EventRx, Job, JobId, KeyValue, Read, Rows, SessionService};
@@ -178,7 +178,7 @@ fn a_collection_is_browsed_as_a_table() {
                 Some(rt_core::CUT_OVER + 10)
             );
 
-            // Edits, SQL and the rest aren't taken.
+            // SQL isn't a statement here, and the overview's reads aren't taken.
             let kinds = until_end(events, service.submit(s, query("SELECT 1"))).await;
             assert!(
                 matches!(kinds.last(), Some(EventKind::Failed(_))),
@@ -353,6 +353,120 @@ fn documents_are_revised() {
                 panic!("{kinds:?}")
             };
             assert!(e.to_string().contains("duplicate key"), "{e}");
+        });
+    }
+}
+
+/// The query tab's statements: reads stream their documents, a write is
+/// run with safe mode off, a drop is asked about even then, an explain is
+/// a read, and an unsupported call fails before anything is sent.
+#[test]
+fn shell_statements_run() {
+    for db in servers() {
+        db.insert(
+            "orders",
+            vec![
+                doc! { "_id": 1, "status": "paid", "total": 30 },
+                doc! { "_id": 2, "status": "open", "total": 12 },
+                doc! { "_id": 3, "status": "paid", "total": 7 },
+            ],
+        )
+        .unwrap();
+        let off = |cfg: &mut rt_core::ConnectionConfig| cfg.safe_mode = rt_core::SafeMode::Off;
+        on_server_with(Some(db), off, async |service, events, c, db| {
+            let s = c.metadata;
+            let got = rows(
+                events,
+                service.submit(
+                    s,
+                    query("db.orders.find({ status: 'paid' }, { total: 1 }).sort({ total: -1 })"),
+                ),
+            )
+            .await;
+            assert_eq!(
+                got,
+                [
+                    [Value::bson(Bson::Int32(1)), Value::bson(Bson::Int32(30))],
+                    [Value::bson(Bson::Int32(3)), Value::bson(Bson::Int32(7))],
+                ]
+            );
+            let got = rows(
+                events,
+                service.submit(s, query("db.orders.countDocuments({ total: { $gt: 10 } })")),
+            )
+            .await;
+            assert_eq!(got[0][0], Value::bson(Bson::Int32(2)));
+
+            // Safe mode off: a write runs and reports what it matched.
+            let kinds = until_end(
+                events,
+                service.submit(
+                    s,
+                    query("db.orders.updateMany({ status: 'open' }, { $set: { status: 'paid' } })"),
+                ),
+            )
+            .await;
+            assert!(
+                kinds.contains(&EventKind::ResultDone { affected: Some(1) }),
+                "{kinds:?}"
+            );
+            assert_eq!(documents(db, "orders")[1].get_str("status"), Ok("paid"));
+
+            // Explain is a read: the plan comes back, nothing changes.
+            let kinds = until_end(
+                events,
+                service.submit(
+                    s,
+                    query("db.orders.deleteMany({}).explain('executionStats')"),
+                ),
+            )
+            .await;
+            assert_eq!(kinds.last(), Some(&EventKind::Finished), "{kinds:?}");
+            assert!(
+                !kinds
+                    .iter()
+                    .any(|k| matches!(k, EventKind::ConfirmRequired { .. }))
+            );
+            assert_eq!(documents(db, "orders").len(), 3);
+
+            // Unsupported: an error naming what is.
+            let kinds = until_end(events, service.submit(s, query("db.orders.mapReduce()"))).await;
+            let Some(EventKind::Failed(e)) = kinds.last() else {
+                panic!("{kinds:?}")
+            };
+            assert!(e.to_string().contains("Supported:"), "{e}");
+
+            // A drop is asked about even with safe mode off; refusing it
+            // leaves the collection.
+            let job = service.submit(s, query("db.orders.drop()"));
+            loop {
+                let e = next(events).await;
+                if e.job != job {
+                    continue;
+                }
+                if let EventKind::ConfirmRequired { statements, .. } = &e.kind {
+                    assert!(statements[0].contains("drop"), "{statements:?}");
+                    service.cancel(job);
+                }
+                if matches!(e.kind, EventKind::Finished | EventKind::Failed(_)) {
+                    assert!(
+                        matches!(e.kind, EventKind::Failed(rt_core::DbError::Cancelled)),
+                        "{:?}",
+                        e.kind
+                    );
+                    break;
+                }
+            }
+            assert_eq!(documents(db, "orders").len(), 3);
+            let kinds = confirmed(
+                service,
+                events,
+                service.submit(s, query("db.orders.drop()")),
+            )
+            .await;
+            assert_eq!(kinds.last(), Some(&EventKind::Finished), "{kinds:?}");
+            assert!(kinds.contains(&EventKind::SchemaChanged), "{kinds:?}");
+            assert!(documents(db, "orders").is_empty());
         });
     }
 }

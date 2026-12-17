@@ -20,5 +20,7 @@ pub use events::{ConnectionHandle, Event, EventKind, EventRx, JobId, SessionId};
 pub use jobs::{Destroy, Exported, Job};
 pub use log::LogEntry;
 pub use reads::{KeyValue, Read, Rows};
+/// The MongoDB query tab's statements, for the app to split and classify.
+pub use rt_nosql::shell;
 pub use service::{Connecting, SessionService};
 pub use sessions::{Connector, Drivers, SecretFor, SecretSource};

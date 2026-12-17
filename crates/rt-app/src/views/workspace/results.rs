@@ -604,7 +604,7 @@ impl WorkspaceWindow {
         let i = self.ws.find(id)?;
         let c = &mut self.ws.connections[i];
         Some(crate::model::completion::Source {
-            dialect: c.dialect()?,
+            dialect: c.dialect(),
             handle: c.handle()?,
             database: c.catalog.database.clone(),
             index: c.catalog.completion_index(),
