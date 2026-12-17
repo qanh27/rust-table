@@ -1,6 +1,7 @@
 //! A MongoDB collection browsed: its documents as rows, typed values in
-//! shell form, absent fields as "missing", a filter on a sampled field,
-//! and the cell viewer on a nested document. Read only; no SQL tab.
+//! shell form, absent fields as "missing", and the cell viewer on a nested
+//! document; then edited: a field typed as its type, a field removed, the
+//! review sheet, and the documents saved. No SQL tab.
 
 use super::*;
 
@@ -9,7 +10,7 @@ pub(super) fn documents_flow() -> Vec<PathBuf> {
     use rt_app::backend::Backend;
     use rt_app::model::grid::cell_view::Body;
     use rt_app::model::workspace::{Loaded, ObjectKind, State};
-    use rt_app::shell::actions::{NewSqlTab, ViewCell};
+    use rt_app::shell::actions::{NewSqlTab, RemoveField, ViewCell};
     use rt_app::views::workspace::WorkspaceWindow;
     use rt_core::Value;
 
@@ -143,6 +144,60 @@ pub(super) fn documents_flow() -> Vec<PathBuf> {
     shots.extend(shot(&mut cx, handle, "documents-cell"));
 
     act(&mut cx, Box::new(rt_app::shell::actions::Cancel));
+
+    // Grace's born, an int: typed text is read as an int; letters aren't.
+    let pending = |cx: &mut HeadlessAppContext| cx.update(|cx| w.read(cx).pending_lines(cx));
+    in_window(&mut cx, &|w, _, cx| {
+        w.set_row_detail(false, Some((0, 2)), cx)
+    });
+    press(&mut cx, handle, &["enter", "cmd-a", "x", "enter"]);
+    assert_eq!(pending(&mut cx), 0, "x isn't an int");
+    press(&mut cx, handle, &["cmd-a", "1", "9", "0", "7", "enter"]);
+    assert_eq!(pending(&mut cx), 1, "Grace's born");
+    // Alan's born (null) removed from his document.
+    in_window(&mut cx, &|w, _, cx| {
+        w.set_row_detail(false, Some((1, 2)), cx)
+    });
+    act(&mut cx, Box::new(RemoveField));
+    assert_eq!(pending(&mut cx), 2, "Alan's born removed");
+
+    // ⌘S: the review sheet shows each document's update command.
+    press(&mut cx, handle, &["cmd-s"]);
+    wait_for(&mut cx, "the review sheet", &|cx| {
+        cx.update(|cx| w.read(cx).confirming()).is_some()
+    });
+    let shown = cx.update(|cx| w.read(cx).confirming()).unwrap();
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    assert!(
+        shown.iter().all(|s| s.contains("update: \"people\"")),
+        "{shown:?}"
+    );
+    assert!(shown[1].contains("$unset: { born: \"\" }"), "{shown:?}");
+    assert_eq!(
+        cx.update(|cx| w.read(cx).confirm_note()),
+        None,
+        "a replica set rolls a revision back"
+    );
+    shots.extend(shot(&mut cx, handle, "documents-review"));
+    press(&mut cx, handle, &["enter"]);
+    wait_for(&mut cx, "the revision", &|cx| {
+        pending(cx) == 0 && !cx.update(|cx| w.read(cx).reviewing())
+    });
+    let saved = db
+        .command(
+            doc! { "find": "people", "filter": { "_id": { "$in": [2, 3] } }, "sort": { "_id": 1 } },
+        )
+        .unwrap();
+    let saved = saved
+        .get_document("cursor")
+        .unwrap()
+        .get_array("firstBatch")
+        .unwrap()
+        .clone();
+    let grace = saved[0].as_document().unwrap();
+    assert_eq!(grace.get("born"), Some(&Bson::Int32(1907)), "{saved:?}");
+    let alan = saved[1].as_document().unwrap();
+    assert!(!alan.contains_key("born"), "{saved:?}");
     // No SQL tab on a document connection.
     let tabs = |cx: &mut HeadlessAppContext| current(cx).tabs.len();
     let before = tabs(&mut cx);

@@ -157,8 +157,12 @@ impl WorkspaceWindow {
             let schema = std::cell::Cell::new(false);
             let result = fetch_events(&events, keep, |e| {
                 let _ = this.update_in(cx, |this, window, cx| match e {
-                    EventKind::ConfirmRequired { statements, typed } => {
-                        let note = this.runs_note(id, &statements);
+                    EventKind::ConfirmRequired {
+                        statements,
+                        typed,
+                        note,
+                    } => {
+                        let note = note.or_else(|| this.runs_note(id, &statements));
                         this.ask(job, statements, typed, note, window, cx)
                     }
                     // The tab's session just opened (its first run): the

@@ -764,7 +764,7 @@ pub(super) fn edit_flow() -> Vec<PathBuf> {
                     version: rt_core::Version::new(17, 0, 0),
                 })
                 .unwrap();
-                data_grid::set_editable(&table, pg, columns, vec![0], cx);
+                data_grid::set_editable(&table, Some(pg), columns, vec![0], cx);
                 cx.new(|_| GridShot { table, width: None }).into()
             })
         })
@@ -1199,7 +1199,7 @@ pub(super) fn edit_flow() -> Vec<PathBuf> {
         if let Some(Some(id)) = columns.first_mut() {
             id.identity = None;
         }
-        data_grid::set_editable(&table, lite, columns, vec![0], cx);
+        data_grid::set_editable(&table, Some(lite), columns, vec![0], cx);
     });
     pick(&mut cx, 4, 0, true);
     keys(&mut cx, "cmd-d");

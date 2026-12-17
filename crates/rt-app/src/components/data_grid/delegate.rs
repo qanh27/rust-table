@@ -529,17 +529,23 @@ fn cell_menu(
     if !m.editable {
         return menu;
     }
-    let ([null, default, empty], restore) = m.state.update(cx, |s, _| {
+    let ([null, default, empty, missing], restore, documents) = m.state.update(cx, |s, _| {
         let d = s.delegate_mut();
         (
-            [Fill::Null, Fill::Default, Fill::Empty].map(|f| d.any_fill(f)),
+            [Fill::Null, Fill::Default, Fill::Empty, Fill::Missing].map(|f| d.any_fill(f)),
             d.all_deleted(),
+            d.editable.as_ref().is_some_and(|e| e.dialect.is_none()),
         )
     });
     menu.separator()
         .menu_with_disabled(label::SET_NULL, Box::new(SetNull), !null)
-        .menu_with_disabled(label::SET_DEFAULT, Box::new(SetDefault), !default)
+        .when(!documents, |m| {
+            m.menu_with_disabled(label::SET_DEFAULT, Box::new(SetDefault), !default)
+        })
         .menu_with_disabled(label::SET_EMPTY_STRING, Box::new(SetEmptyString), !empty)
+        .when(documents, |m| {
+            m.menu_with_disabled(label::REMOVE_FIELD, Box::new(RemoveField), !missing)
+        })
         .separator()
         .menu(label::INSERT_ROW, Box::new(InsertRow))
         .menu(label::DUPLICATE_ROW, Box::new(DuplicateRow))

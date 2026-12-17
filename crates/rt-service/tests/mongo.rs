@@ -1,7 +1,9 @@
 //! A MongoDB connection through the service: its catalog (databases,
 //! collections and views, a collection's sampled fields), a page with the
-//! filter bar and a sort, a count, one field whole, and the jobs it
-//! doesn't take. On each configured MongoDB server.
+//! filter bar and a sort, a count, one field whole, the jobs it doesn't
+//! take, and revisions of documents (in a transaction on a replica set,
+//! one document at a time on a standalone server). On each configured
+//! MongoDB server.
 
 // Test helpers outside #[test] fns: a failed unwrap is a failed test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -10,9 +12,9 @@ mod common;
 
 use bson::{Bson, doc, oid::ObjectId};
 use common::real::{on_server, query};
-use common::until_end;
-use rt_core::{CatalogData, CatalogRequest, ObjectKind, TableRef, Value};
-use rt_service::{EventKind, EventRx, Job, JobId, KeyValue, Read, Rows};
+use common::{next, until_end};
+use rt_core::{CatalogData, CatalogRequest, ChangeSet, Column, ObjectKind, TableRef, Value};
+use rt_service::{EventKind, EventRx, Job, JobId, KeyValue, Read, Rows, SessionService};
 use rt_sql::browse::SortKey;
 use rt_sql::filter::{Filter, Filters, Op};
 
@@ -190,6 +192,167 @@ fn a_collection_is_browsed_as_a_table() {
                 matches!(kinds.last(), Some(EventKind::Failed(_))),
                 "{kinds:?}"
             );
+        });
+    }
+}
+
+/// The job's events, saying yes to its `ConfirmRequired`.
+async fn confirmed(service: &SessionService, events: &EventRx, job: JobId) -> Vec<EventKind> {
+    let mut out = Vec::new();
+    loop {
+        let e = next(events).await;
+        if e.job != job {
+            continue;
+        }
+        if matches!(e.kind, EventKind::ConfirmRequired { .. }) {
+            service.confirm(job);
+        }
+        let end = matches!(e.kind, EventKind::Finished | EventKind::Failed(_));
+        out.push(e.kind);
+        if end {
+            return out;
+        }
+    }
+}
+
+/// A collection's documents now, by `_id`, through another client.
+fn documents(db: &rt_testutil::TestDb, collection: &str) -> Vec<bson::Document> {
+    let reply = db
+        .command(doc! { "find": collection, "sort": { "_id": 1 } })
+        .unwrap();
+    reply
+        .get_document("cursor")
+        .unwrap()
+        .get_array("firstBatch")
+        .unwrap()
+        .iter()
+        .map(|d| d.as_document().unwrap().clone())
+        .collect()
+}
+
+#[test]
+fn documents_are_revised() {
+    for db in servers() {
+        db.insert(
+            "people",
+            vec![
+                doc! { "_id": 1, "name": "Ada", "born": 1815 },
+                doc! { "_id": 2, "name": "Grace", "born": 1906 },
+                doc! { "_id": 3, "name": "Alan", "born": 1912 },
+            ],
+        )
+        .unwrap();
+        on_server(Some(db), None, async |service, events, c, db| {
+            let people = TableRef {
+                database: Some(db.name.clone()),
+                schema: None,
+                name: "people".into(),
+            };
+            let request = CatalogRequest::Table(people.clone());
+            let CatalogData::Table(schema) =
+                catalog(events, service.load(c.connection, request)).await
+            else {
+                panic!()
+            };
+            let names = ["_id", "name", "born"];
+            let columns: Vec<Column> = names
+                .iter()
+                .map(|n| schema.column(n).unwrap().clone())
+                .collect();
+            let row = |id: i32, name: &str, born: i32| {
+                vec![
+                    Value::bson(Bson::Int32(id)),
+                    Value::text(name),
+                    Value::bson(Bson::Int32(born)),
+                ]
+            };
+            let s = c.metadata;
+            let commit = |changes: ChangeSet| Job::Commit {
+                table: people.clone(),
+                columns: columns.clone(),
+                changes,
+                only_if_unchanged: true,
+            };
+
+            // Ada renamed and born a year later, Alan deleted, Bo added.
+            let mut changes = ChangeSet::new(vec![0]);
+            let ada = row(1, "Ada", 1815);
+            changes.edit(&ada, 1, Value::text("Ada L")).unwrap();
+            let born = rt_core::document::typed("int", "1816").unwrap();
+            changes.edit(&ada, 2, born).unwrap();
+            changes.delete(&row(3, "Alan", 1912)).unwrap();
+            let bo = changes.insert();
+            changes.edit_new(bo, 1, Some(Value::text("Bo"))).unwrap();
+            let kinds = confirmed(service, events, service.submit(s, commit(changes))).await;
+            assert_eq!(kinds.last(), Some(&EventKind::Finished), "{kinds:?}");
+            let Some(EventKind::ConfirmRequired {
+                statements, note, ..
+            }) = kinds
+                .iter()
+                .find(|k| matches!(k, EventKind::ConfirmRequired { .. }))
+            else {
+                panic!("{kinds:?}")
+            };
+            assert_eq!(statements.len(), 3, "{statements:?}");
+            assert!(statements[0].contains("delete"), "{statements:?}");
+            let standalone = note.is_some();
+            let Some(EventKind::Committed { inserted }) = kinds
+                .iter()
+                .find(|k| matches!(k, EventKind::Committed { .. }))
+            else {
+                panic!("{kinds:?}")
+            };
+            let new = inserted[0].as_ref().unwrap();
+            assert_eq!(new[1], Value::text("Bo"));
+            assert!(matches!(&new[0], Value::Bson(b) if b.type_name() == "objectId"));
+            let now = documents(db, "people");
+            assert_eq!(now.len(), 3, "{now:?}");
+            assert_eq!(now[0], doc! { "_id": 1, "name": "Ada L", "born": 1816 });
+            assert_eq!(now[1].get_str("name"), Ok("Grace"));
+            assert_eq!(now[2].get_str("name"), Ok("Bo"));
+            let bo_id = now[2].get("_id").unwrap().clone();
+
+            // Bo deleted, then Grace, changed since she was loaded: the
+            // revision stops at Grace. A replica set rolls Bo's delete
+            // back; a standalone server keeps it.
+            db.command(doc! {
+                "update": "people",
+                "updates": [{ "q": { "_id": 2 }, "u": { "$set": { "born": 1907 } } }],
+            })
+            .unwrap();
+            let mut changes = ChangeSet::new(vec![0]);
+            let bo_row = vec![Value::bson(bo_id), Value::text("Bo"), Value::Missing];
+            changes.delete(&bo_row).unwrap();
+            let grace = row(2, "Grace", 1906);
+            changes.edit(&grace, 1, Value::text("Grace H")).unwrap();
+            let kinds = confirmed(service, events, service.submit(s, commit(changes))).await;
+            assert!(
+                kinds.contains(&EventKind::CommitStopped { statement: Some(1) }),
+                "{kinds:?}"
+            );
+            let Some(EventKind::Failed(e)) = kinds.last() else {
+                panic!("{kinds:?}")
+            };
+            let now = documents(db, "people");
+            assert_eq!(now[1].get_str("name"), Ok("Grace"));
+            if standalone {
+                assert_eq!(now.len(), 2, "{now:?}");
+                assert!(e.to_string().contains("stay saved"), "{e}");
+            } else {
+                assert_eq!(now.len(), 3, "Bo's delete rolled back: {now:?}");
+                assert_eq!(e, &rt_core::DbError::NotOneRow { affected: 0 });
+            }
+
+            // A duplicate _id is the server's error.
+            let mut changes = ChangeSet::new(vec![0]);
+            let dup = changes.insert();
+            let one = Value::bson(Bson::Int32(1));
+            changes.edit_new(dup, 0, Some(one)).unwrap();
+            let kinds = confirmed(service, events, service.submit(s, commit(changes))).await;
+            let Some(EventKind::Failed(e)) = kinds.last() else {
+                panic!("{kinds:?}")
+            };
+            assert!(e.to_string().contains("duplicate key"), "{e}");
         });
     }
 }

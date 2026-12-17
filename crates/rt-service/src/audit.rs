@@ -66,7 +66,8 @@ pub(crate) struct Pending {
     pub values: Vec<(String, Vec<Value>)>,
     /// A revision's change set, for its undo (values kept).
     pub revision: Option<(Vec<Column>, ChangeSet)>,
-    pub dialect: Dialect,
+    /// For the undo SQL; `None` on a document session (no undo).
+    pub dialect: Option<Dialect>,
     /// "PostgreSQL 17.2".
     pub server: String,
 }
@@ -76,7 +77,7 @@ impl Pending {
         source: AuditSource,
         table: Option<TableRef>,
         confirmed: bool,
-        dialect: Dialect,
+        dialect: Option<Dialect>,
         server: String,
     ) -> Pending {
         Pending {
@@ -117,7 +118,7 @@ fn kept(v: &Value) -> Value {
 pub(crate) fn entry(
     p: Pending,
     cfg: &ConnectionConfig,
-    d: &Dialect,
+    d: Option<&Dialect>,
     lines: &[LogEntry],
     result: &Result<(), DbError>,
     in_transaction: bool,
@@ -147,8 +148,8 @@ pub(crate) fn entry(
         Err(DbError::Cancelled) => AuditOutcome::Cancelled,
         Err(e) => AuditOutcome::Failed(e.to_string()),
     };
-    let undo = match (&p.revision, &p.table, &outcome) {
-        (Some((columns, changes)), Some(table), AuditOutcome::Committed) if keep => {
+    let undo = match (&p.revision, &p.table, &outcome, d) {
+        (Some((columns, changes)), Some(table), AuditOutcome::Committed, Some(d)) if keep => {
             rt_sql::write::undo_sql(d, table, columns, changes, inserted).unwrap_or_default()
         }
         _ => Vec::new(),

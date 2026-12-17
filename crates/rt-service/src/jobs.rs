@@ -26,6 +26,10 @@ use crate::sessions::{
     LogTo, Opener, Sink, collect_documents, collect_rows, execute, execute_statement, run,
 };
 
+/// The review sheet's note for a revision on a standalone MongoDB server.
+const STANDALONE: &str = "This server is standalone, without transactions: these changes \
+     are saved one document at a time and can't be rolled back together.";
+
 /// How often a cancelled job that still runs is cancelled again.
 const RECANCEL: Duration = Duration::from_millis(250);
 
@@ -262,6 +266,14 @@ enum Work {
     },
     /// A revision's statements, in one transaction (`Job::Commit`).
     Commit(Vec<ChangeStatement>),
+    /// A revision of documents: in one transaction where the server has
+    /// them (`transactions`), else one document at a time. `names` are the
+    /// grid's fields, for the new documents read back.
+    DocCommit {
+        commands: Vec<rt_nosql::write::DocChange>,
+        names: Vec<String>,
+        transactions: bool,
+    },
     Export {
         sql: String,
         params: Vec<Value>,
@@ -385,7 +397,7 @@ impl Worker {
         let entry = crate::audit::entry(
             p,
             &self.opener.cfg,
-            &d,
+            d.as_ref(),
             &lines,
             &result,
             in_transaction,
@@ -409,7 +421,19 @@ impl Worker {
         };
         let info = *session.server();
         let Some(d) = Dialect::for_server(&info) else {
-            return match self.document_work(job, &info)? {
+            let work = match job {
+                Job::Commit {
+                    table,
+                    columns,
+                    changes,
+                    only_if_unchanged,
+                } => {
+                    let revision = (table, columns, changes, only_if_unchanged);
+                    self.document_commit(&info, revision, id, cancelled).await?
+                }
+                job => self.document_work(job, &info)?,
+            };
+            return match work {
                 Some(work) => self.run_work(work, id, cancelled).await,
                 None => Ok(()),
             };
@@ -431,7 +455,7 @@ impl Worker {
                         outside: reaches_outside(&d, &sql),
                     };
                     let server = &info;
-                    let mut p = self.pending(&d, server, AuditSource::Sql, None, gated);
+                    let mut p = self.pending(Some(d), server, AuditSource::Sql, None, gated);
                     if self.opener.cfg.keep_audit_values {
                         p.values.push((sql.clone(), params.clone()));
                     }
@@ -499,12 +523,13 @@ impl Worker {
                     Decision::Refuse | Decision::Run | Decision::RunReadOnly => {}
                     Decision::Confirm | Decision::ConfirmTyped => {
                         let shown = statements.iter().map(|s| s.sql.text.clone()).collect();
-                        ask(&self.shared, &self.events, id, shown, None, cancelled).await?;
+                        ask(&self.shared, &self.events, id, shown, None, None, cancelled).await?;
                     }
                 }
                 let server = &info;
                 let gated = Gated::Commit;
-                let mut p = self.pending(&d, server, AuditSource::Revision, Some(table), gated);
+                let mut p =
+                    self.pending(Some(d), server, AuditSource::Revision, Some(table), gated);
                 if self.opener.cfg.keep_audit_values {
                     p.values = statements
                         .iter()
@@ -561,10 +586,10 @@ impl Worker {
                         &plan.table,
                         &plan.columns,
                     ));
-                    ask(&self.shared, &self.events, id, shown, None, cancelled).await?;
+                    ask(&self.shared, &self.events, id, shown, None, None, cancelled).await?;
                 }
                 let (server, table) = (&info, Some(plan.table.clone()));
-                let p = self.pending(&d, server, AuditSource::Import, table, Gated::Import);
+                let p = self.pending(Some(d), server, AuditSource::Import, table, Gated::Import);
                 self.pending = Some(p);
                 Work::Import(plan)
             }
@@ -581,11 +606,20 @@ impl Worker {
                     | Decision::RunReadOnly
                     | Decision::Confirm => {
                         let asked = vec![sql.clone()];
-                        ask(&self.shared, &self.events, id, asked, None, cancelled).await?;
+                        ask(&self.shared, &self.events, id, asked, None, None, cancelled).await?;
                     }
                     Decision::ConfirmTyped => {
                         let (asked, typed) = (vec![sql.clone()], Some(table.name.clone()));
-                        ask(&self.shared, &self.events, id, asked, typed, cancelled).await?;
+                        ask(
+                            &self.shared,
+                            &self.events,
+                            id,
+                            asked,
+                            typed,
+                            None,
+                            cancelled,
+                        )
+                        .await?;
                     }
                 }
                 let source = match op {
@@ -594,7 +628,7 @@ impl Worker {
                 };
                 let server = &info;
                 let gated = Gated::TruncateDrop;
-                let mut p = self.pending(&d, server, source, Some(table), gated);
+                let mut p = self.pending(Some(d), server, source, Some(table), gated);
                 // Always asked.
                 p.confirmed = true;
                 self.pending = Some(p);
@@ -677,11 +711,8 @@ impl Worker {
                 self.opener.cfg.database = Some(database);
                 None
             }
-            Job::Query { .. }
-            | Job::Commit { .. }
-            | Job::Export { .. }
-            | Job::Import(_)
-            | Job::Destroy { .. } => {
+            Job::Commit { .. } => return Err(DbError::other("a revision reached the wrong step")),
+            Job::Query { .. } | Job::Export { .. } | Job::Import(_) | Job::Destroy { .. } => {
                 return Err(DbError::other(format!(
                     "{} connections are read only in rust-table",
                     server.product.name()
@@ -690,11 +721,61 @@ impl Worker {
         })
     }
 
+    /// A revision of a collection's documents (`Job::Commit` on a
+    /// document session): its commands, confirmed with the note that a
+    /// standalone server can't roll them back together.
+    async fn document_commit(
+        &mut self,
+        server: &rt_core::ServerInfo,
+        (table, columns, changes, only_if_unchanged): (TableRef, Vec<Column>, ChangeSet, bool),
+        id: JobId,
+        cancelled: &AtomicBool,
+    ) -> Result<Option<Work>, DbError> {
+        let names: Vec<String> = columns.iter().map(|c| c.name.clone()).collect();
+        let commands = rt_nosql::write::change_set(&table, &names, &changes, only_if_unchanged)?;
+        if commands.is_empty() {
+            let inserted = Vec::new();
+            emit(&self.events, id, EventKind::Committed { inserted }).await;
+            return Ok(None);
+        }
+        let log = LogTo {
+            log: self.opener.log.clone(),
+            connection: self.opener.connection,
+            job: id,
+            internal: true,
+        };
+        let Slot::Open { session, .. } = &mut self.slot else {
+            return Err(DbError::ConnectionLost);
+        };
+        let hello = collect_documents(session.as_mut(), rt_nosql::write::hello(), &log).await?;
+        let transactions = hello.first().is_some_and(rt_nosql::write::transactions);
+        match decided(&self.opener.cfg, Gated::Commit)? {
+            Decision::Refuse | Decision::Run | Decision::RunReadOnly => {}
+            Decision::Confirm | Decision::ConfirmTyped => {
+                let shown = commands.iter().map(|c| c.command.text()).collect();
+                let note = (!transactions).then(|| STANDALONE.to_string());
+                ask(&self.shared, &self.events, id, shown, None, note, cancelled).await?;
+            }
+        }
+        let gated = Gated::Commit;
+        let mut p = self.pending(None, server, AuditSource::Revision, Some(table), gated);
+        if self.opener.cfg.keep_audit_values {
+            p.values = commands.iter().map(|c| c.command.logged()).collect();
+            p.revision = Some((columns, changes));
+        }
+        self.pending = Some(p);
+        Ok(Some(Work::DocCommit {
+            commands,
+            names,
+            transactions,
+        }))
+    }
+
     /// A change about to run, for the audit log: confirmed where the gate
     /// asks for `gated` (it was asked, and said yes, to get here).
     fn pending(
         &self,
-        d: &Dialect,
+        d: Option<Dialect>,
         server: &rt_core::ServerInfo,
         source: AuditSource,
         table: Option<TableRef>,
@@ -706,7 +787,7 @@ impl Worker {
         );
         let v = server.version;
         let server = format!("{} {}.{}", server.product.name(), v.major, v.minor);
-        crate::audit::Pending::new(source, table, confirmed, *d, server)
+        crate::audit::Pending::new(source, table, confirmed, d, server)
     }
 
     /// The user's statement through the gate (`Job::Query`, `Job::Export`):
@@ -735,7 +816,7 @@ impl Worker {
             Decision::RunReadOnly => Ok(true),
             Decision::Confirm | Decision::ConfirmTyped => {
                 let asked = vec![sql.to_string()];
-                ask(shared, events, id, asked, None, cancelled).await?;
+                ask(shared, events, id, asked, None, None, cancelled).await?;
                 Ok(false)
             }
         }
@@ -778,7 +859,10 @@ impl Worker {
         // The user's statements only; the clock starts once the gate has
         // let it through. An export takes as long as the rows do.
         let exporting = matches!(work, Work::Export { .. } | Work::Import(_));
-        let committed_when_ok = matches!(work, Work::Commit(_) | Work::Import(_));
+        let committed_when_ok = matches!(
+            work,
+            Work::Commit(_) | Work::DocCommit { .. } | Work::Import(_)
+        );
         let mut deadline = (!internal && !exporting)
             .then(|| self.shared.timeout())
             .flatten()
@@ -932,6 +1016,7 @@ async fn ask(
     id: JobId,
     statements: Vec<String>,
     typed: Option<String>,
+    note: Option<String>,
     cancelled: &AtomicBool,
 ) -> Result<(), DbError> {
     let (tx, rx) = tokio::sync::oneshot::channel();
@@ -945,7 +1030,16 @@ async fn ask(
         }
         state.answer = Some(tx);
     }
-    emit(events, id, EventKind::ConfirmRequired { statements, typed }).await;
+    emit(
+        events,
+        id,
+        EventKind::ConfirmRequired {
+            statements,
+            typed,
+            note,
+        },
+    )
+    .await;
     match rx.await {
         Ok(true) => Ok(()),
         _ => Err(DbError::Cancelled),
@@ -972,8 +1066,15 @@ async fn perform(
     probe: bool,
 ) -> (Box<dyn Session>, Result<(), DbError>, Close) {
     let Some(d) = Dialect::for_server(session.server()) else {
-        let result = documents(session.as_mut(), work, &out).await;
-        return (session, result, Close::No);
+        let (result, close) = match work {
+            Work::DocCommit {
+                commands,
+                names,
+                transactions,
+            } => commit_documents(session.as_mut(), &commands, &names, transactions, &out).await,
+            work => (documents(session.as_mut(), work, &out).await, Close::No),
+        };
+        return (session, result, close);
     };
     // Run inside the app's own read-only transaction (never the user's: it
     // is only used when none is open).
@@ -987,6 +1088,7 @@ async fn perform(
             let (result, close) = import(session.as_mut(), &d, &plan, &out).await;
             return (session, result, close);
         }
+        Work::DocCommit { .. } => Err(DbError::other("a document revision on a SQL session")),
         Work::Statement {
             sql,
             params,
@@ -1084,10 +1186,118 @@ async fn documents(session: &mut dyn Session, work: Work, out: &Out) -> Result<(
             .await;
             catalog_read(out, generation, request, read).await
         }
-        Work::Statement { .. } | Work::Commit(_) | Work::Export { .. } | Work::Import(_) => {
-            Err(DbError::other("SQL work on a document session"))
+        Work::Statement { .. }
+        | Work::Commit(_)
+        | Work::DocCommit { .. }
+        | Work::Export { .. }
+        | Work::Import(_) => Err(DbError::other("SQL work on a document session")),
+    }
+}
+
+/// A revision of documents: in one transaction where the server has
+/// them, else one document at a time. Each update and delete must match
+/// exactly one document; new documents are read back once saved. On any
+/// failure `CommitStopped` names where; a transaction is aborted, while on
+/// a standalone server the documents before it stay saved and the error
+/// says so.
+async fn commit_documents(
+    session: &mut dyn Session,
+    commands: &[rt_nosql::write::DocChange],
+    names: &[String],
+    transactions: bool,
+    out: &Out,
+) -> (Result<(), DbError>, Close) {
+    use rt_core::Statement;
+    use rt_nosql::write::{begin, end};
+    let log = &out.log;
+    let send = |c: rt_core::MongoCommand| Statement::Mongo(c);
+    if transactions
+        && let Err(e) = execute_statement(session, &send(begin()), log, Sink::Drop).await
+    {
+        return (Err(e), Close::No);
+    }
+    let mut failed = None;
+    for (i, c) in commands.iter().enumerate() {
+        if out.rows.is_cancelled() {
+            failed = Some((Some(i), DbError::Cancelled));
+            break;
+        }
+        match execute_statement(session, &send(c.command.clone()), log, Sink::Drop).await {
+            Ok(n) if c.one && n != Some(1) => {
+                let affected = n.unwrap_or(0);
+                failed = Some((Some(i), DbError::NotOneRow { affected }));
+                break;
+            }
+            Ok(_) => {}
+            Err(e) => {
+                failed = Some((Some(i), e));
+                break;
+            }
         }
     }
+    if failed.is_none() && transactions {
+        match execute_statement(session, &send(end(true)), log, Sink::Drop).await {
+            Ok(_) => {}
+            // Lost while committing: saved or not, no one can say.
+            Err(DbError::ConnectionLost) => return (Err(DbError::CommitUnknown), Close::No),
+            Err(e) => failed = Some((None, e)),
+        }
+    }
+    if let Some((at, e)) = failed {
+        if e == DbError::ConnectionLost {
+            return (Err(e), Close::No);
+        }
+        emit(
+            &out.events,
+            out.id,
+            EventKind::CommitStopped { statement: at },
+        )
+        .await;
+        if !transactions {
+            let saved = at.unwrap_or(0);
+            if saved == 0 {
+                return (Err(e), Close::No);
+            }
+            return (
+                Err(DbError::other(format!(
+                    "{e}. The {saved} change{} before it stay saved: a standalone server \
+                     can't roll them back",
+                    if saved == 1 { "" } else { "s" }
+                ))),
+                Close::No,
+            );
+        }
+        let aborted = execute_statement(session, &send(end(false)), log, Sink::Drop).await;
+        return (
+            Err(e),
+            if aborted.is_ok() {
+                Close::No
+            } else {
+                Close::Yes
+            },
+        );
+    }
+    let mut inserted = Vec::new();
+    for c in commands {
+        if let Some(find) = &c.read_back {
+            let found = collect_documents(session, find.clone(), log).await;
+            inserted.push(found.ok().and_then(|docs| {
+                let d = docs.first()?;
+                Some(
+                    names
+                        .iter()
+                        .map(|n| rt_core::document::field_value(d.get(n)))
+                        .collect(),
+                )
+            }));
+        }
+    }
+    out.inserted
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .extend(inserted.iter().flatten().cloned());
+    emit(&out.events, out.id, EventKind::Committed { inserted }).await;
+    (Ok(()), Close::No)
 }
 
 /// A catalog read's end: cached (unless the schema changed meanwhile) and

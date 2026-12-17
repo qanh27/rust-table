@@ -19,6 +19,9 @@ pub struct Pending {
     pub line_being_edited: Option<usize>,
     /// The failed statement's line numbers and its note.
     pub failed: Option<(Vec<usize>, String)>,
+    /// A collection's documents: one transaction only where the server
+    /// has them.
+    pub documents: bool,
 }
 
 /// The delta column's width.
@@ -34,6 +37,7 @@ pub fn panel(pending: Pending, list_state: &ListState, p: &Palette) -> Div {
         lines,
         line_being_edited,
         failed,
+        documents,
     } = pending;
     let head = |text: &'static str| {
         div()
@@ -59,7 +63,14 @@ pub fn panel(pending: Pending, list_state: &ListState, p: &Palette) -> Div {
     frame(p)
         .child(panel_header(
             format!("Revision {revision}, pending"),
-            format!("{table}{by} · runs as one transaction"),
+            format!(
+                "{table}{by} · {}",
+                if documents {
+                    "one transaction on a replica set"
+                } else {
+                    "runs as one transaction"
+                }
+            ),
             p,
         ))
         .child(

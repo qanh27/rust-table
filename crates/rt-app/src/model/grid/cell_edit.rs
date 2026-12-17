@@ -36,6 +36,18 @@ pub enum Kind {
     },
     /// Checked to be JSON, staged exactly as typed.
     Json,
+    /// A document's field, written back as its type (`$type`'s name, as
+    /// `rt_core::document::edit_type` gives it): typed text is read as
+    /// that type.
+    Field(&'static str),
+}
+
+impl Kind {
+    /// Edited in the box under the cell, whatever its text: JSON, and a
+    /// field holding a document or an array.
+    pub fn boxed(self) -> bool {
+        matches!(self, Kind::Json | Kind::Field("object" | "array"))
+    }
 }
 
 /// One line of an editor's menu.
@@ -53,8 +65,17 @@ pub struct Choice {
 /// The editor for `value` (what the cell shows: a staged edit, else
 /// `loaded`) in `column`, or `None` where editing doesn't start: a
 /// generated column, a value cut for the grid, bytes outside a binary
-/// column, arrays and geometry.
-pub fn editor(d: &Dialect, column: &Column, value: &Value, loaded: &Value) -> Option<Editor> {
+/// column, arrays and geometry. Without a dialect the column is a
+/// document's field (`field_editor`).
+pub fn editor(
+    d: Option<&Dialect>,
+    column: &Column,
+    value: &Value,
+    loaded: &Value,
+) -> Option<Editor> {
+    let Some(d) = d else {
+        return field_editor(column, value, loaded);
+    };
     let binary = column.ty.category == TypeCategory::Binary;
     if column.generated
         || matches!(value, Value::Truncated { .. })
@@ -124,9 +145,41 @@ pub fn editor(d: &Dialect, column: &Column, value: &Value, loaded: &Value) -> Op
     }
 }
 
-/// The text a typed editor opens with: the value, or nothing for NULL.
+/// A document's field: typed as its loaded value's type (else the
+/// field's sampled one, else a string), `true` and `false` from a menu.
+/// Binary, timestamps and other types typed text can't stand for aren't
+/// edited.
+fn field_editor(column: &Column, value: &Value, loaded: &Value) -> Option<Editor> {
+    if matches!(value, Value::Truncated { .. }) {
+        return None;
+    }
+    let ty = rt_core::document::edit_type(loaded, &column.ty)?;
+    if ty != "bool" {
+        return Some(Editor::Typed(Kind::Field(ty)));
+    }
+    let now = value.grid_text();
+    let choice = |b: bool| Choice {
+        label: b.to_string(),
+        value: Value::bson(rt_core::document::bson::Bson::Boolean(b)),
+        current: now.as_deref() == Some(if b { "true" } else { "false" }),
+        null: false,
+    };
+    let null = Choice {
+        label: "Set NULL".into(),
+        value: Value::Null,
+        current: *value == Value::Null,
+        null: true,
+    };
+    Some(Editor::Menu(vec![choice(true), choice(false), null]))
+}
+
+/// The text a typed editor opens with: the value, or nothing for NULL;
+/// a document's value as `rt_core::document::edit_text` gives it.
 pub fn opening_text(value: &Value) -> String {
-    value.as_text().unwrap_or_default().to_string()
+    match value {
+        Value::Bson(_) | Value::Missing => rt_core::document::edit_text(value),
+        v => v.as_text().unwrap_or_default().to_string(),
+    }
 }
 
 /// Whether `text` edits in the box under the cell (a line break in it).
@@ -138,6 +191,9 @@ pub fn multi_line(text: &str) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Invalid {
     NotANumber,
+    /// Not a value of a document field's type: what it isn't ("Not an
+    /// ObjectId: 24 hex digits").
+    NotA(&'static str),
     /// Where reading it stopped, counting from 1.
     NotJson {
         line: usize,
@@ -150,6 +206,7 @@ impl Invalid {
     pub fn message(&self) -> String {
         match self {
             Invalid::NotANumber => "Not a number".into(),
+            Invalid::NotA(what) => (*what).into(),
             Invalid::NotJson { line, column } => format!("Not JSON: line {line}, column {column}"),
         }
     }
@@ -174,6 +231,9 @@ pub fn typed(kind: Kind, before: &Value, text: &str) -> Result<Option<Value>, In
             Ok(Some(Value::text(t)))
         }
         Kind::Date { .. } => Ok(Some(Value::text(text.trim()))),
+        Kind::Field(ty) => rt_core::document::typed(ty, text)
+            .map(Some)
+            .map_err(Invalid::NotA),
         Kind::Json => {
             // `IgnoredAny` reads the syntax without converting numbers, so
             // `1e400` and 30-digit integers pass, as the servers take them.
@@ -324,6 +384,11 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use rt_core::{ColumnType, Product, ServerInfo, Version};
+
+    /// A SQL column's editor.
+    fn editor(d: &Dialect, column: &Column, value: &Value, loaded: &Value) -> Option<Editor> {
+        super::editor(Some(d), column, value, loaded)
+    }
 
     use super::*;
 

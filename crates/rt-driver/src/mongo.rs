@@ -10,13 +10,19 @@
 //!
 //! Cancel: every command carries a `comment` naming this session's running
 //! operation; Cancel finds it with `$currentOp` and ends it with `killOp`.
+//!
+//! Writes: `insert`, `update` and `delete` report the documents they
+//! matched as rows affected; a write error in the reply is the command's
+//! error. Transactions: `startTransaction` (rt-nosql's `write::begin`)
+//! starts one in a driver session, and the commands after it run in it
+//! until `commitTransaction` or `abortTransaction` ends it.
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use mongodb::bson::{Bson as Raw, Document, doc};
 use mongodb::options::{ClientOptions, Tls, TlsOptions};
-use mongodb::{Client, error::ErrorKind};
+use mongodb::{Client, ClientSession, error::ErrorKind};
 use rt_core::document::{field_type, field_value, type_name};
 use rt_core::{
     ColumnMeta, ConnectionConfig, DbError, Endpoint, MongoCommand, Product, Secret, ServerInfo,
@@ -32,6 +38,9 @@ const COMMENT: &str = "rust-table";
 
 /// Commands whose reply is a cursor of documents.
 const CURSOR_COMMANDS: &[&str] = &["find", "aggregate", "listCollections", "listIndexes"];
+
+/// Commands whose reply's `n` is the documents they matched.
+const WRITE_COMMANDS: &[&str] = &["insert", "update", "delete"];
 
 pub(crate) async fn connect(
     cfg: &ConnectionConfig,
@@ -76,11 +85,6 @@ pub(crate) async fn connect(
         .ok()
         .and_then(Version::parse_leading)
         .unwrap_or(Version::new(0, 0, 0));
-    let hello = admin
-        .run_command(doc! { "hello": 1 })
-        .await
-        .map_err(|e| from_mongo(&e))?;
-    let replicated = hello.get_str("setName").is_ok() || hello.get_str("msg") == Ok("isdbgrid");
     let running = Arc::new(Mutex::new(None));
     Ok(Box::new(MongoSession {
         server: ServerInfo {
@@ -88,9 +92,9 @@ pub(crate) async fn connect(
             version,
         },
         client,
-        replicated,
         running,
         next: 0,
+        transaction: None,
     }))
 }
 
@@ -136,12 +140,11 @@ fn from_mongo(e: &mongodb::error::Error) -> DbError {
 struct MongoSession {
     server: ServerInfo,
     client: Client,
-    /// A replica set or a sharded cluster: transactions work.
-    #[allow(dead_code)]
-    replicated: bool,
     /// The running command's comment, for Cancel.
     running: Arc<Mutex<Option<String>>>,
     next: u64,
+    /// The driver session of an open transaction.
+    transaction: Option<ClientSession>,
 }
 
 /// Ends the operation whose comment is the running one's.
@@ -237,16 +240,25 @@ impl MongoSession {
         let db = self.client.database(&c.database);
         let mut send = Sender::new(out);
         if !CURSOR_COMMANDS.contains(&c.name()) {
-            let reply = db.run_command(command).await.map_err(|e| from_mongo(&e))?;
+            let reply = self.reply(c.name(), &db, command).await?;
+            let affected = WRITE_COMMANDS
+                .contains(&c.name())
+                .then(|| matched(&reply))
+                .flatten();
             let docs = [reply];
             let names = columns(&docs);
             if send.columns(metas(&names, &docs)).await.is_err()
                 || send.row(row(&names, &docs[0])).await.is_err()
-                || send.done(None).await.is_err()
+                || send.done(affected).await.is_err()
             {
                 return Ok(ExecOutcome::Abandoned);
             }
             return Ok(ExecOutcome::Completed);
+        }
+        if self.transaction.is_some() {
+            return Err(DbError::other(
+                "documents aren't read inside a revision's transaction",
+            ));
         }
         let mut cursor = db
             .run_cursor_command(command)
@@ -299,6 +311,88 @@ impl MongoSession {
     }
 }
 
+impl MongoSession {
+    /// A command that isn't a cursor's: run in the open transaction, if
+    /// any, or starting or ending one. A write error in the reply is the
+    /// command's error.
+    async fn reply(
+        &mut self,
+        name: &str,
+        db: &mongodb::Database,
+        command: Document,
+    ) -> Result<Document, DbError> {
+        let e = |e: mongodb::error::Error| from_mongo(&e);
+        let reply = match (name, self.transaction.take()) {
+            ("startTransaction", None) => {
+                let mut s = self.client.start_session().await.map_err(e)?;
+                s.start_transaction().await.map_err(e)?;
+                self.transaction = Some(s);
+                doc! { "ok": 1 }
+            }
+            ("startTransaction", Some(s)) => {
+                self.transaction = Some(s);
+                return Err(DbError::other("a transaction is already open"));
+            }
+            ("commitTransaction", Some(mut s)) => {
+                s.commit_transaction().await.map_err(e)?;
+                doc! { "ok": 1 }
+            }
+            ("abortTransaction", Some(mut s)) => {
+                s.abort_transaction().await.map_err(e)?;
+                doc! { "ok": 1 }
+            }
+            ("commitTransaction" | "abortTransaction", None) => {
+                return Err(DbError::other("no transaction is open"));
+            }
+            (_, Some(mut s)) => {
+                let r = db.run_command(command).session(&mut s).await;
+                self.transaction = Some(s);
+                r.map_err(e)?
+            }
+            (_, None) => db.run_command(command).await.map_err(e)?,
+        };
+        write_error(&reply).map_or(Ok(reply), Err)
+    }
+}
+
+/// The documents a write matched: its reply's `n`.
+fn matched(reply: &Document) -> Option<u64> {
+    match reply.get("n")? {
+        Raw::Int32(n) => u64::try_from(*n).ok(),
+        Raw::Int64(n) => u64::try_from(*n).ok(),
+        _ => None,
+    }
+}
+
+/// The first write error a reply holds, as the app's: a duplicate key,
+/// a document the validator refuses…
+fn write_error(reply: &Document) -> Option<DbError> {
+    let first = reply
+        .get_array("writeErrors")
+        .ok()
+        .and_then(|a| a.first())
+        .and_then(Raw::as_document)
+        .or_else(|| reply.get_document("writeConcernError").ok())?;
+    let code = first.get_i32("code").unwrap_or_default();
+    let message = first
+        .get_str("errmsg")
+        .unwrap_or("write failed")
+        .to_string();
+    if code == 13 {
+        return Some(DbError::Permission(message));
+    }
+    let name = match first.get_str("codeName") {
+        Ok(n) => n.to_string(),
+        Err(_) if code == 11000 => "DuplicateKey".into(),
+        Err(_) => code.to_string(),
+    };
+    Some(DbError::Other {
+        code: Some(name),
+        message,
+        position: None,
+    })
+}
+
 #[async_trait::async_trait]
 impl Session for MongoSession {
     fn server(&self) -> &ServerInfo {
@@ -324,7 +418,7 @@ impl Session for MongoSession {
     }
 
     fn in_transaction(&self) -> Option<bool> {
-        Some(false)
+        Some(self.transaction.is_some())
     }
 }
 
@@ -346,5 +440,21 @@ mod tests {
         );
         let m = metas(&names, &docs);
         assert_eq!(m[2].ty.engine_name, "int");
+    }
+
+    #[test]
+    fn writes_report_matches_and_errors() {
+        assert_eq!(matched(&doc! { "n": 1, "ok": 1 }), Some(1));
+        assert_eq!(matched(&doc! { "ok": 1 }), None);
+        assert!(write_error(&doc! { "n": 0, "ok": 1 }).is_none());
+        let dup = doc! { "n": 0, "writeErrors": [{ "index": 0, "code": 11000, "errmsg": "E11000 duplicate key" }] };
+        assert_eq!(
+            write_error(&dup),
+            Some(DbError::Other {
+                code: Some("DuplicateKey".into()),
+                message: "E11000 duplicate key".into(),
+                position: None,
+            })
+        );
     }
 }

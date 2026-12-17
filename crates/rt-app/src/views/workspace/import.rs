@@ -286,7 +286,9 @@ impl WorkspaceWindow {
             let (mut counted, mut stopped) = (0, None);
             let end = crate::backend::follow(&events, |e| match e {
                 EventKind::Counted { rows } => counted = rows,
-                EventKind::ConfirmRequired { statements, typed } => {
+                EventKind::ConfirmRequired {
+                    statements, typed, ..
+                } => {
                     let note =
                         crate::model::transfer::import::confirm_note(counted, &name, batches);
                     let _ = this.update_in(cx, |this, window, cx| {

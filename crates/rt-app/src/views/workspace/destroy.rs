@@ -61,7 +61,10 @@ impl WorkspaceWindow {
         let events = b.watch(job);
         cx.spawn_in(window, async move |this, cx| {
             let result = fetch_events(&events, false, |e| {
-                if let EventKind::ConfirmRequired { statements, typed } = e {
+                if let EventKind::ConfirmRequired {
+                    statements, typed, ..
+                } = e
+                {
                     let _ = this.update_in(cx, |this, window, cx| {
                         this.ask(job, statements, typed, None, window, cx)
                     });

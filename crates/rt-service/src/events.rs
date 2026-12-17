@@ -44,10 +44,13 @@ pub enum EventKind {
     /// (`SessionService::confirm`) or no (`reject`, which fails the job
     /// `Cancelled`). The statements are exactly what will run. `typed`:
     /// the name the user types to say yes (truncate or drop on
-    /// production, `Decision::ConfirmTyped`).
+    /// production, `Decision::ConfirmTyped`). `note`: what the user must
+    /// know before saying yes (a revision a standalone MongoDB server
+    /// can't roll back).
     ConfirmRequired {
         statements: Vec<String>,
         typed: Option<String>,
+        note: Option<String>,
     },
     ResultStarted(Arc<[ColumnMeta]>),
     Rows(Vec<Vec<Value>>),
@@ -70,7 +73,8 @@ pub enum EventKind {
     },
     /// A revision stopped and was rolled back: at statement `statement` of
     /// its `ConfirmRequired` list, or at the COMMIT itself (`None`). The
-    /// job then fails with the cause.
+    /// job then fails with the cause. (On a standalone MongoDB server the
+    /// statements before it stay saved, and the cause says so.)
     CommitStopped {
         statement: Option<usize>,
     },

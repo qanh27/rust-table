@@ -302,7 +302,7 @@ impl WorkspaceWindow {
                         };
                         data_grid::set_insert_into(&grid, Some(into), cx);
                         let columns = k.columns.into_iter().map(Some).collect();
-                        data_grid::set_editable(&grid, d, columns, k.key, cx);
+                        data_grid::set_editable(&grid, Some(d), columns, k.key, cx);
                         // Its pending lines show in the toolbar and title block.
                         g._watch = Some(watch(&grid, cx));
                     }

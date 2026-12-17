@@ -29,9 +29,9 @@ use crate::model::grid::cell_edit::{self, Editor, Invalid, Kind};
 use crate::model::grid::{self, Align, GridColumn, Layout, Move, Pos, Selection, Shown};
 use crate::shell::actions::{
     CELL_EDITOR, CopyAs, CopyCells, DeleteRow, DuplicateRow, EditCell, FilterByCell, FollowKey,
-    GRID, HideColumn, InsertRow, MoveSelection, OpenCalendar, ResetColumns, SelectAllCells,
-    SelectGridColumn, SelectGridRow, SetDefault, SetEmptyString, SetNull, ShowAllColumns,
-    SortColumn, label,
+    GRID, HideColumn, InsertRow, MoveSelection, OpenCalendar, RemoveField, ResetColumns,
+    SelectAllCells, SelectGridColumn, SelectGridRow, SetDefault, SetEmptyString, SetNull,
+    ShowAllColumns, SortColumn, label,
 };
 use crate::shell::fonts;
 use crate::shell::theme::{Palette, Theme, color, elevation, metrics, radius, shadow, type_scale};
@@ -63,7 +63,9 @@ pub type OnLayout = Rc<dyn Fn(&Layout, &mut App)>;
 
 /// The table a grid's rows come from, so its cells can be edited.
 pub struct Editable {
-    pub dialect: Dialect,
+    /// `None`: a collection's documents (fields typed as `rt_core::document`
+    /// reads them, no DEFAULT, Remove Field).
+    pub dialect: Option<Dialect>,
     /// Each of the grid's columns as the table's column; `None` for one
     /// the table doesn't have, which can't be edited.
     pub columns: Vec<Option<rt_core::Column>>,
@@ -107,6 +109,8 @@ pub enum Fill {
     Null,
     Default,
     Empty,
+    /// A document's field removed (`$unset`).
+    Missing,
 }
 
 /// Which editor is open, as [`DataGrid::editor`] reports it.
@@ -800,7 +804,7 @@ impl DataGrid {
         };
         !self.is_deleted(row)
             && !self.is_locked(row, i)
-            && cell_edit::editor(&e.dialect, column, value, was).is_some()
+            && cell_edit::editor(e.dialect.as_ref(), column, value, was).is_some()
     }
 
     /// Whether cell (row, i) is a loaded row's in a column the user may
@@ -829,10 +833,15 @@ impl DataGrid {
         {
             return false;
         }
-        match fill {
-            Fill::Null => column.nullable,
-            Fill::Empty => column.ty.category == rt_core::TypeCategory::Text,
-            Fill::Default => matches!(r, GridRow::New(_)) || e.dialect.update_default,
+        let new = matches!(r, GridRow::New(_));
+        match (fill, &e.dialect) {
+            // Any field of a document can hold null.
+            (Fill::Null, d) => column.nullable || d.is_none(),
+            (Fill::Empty, _) => column.ty.category == rt_core::TypeCategory::Text,
+            (Fill::Default, Some(d)) => new || d.update_default,
+            (Fill::Default, None) => false,
+            (Fill::Missing, None) => !matches!(self.value(row, i), Some(Value::Missing) | None),
+            (Fill::Missing, Some(_)) => false,
         }
     }
 
@@ -935,6 +944,9 @@ impl DataGrid {
                         Fill::Null => Some(Value::Null),
                         Fill::Empty => Some(Value::text("")),
                         Fill::Default => None,
+                        // A new document's field is left out: unset.
+                        Fill::Missing if matches!(self.row(r), Some(GridRow::New(_))) => None,
+                        Fill::Missing => Some(Value::Missing),
                     },
                 );
             }
@@ -1447,6 +1459,7 @@ pub fn grid(state: &Entity<TableState<DataGrid>>) -> impl IntoElement {
     .on_action(row_action::<SetNull>(state, |d| d.fill(Fill::Null)))
     .on_action(row_action::<SetDefault>(state, |d| d.fill(Fill::Default)))
     .on_action(row_action::<SetEmptyString>(state, |d| d.fill(Fill::Empty)))
+    .on_action(row_action::<RemoveField>(state, |d| d.fill(Fill::Missing)))
     .relative()
     .child(table(state))
     .child(clouds(state))

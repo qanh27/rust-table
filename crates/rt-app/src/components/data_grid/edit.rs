@@ -16,7 +16,7 @@ pub fn set_insert_into(
 /// is the same (another page of the same table).
 pub fn set_editable(
     state: &Entity<TableState<DataGrid>>,
-    dialect: Dialect,
+    dialect: Option<Dialect>,
     columns: Vec<Option<rt_core::Column>>,
     key: Vec<usize>,
     cx: &mut App,
@@ -89,7 +89,7 @@ fn begin_at(
     }
     let value = value.clone();
     let menu = |how| Editing::new(place, (row, i), how, None);
-    let editor = cell_edit::editor(&e.dialect, column, &value, was);
+    let editor = cell_edit::editor(e.dialect.as_ref(), column, &value, was);
     if first.is_none() && matches!(editor, Some(Editor::Menu(_) | Editor::Binary { .. })) {
         // A menu takes its keys through the grid: give it focus, which a
         // field's editor may have had.
@@ -113,7 +113,7 @@ fn begin_at(
         Some(Editor::Typed(kind)) => {
             let select = first.is_none();
             let text = first.unwrap_or_else(|| cell_edit::opening_text(&value));
-            if kind == Kind::Json || cell_edit::multi_line(&text) {
+            if kind.boxed() || cell_edit::multi_line(&text) {
                 let at = select.then_some(0..text.len());
                 open_box(s, place, (row, i), kind, text, at, window, cx);
             } else {

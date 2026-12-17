@@ -65,16 +65,20 @@ async fn check(
     // Row 1: every category changed.
     let row = &loaded[0];
     for (i, text) in [(1, "two\nlines 'q'"), (2, " -12.25 ")] {
-        let Some(Editor::Typed(kind)) = editor(&d, col(i), &row[i], &row[i]) else {
+        let Some(Editor::Typed(kind)) = editor(Some(&d), col(i), &row[i], &row[i]) else {
             panic!("{name}: column {i} is typed");
         };
         let v = typed(kind, &row[i], text).unwrap().unwrap();
         c.edit(row, i, v).unwrap();
     }
-    c.edit(row, 3, pick(editor(&d, col(3), &row[3], &row[3]), "false"))
-        .unwrap();
-    let e = match editor(&d, col(4), &row[4], &row[4]) {
-        Some(Editor::Menu(_)) => pick(editor(&d, col(4), &row[4], &row[4]), "happy"),
+    c.edit(
+        row,
+        3,
+        pick(editor(Some(&d), col(3), &row[3], &row[3]), "false"),
+    )
+    .unwrap();
+    let e = match editor(Some(&d), col(4), &row[4], &row[4]) {
+        Some(Editor::Menu(_)) => pick(editor(Some(&d), col(4), &row[4], &row[4]), "happy"),
         // SQLite has no enum: a typed text column.
         Some(Editor::Typed(Kind::Plain)) => typed(Kind::Plain, &row[4], "happy").unwrap().unwrap(),
         other => panic!("{name}: {other:?}"),
@@ -83,8 +87,12 @@ async fn check(
     // Row 2: picking what's there, or leaving the text as it opened,
     // stages nothing; Set NULL does.
     let row = &loaded[1];
-    c.edit(row, 3, pick(editor(&d, col(3), &row[3], &row[3]), "true"))
-        .unwrap();
+    c.edit(
+        row,
+        3,
+        pick(editor(Some(&d), col(3), &row[3], &row[3]), "true"),
+    )
+    .unwrap();
     assert_eq!(typed(Kind::Plain, &row[1], "same"), Ok(None), "{name}");
     assert_eq!(
         typed(Kind::Number, &row[2], ""),
@@ -95,13 +103,13 @@ async fn check(
     c.edit(
         row,
         3,
-        pick(editor(&d, col(3), &row[3], &row[3]), "Set NULL"),
+        pick(editor(Some(&d), col(3), &row[3], &row[3]), "Set NULL"),
     )
     .unwrap();
     assert_eq!(c.updates().count(), 2, "{name}");
     // A date, JSON and a file's bytes, on row 2.
     for (i, text) in [(6, " 2026-12-10 09:00:00 "), (7, "{\"b\": [1, 2]}")] {
-        let Some(Editor::Typed(kind)) = editor(&d, col(i), &row[i], &row[i]) else {
+        let Some(Editor::Typed(kind)) = editor(Some(&d), col(i), &row[i], &row[i]) else {
             panic!("{name}: column {i} is typed");
         };
         c.edit(row, i, typed(kind, &row[i], text).unwrap().unwrap())
@@ -109,7 +117,7 @@ async fn check(
     }
     assert!(
         matches!(
-            editor(&d, col(5), &row[5], &row[5]),
+            editor(Some(&d), col(5), &row[5], &row[5]),
             Some(Editor::Binary { .. })
         ),
         "{name}"

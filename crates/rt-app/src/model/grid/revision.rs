@@ -28,8 +28,12 @@ pub struct Line {
     pub detail: String,
 }
 
-/// A value as a line shows it: NULL as the word, text cut to 30 characters.
+/// A value as a line shows it: NULL as the word, a document's absent
+/// field as "missing", text cut to 30 characters.
 fn shown(v: &Value) -> String {
+    if *v == Value::Missing {
+        return crate::model::grid::MISSING.into();
+    }
     // Only the start: lines are made every frame the revision shows.
     match v.grid_prefix(crate::model::text::SHOWN) {
         None => "NULL".into(),
@@ -137,6 +141,12 @@ mod tests {
 
     /// Deletes, then each changed cell row by row (a DEFAULT among them,
     /// in column order), then inserts; edits of a deleted row are no line.
+    #[test]
+    fn a_removed_field_is_missing() {
+        assert_eq!(shown(&Value::Missing), "missing");
+        assert_eq!(shown(&Value::Null), "NULL");
+    }
+
     #[test]
     fn numbered_in_run_order() {
         let names: Vec<String> = ["id", "customer", "notes"].map(String::from).to_vec();

@@ -436,23 +436,24 @@ fn editable(
     server: rt_core::ServerInfo,
     cx: &mut App,
 ) {
-    // A collection's documents are read only.
-    let Some(dialect) = rt_sql::Dialect::for_server(&server) else {
-        return;
-    };
+    // A collection's documents have no dialect: their fields are typed
+    // as BSON, and their key is `_id`.
+    let dialect = rt_sql::Dialect::for_server(&server);
     if schema.kind != rt_core::TableKind::Table {
         return;
     }
     // Copy As SQL INSERT: a table's rows, with or without a key.
-    data_grid::set_insert_into(
-        grid,
-        Some(data_grid::InsertInto {
-            dialect,
-            table: schema.table.clone(),
-            columns: schema.columns.clone(),
-        }),
-        cx,
-    );
+    if let Some(dialect) = dialect {
+        data_grid::set_insert_into(
+            grid,
+            Some(data_grid::InsertInto {
+                dialect,
+                table: schema.table.clone(),
+                columns: schema.columns.clone(),
+            }),
+            cx,
+        );
+    }
     let Some(key) = RowKey::for_table(schema).columns().map(<[String]>::to_vec) else {
         return;
     };

@@ -271,7 +271,9 @@ impl WorkspaceWindow {
                 }
                 // A statement the gate asks about (a function call it
                 // can't tell is a read).
-                EventKind::ConfirmRequired { statements, typed } => {
+                EventKind::ConfirmRequired {
+                    statements, typed, ..
+                } => {
                     let _ = this.update_in(cx, |this, window, cx| {
                         this.ask(job, statements, typed, None, window, cx)
                     });

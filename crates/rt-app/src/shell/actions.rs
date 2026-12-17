@@ -491,6 +491,8 @@ gpui_kit::actions!(
         SetDefault,
         /// An empty string in the selected text cells.
         SetEmptyString,
+        /// A document's field gone from the selected cells' documents.
+        RemoveField,
         /// Header menu: every hidden column back.
         ShowAllColumns,
         /// Header menu: measured widths, the table's order, nothing hidden.
@@ -635,6 +637,7 @@ pub mod label {
     pub const OPEN_REFERENCED_ROW: &str = "Open Referenced Row";
     pub const SET_DEFAULT: &str = "Set DEFAULT";
     pub const SET_EMPTY_STRING: &str = "Set Empty String";
+    pub const REMOVE_FIELD: &str = "Remove Field";
     pub const INSERT_ROW: &str = "Insert Row";
     pub const DUPLICATE_ROW: &str = "Duplicate Row";
     pub const DELETE_ROW: &str = "Delete Row";

@@ -338,6 +338,103 @@ pub fn row_document(names: &[String], row: &[crate::Value]) -> bson::Document {
         .collect()
 }
 
+/// The type an edit of a field writes: the loaded value's own (a string
+/// stays a string), else the field's one sampled type, else a string.
+/// `None` for a type typed text can't stand for (binary, timestamps,
+/// regular expressions…).
+pub fn edit_type(loaded: &crate::Value, field: &crate::ColumnType) -> Option<&'static str> {
+    use crate::Value;
+    let name = match loaded {
+        Value::Text(_) => "string",
+        Value::Bson(b) => b.type_name(),
+        Value::Null | Value::Missing => match field.engine_name.as_str() {
+            "mixed" | "null" => "string",
+            t => t,
+        },
+        Value::Bytes(_) | Value::Truncated { .. } => return None,
+    };
+    EDITABLE.iter().copied().find(|t| *t == name)
+}
+
+/// The types [`typed`] reads.
+const EDITABLE: &[&str] = &[
+    "string", "int", "long", "double", "decimal", "bool", "date", "objectId", "object", "array",
+];
+
+/// The text an editor opens with for a field's value: a number's digits,
+/// a date as RFC 3339, an id's hex, a document or an array as indented
+/// JSON; nothing for null or missing.
+pub fn edit_text(v: &crate::Value) -> String {
+    use crate::Value;
+    match v {
+        Value::Null | Value::Missing => String::new(),
+        Value::Text(t) => t.to_string(),
+        Value::Truncated { prefix, .. } => prefix.to_string(),
+        Value::Bytes(_) => String::new(),
+        Value::Bson(b) => match &b.0 {
+            Raw::Int32(n) => n.to_string(),
+            Raw::Int64(n) => n.to_string(),
+            Raw::Double(n) => n.to_string(),
+            Raw::Decimal128(n) => n.to_string(),
+            Raw::Boolean(x) => x.to_string(),
+            Raw::DateTime(d) => d.try_to_rfc3339_string().unwrap_or_else(|_| b.shell()),
+            Raw::ObjectId(id) => id.to_hex(),
+            _ => b.pretty(),
+        },
+    }
+}
+
+/// Text typed into a field of type `type_name` (as [`edit_type`] gave
+/// it) as the value it writes; the error names what it isn't.
+pub fn typed(type_name: &str, text: &str) -> Result<crate::Value, &'static str> {
+    use crate::Value;
+    let t = text.trim();
+    let raw = match type_name {
+        "string" => return Ok(Value::text(text)),
+        "int" => Raw::Int32(t.parse().map_err(|_| "Not an int (32-bit integer)")?),
+        "long" => Raw::Int64(t.parse().map_err(|_| "Not a long (64-bit integer)")?),
+        "double" => Raw::Double(
+            t.parse::<f64>()
+                .ok()
+                .filter(|_| !t.is_empty())
+                .ok_or("Not a number")?,
+        ),
+        "decimal" => Raw::Decimal128(t.parse().map_err(|_| "Not a decimal")?),
+        "bool" => Raw::Boolean(match t {
+            "true" => true,
+            "false" => false,
+            _ => return Err("Not true or false"),
+        }),
+        "date" => Raw::DateTime(date(t).ok_or("Not a date: 2024-05-01T09:30:00Z")?),
+        "objectId" => Raw::ObjectId(
+            bson::oid::ObjectId::parse_str(t).map_err(|_| "Not an ObjectId: 24 hex digits")?,
+        ),
+        "object" | "array" => {
+            let json: serde_json::Value = serde_json::from_str(text).map_err(|_| "Not JSON")?;
+            match (type_name, Raw::try_from(json)) {
+                ("object", Ok(d @ Raw::Document(_))) => d,
+                ("array", Ok(a @ Raw::Array(_))) => a,
+                ("object", _) => return Err("Not a JSON object"),
+                _ => return Err("Not a JSON array"),
+            }
+        }
+        _ => return Err("This type can't be typed"),
+    };
+    Ok(Value::bson(raw))
+}
+
+/// RFC 3339, or a day (midnight UTC), or a day and a time (UTC).
+fn date(t: &str) -> Option<bson::DateTime> {
+    if let Ok(d) = bson::DateTime::parse_rfc3339_str(t) {
+        return Some(d);
+    }
+    let full = match t.len() {
+        10 => format!("{t}T00:00:00Z"),
+        _ => format!("{}Z", t.replacen(' ', "T", 1)),
+    };
+    bson::DateTime::parse_rfc3339_str(full).ok()
+}
+
 /// One MongoDB database command, run as `runCommand` on `database`:
 /// `find`, `aggregate`, `count`, `listCollections`, `update`… Built only in
 /// rt-nosql; its values stay typed BSON, never spliced into text.
@@ -505,6 +602,53 @@ mod tests {
             c.text(),
             r#"use shop; db.runCommand({ find: "orders", limit: 2 })"#
         );
+    }
+
+    #[test]
+    fn edits_keep_the_fields_type() {
+        use crate::{ColumnType, Value};
+        let ty = |name: &str| ColumnType {
+            engine_name: name.into(),
+            category: category(name),
+        };
+        let int = Value::bson(Raw::Int32(4));
+        assert_eq!(edit_type(&int, &ty("mixed")), Some("int"));
+        assert_eq!(edit_type(&Value::text("x"), &ty("int")), Some("string"));
+        assert_eq!(edit_type(&Value::Missing, &ty("date")), Some("date"));
+        assert_eq!(edit_type(&Value::Null, &ty("mixed")), Some("string"));
+        let bin = Value::bson(Raw::Binary(bson::Binary {
+            subtype: bson::spec::BinarySubtype::Generic,
+            bytes: vec![1],
+        }));
+        assert_eq!(edit_type(&bin, &ty("binData")), None);
+        assert_eq!(typed("int", " 7 "), Ok(Value::bson(Raw::Int32(7))));
+        assert!(typed("int", "9000000000").is_err());
+        assert_eq!(
+            typed("long", "9000000000"),
+            Ok(Value::bson(Raw::Int64(9_000_000_000)))
+        );
+        assert_eq!(typed("string", " a "), Ok(Value::text(" a ")));
+        assert!(typed("double", "").is_err());
+        let when = Value::bson(Raw::DateTime(bson::DateTime::from_millis(
+            1_700_000_000_000,
+        )));
+        assert_eq!(edit_text(&when), "2023-11-14T22:13:20Z");
+        assert_eq!(typed("date", "2023-11-14T22:13:20Z"), Ok(when));
+        assert_eq!(
+            typed("date", "2024-05-01"),
+            Ok(Value::bson(Raw::DateTime(
+                bson::DateTime::parse_rfc3339_str("2024-05-01T00:00:00Z").unwrap()
+            )))
+        );
+        assert!(typed("objectId", "nope").is_err());
+        let obj = typed("object", r#"{"city": "Paris", "n": 2}"#).unwrap();
+        assert_eq!(
+            obj,
+            Value::bson(Raw::Document(doc! { "city": "Paris", "n": 2_i32 }))
+        );
+        assert!(edit_text(&obj).contains("\"city\": \"Paris\""));
+        assert!(typed("object", "[1]").is_err());
+        assert!(typed("array", "[1]").is_ok());
     }
 
     #[test]

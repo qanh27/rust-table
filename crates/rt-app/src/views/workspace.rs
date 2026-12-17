@@ -220,8 +220,11 @@ struct Confirming {
     typed: Option<(String, Entity<InputState>)>,
     _typing: Option<Subscription>,
     /// The `muted` line, where the job says more than its statements (an
-    /// import's rows).
+    /// import's rows). On a review sheet, the warning that the revision
+    /// can't be rolled back together: Issue then takes a second click.
     note: Option<String>,
+    /// That second click is next.
+    armed: bool,
 }
 
 /// A truncate or drop that failed.

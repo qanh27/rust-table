@@ -101,6 +101,7 @@ fn each_statement_row_under_each_mode() {
                         Some(&EventKind::ConfirmRequired {
                             statements: vec![sql.to_string()],
                             typed: None,
+                            note: None,
                         })
                     );
                     assert!(sent(fakes).is_empty(), "{sql}: sent before the answer");
@@ -389,7 +390,9 @@ fn every_write_path_goes_through_the_gate() {
                             );
                             continue;
                         }
-                        let Some(EventKind::ConfirmRequired { statements, typed }) = kinds.last()
+                        let Some(EventKind::ConfirmRequired {
+                            statements, typed, ..
+                        }) = kinds.last()
                         else {
                             panic!("{at}: not asked: {kinds:?}");
                         };

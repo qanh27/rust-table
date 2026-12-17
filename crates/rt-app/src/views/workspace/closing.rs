@@ -426,6 +426,7 @@ impl WorkspaceWindow {
             lines,
             line_being_edited,
             failed,
+            documents: d.editable().is_some_and(|e| e.dialect.is_none()),
         })
     }
 

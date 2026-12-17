@@ -52,6 +52,7 @@ impl WorkspaceWindow {
                 typed,
                 _typing,
                 note,
+                armed: false,
             }),
             window,
             cx,
@@ -127,6 +128,18 @@ impl WorkspaceWindow {
                 .and_then(Sheet::confirming)
                 .is_some_and(|c| Self::typed_ok(c, cx))
         {
+            return;
+        }
+        // A revision that can't be rolled back together: the first Issue
+        // arms the second.
+        if run
+            && let Some(Sheet::Confirming(c)) = self.sheet.as_mut()
+            && c.note.is_some()
+            && !c.armed
+            && self.issuing.as_ref().is_some_and(|i| i.job == c.job)
+        {
+            c.armed = true;
+            cx.notify();
             return;
         }
         let Some(c) = take_sheet(&mut self.sheet, Sheet::into_confirming) else {
@@ -223,6 +236,7 @@ impl WorkspaceWindow {
         };
         let Some(c) = self.ws.current() else { return };
         let connection = c.cfg.id;
+        let sql = c.runs_sql();
         // A run paused at the row cap is dropped first, as a new run does.
         if let Activity::Running {
             job,
@@ -280,8 +294,11 @@ impl WorkspaceWindow {
                 stopped: None,
                 effects: Effects::default(),
             });
-            let (table, columns, changes) = for_effects;
-            self.read_effects(sent, table, columns, changes, cx);
+            // Triggers and keys are a SQL table's.
+            if sql {
+                let (table, columns, changes) = for_effects;
+                self.read_effects(sent, table, columns, changes, cx);
+            }
         }
     }
 
@@ -580,6 +597,9 @@ impl WorkspaceWindow {
             .iter()
             .find(|k| k.cfg.id == i.connection)?;
         let production = conn.cfg.env == rt_core::EnvTag::Production;
+        let documents = !conn.runs_sql();
+        // Set only where the server can't roll the revision back together.
+        let alone = c.note.as_ref().filter(|_| documents);
         let revision = self.revision_number_of(i.connection);
         let n = i.lines.len();
         let notes = Self::effect_notes(i);
@@ -639,20 +659,45 @@ impl WorkspaceWindow {
             production,
             aside: Some(only.into_any_element()),
             width: 760.,
-            extra: Some(("Copy SQL".into(), Box::new(CopyRevisionSql))),
+            extra: Some((
+                if documents { "Copy" } else { "Copy SQL" }.into(),
+                Box::new(CopyRevisionSql),
+            )),
             ..ConfirmDialog::new(
                 format!("Issue revision {revision} to {}", conn.cfg.name).into(),
                 format!(
-                    "{} · {} · {} · all or nothing: one failing line rolls the whole revision back",
+                    "{} · {} · {} · {}",
                     env_label(conn.cfg.env),
                     crate::model::text::plural(n as u64, "line"),
-                    i.table
+                    i.table,
+                    if alone.is_some() {
+                        "saved one document at a time"
+                    } else {
+                        "all or nothing: one failing line rolls the whole revision back"
+                    }
                 )
                 .into(),
                 div()
                     .id("review-rows")
                     .max_h(window.viewport_size().height * 0.6)
                     .overflow_y_scroll()
+                    .when_some(alone, |d, note| {
+                        d.child(
+                            div()
+                                .pb(px(metrics::SPACE[3]))
+                                .text_color(color(p.warn))
+                                .child(note.clone())
+                                .when(c.armed, |d| {
+                                    d.child(
+                                        div()
+                                            .font(crate::shell::fonts::ui(FontWeight::BOLD))
+                                            .child(
+                                                "Click Issue without rollback to save them anyway.",
+                                            ),
+                                    )
+                                }),
+                        )
+                    })
                     .when(!notes.is_empty(), |d| {
                         d.child(
                             div()
@@ -669,10 +714,10 @@ impl WorkspaceWindow {
                     })
                     .children(rows)
                     .into_any_element(),
-                if production {
-                    "Issue on production"
-                } else {
-                    "Issue revision"
+                match (alone.is_some() && c.armed, production) {
+                    (true, _) => "Issue without rollback",
+                    (false, true) => "Issue on production",
+                    (false, false) => "Issue revision",
                 }
                 .into(),
             )

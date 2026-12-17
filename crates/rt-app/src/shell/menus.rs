@@ -130,6 +130,7 @@ pub fn menus() -> Vec<Menu> {
                 item(label::SET_NULL, SetNull),
                 item(label::SET_DEFAULT, SetDefault),
                 item(label::SET_EMPTY_STRING, SetEmptyString),
+                item(label::REMOVE_FIELD, RemoveField),
                 sep(),
                 item("Add Filter", AddFilter),
                 item("Apply Filters", ApplyFilters),
