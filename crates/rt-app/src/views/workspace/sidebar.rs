@@ -198,6 +198,8 @@ impl WorkspaceWindow {
                 };
                 let focus = self.sidebar_focus.clone();
                 let kind = o.kind;
+                // A collection takes documents (JSON, JSON Lines or CSV).
+                let documents = self.ws.current().is_some_and(|c| !c.runs_sql());
                 row.px(px(metrics::SPACE[5]))
                     .gap(px(metrics::SPACE[2]))
                     .cursor_pointer()
@@ -260,13 +262,21 @@ impl WorkspaceWindow {
                             _ => menu,
                         };
                         // Rows go into a table only.
-                        let menu = if kind == rt_core::ObjectKind::Table {
-                            menu.menu("Import CSV…", Box::new(ImportCsv))
-                        } else {
-                            menu
+                        let menu = match (kind, documents) {
+                            (rt_core::ObjectKind::Table, false) => {
+                                menu.menu("Import CSV…", Box::new(ImportCsv))
+                            }
+                            (rt_core::ObjectKind::Table, true) => {
+                                menu.menu("Import…", Box::new(ImportCsv))
+                            }
+                            _ => menu,
                         };
                         // What can be emptied or dropped.
                         match kind {
+                            rt_core::ObjectKind::Table if documents => menu
+                                .separator()
+                                .menu("Truncate Collection…", Box::new(TruncateTable))
+                                .menu("Drop Collection…", Box::new(DropObject)),
                             rt_core::ObjectKind::Table => menu
                                 .separator()
                                 .menu("Truncate Table…", Box::new(TruncateTable))

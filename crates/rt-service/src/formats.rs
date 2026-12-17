@@ -176,11 +176,30 @@ fn json_row(
     row: &[Value],
     first: bool,
 ) -> io::Result<()> {
-    out.write_all(if first { b"\n{" } else { b",\n{" })?;
-    for (i, (c, v)) in columns.iter().zip(row).enumerate() {
-        if i > 0 {
+    out.write_all(if first { b"\n" } else { b",\n" })?;
+    json_object(out, columns, row)
+}
+
+/// A whole document's row: its one value as relaxed Extended JSON.
+fn whole_row(out: &mut impl Write, row: &[Value]) -> io::Result<()> {
+    match row.first() {
+        Some(v @ Value::Bson(_)) => json_value(out, TypeCategory::Other, v),
+        _ => out.write_all(b"{}"),
+    }
+}
+
+/// `{"name":value,…}`; a field missing from a document is left out.
+fn json_object(out: &mut impl Write, columns: &[ColumnMeta], row: &[Value]) -> io::Result<()> {
+    out.write_all(b"{")?;
+    let mut any = false;
+    for (c, v) in columns.iter().zip(row) {
+        if *v == Value::Missing {
+            continue;
+        }
+        if any {
             out.write_all(b",")?;
         }
+        any = true;
         json_string(out, &c.name)?;
         out.write_all(b":")?;
         json_value(out, c.ty.category, v)?;
@@ -382,7 +401,7 @@ pub fn copy(
         ddl: None,
         after: Vec::new(),
     });
-    let mut e = Export::new(Box::new(buf.clone()), format, plan);
+    let mut e = Export::new(Box::new(buf.clone()), format, plan, false);
     e.start()?;
     e.columns(columns)?;
     e.rows(rows)?;
@@ -401,6 +420,8 @@ pub fn copy(
 pub enum Format {
     Csv(CsvOptions),
     Json,
+    /// One JSON object per line.
+    JsonLines,
     Insert(InsertOptions),
 }
 
@@ -476,6 +497,9 @@ pub(crate) struct Export {
     insert: Option<Inserting>,
     /// The first result ended: the rest are skipped.
     done: bool,
+    /// Each row's one value is a whole document (`rt_nosql::browse::whole`),
+    /// written as it is in JSON and JSON Lines.
+    whole: bool,
     pub rows: u64,
 }
 
@@ -491,10 +515,16 @@ struct Inserting {
 
 impl Export {
     /// `plan` is needed for `Format::Insert`, and only there.
-    pub fn new(out: Box<dyn Write + Send>, format: Format, plan: Option<InsertPlan>) -> Export {
+    pub fn new(
+        out: Box<dyn Write + Send>,
+        format: Format,
+        plan: Option<InsertPlan>,
+        whole: bool,
+    ) -> Export {
         Export {
             out,
             format,
+            whole,
             columns: None,
             insert: plan.map(|plan| Inserting {
                 plan,
@@ -531,6 +561,7 @@ impl Export {
         match &self.format {
             Format::Csv(opts) => csv_header(&mut self.out, &columns, opts)?,
             Format::Json => self.out.write_all(b"[")?,
+            Format::JsonLines => {}
             Format::Insert(_) => {
                 let i = self.insert.as_mut().ok_or_else(no_plan)?;
                 let all: Vec<Column> = columns
@@ -554,7 +585,23 @@ impl Export {
             Format::Csv(opts) => csv_rows(&mut self.out, opts, batch)?,
             Format::Json => {
                 for (i, row) in batch.iter().enumerate() {
-                    json_row(&mut self.out, columns, row, self.rows == 0 && i == 0)?;
+                    let first = self.rows == 0 && i == 0;
+                    if self.whole {
+                        self.out.write_all(if first { b"\n" } else { b",\n" })?;
+                        whole_row(&mut self.out, row)?;
+                    } else {
+                        json_row(&mut self.out, columns, row, first)?;
+                    }
+                }
+            }
+            Format::JsonLines => {
+                for row in batch {
+                    if self.whole {
+                        whole_row(&mut self.out, row)?;
+                    } else {
+                        json_object(&mut self.out, columns, row)?;
+                    }
+                    self.out.write_all(b"\n")?;
                 }
             }
             Format::Insert(opts) => {
@@ -841,6 +888,7 @@ mod tests {
             Box::new(buf.clone()),
             Format::Csv(CsvOptions::default()),
             None,
+            false,
         );
         // Rows before any columns (a notice, a count) aren't a result.
         assert!(!e.rows(&[vec![Value::text("0")]]).unwrap());
@@ -856,6 +904,50 @@ mod tests {
         assert_eq!(e.rows, 2);
         e.finish().unwrap();
         assert_eq!(buf.0.lock().unwrap().as_slice(), b"a\n1\n2\n");
+    }
+
+    /// JSON Lines: an object a line, a missing field left out; whole
+    /// documents written as they are, in JSON Lines and in a JSON array.
+    #[test]
+    fn json_lines_and_whole_documents() {
+        use rt_core::document::bson::{Bson, doc};
+        let written =
+            |format: Format, whole: bool, columns: Vec<ColumnMeta>, rows: &[Vec<Value>]| {
+                let buf = Buffer::default();
+                let mut e = Export::new(Box::new(buf.clone()), format, None, whole);
+                e.start().unwrap();
+                e.columns(Arc::from(columns)).unwrap();
+                e.rows(rows).unwrap();
+                e.finish().unwrap();
+                String::from_utf8(buf.0.lock().unwrap().clone()).unwrap()
+            };
+        let fields = vec![
+            column("id", TypeCategory::Numeric),
+            column("name", TypeCategory::Text),
+        ];
+        let rows = [
+            vec![Value::text("1"), Value::text("a")],
+            vec![Value::text("2"), Value::Missing],
+        ];
+        assert_eq!(
+            written(Format::JsonLines, false, fields, &rows),
+            "{\"id\":1,\"name\":\"a\"}\n{\"id\":2}\n"
+        );
+        let docs = [
+            vec![Value::bson(Bson::Document(
+                doc! { "_id": 1, "tags": ["x"] },
+            ))],
+            vec![Value::bson(Bson::Document(doc! { "_id": 2, "late": true }))],
+        ];
+        let one = vec![column("document", TypeCategory::Json)];
+        assert_eq!(
+            written(Format::JsonLines, true, one.clone(), &docs),
+            "{\"_id\":1,\"tags\":[\"x\"]}\n{\"_id\":2,\"late\":true}\n"
+        );
+        assert_eq!(
+            written(Format::Json, true, one, &docs),
+            "[\n{\"_id\":1,\"tags\":[\"x\"]},\n{\"_id\":2,\"late\":true}\n]\n"
+        );
     }
 
     /// A Markdown table for a document.

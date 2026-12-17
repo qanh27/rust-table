@@ -40,6 +40,7 @@ impl WorkspaceWindow {
             handle,
             source,
             table: Some(table),
+            documents: !c.runs_sql(),
         };
         self.open_export(target, window, cx);
     }
@@ -80,6 +81,7 @@ impl WorkspaceWindow {
                     key: key_columns,
                 }),
                 table: Some(table),
+                documents: !c.runs_sql(),
             }
         } else {
             let Some(out) = self.current_sql().and_then(|t| t.output.as_ref()) else {
@@ -104,6 +106,7 @@ impl WorkspaceWindow {
                     params: Vec::new(),
                 },
                 table: g.table.clone(),
+                documents: !c.runs_sql(),
             }
         };
         self.open_export(target, window, cx);
@@ -115,10 +118,15 @@ impl WorkspaceWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // A result with no table can't take SQL: CSV instead.
-        if t.table.is_none() && self.export_draft.kind == crate::model::transfer::export::Kind::Sql
-        {
-            self.export_draft.kind = crate::model::transfer::export::Kind::Csv;
+        // A result with no table can't take SQL: CSV instead; documents
+        // JSON.
+        use crate::model::transfer::export::Kind;
+        if self.export_draft.kind == Kind::Sql {
+            if t.documents {
+                self.export_draft.kind = Kind::Json;
+            } else if t.table.is_none() {
+                self.export_draft.kind = Kind::Csv;
+            }
         }
         let focus = cx.focus_handle();
         let batch = cx.new(|cx| InputState::new(window, cx));
@@ -172,7 +180,7 @@ impl WorkspaceWindow {
     ) -> Option<rt_service::formats::Format> {
         let mut d = self.export_draft.clone();
         d.batch = s.batch.read(cx).value().to_string();
-        d.format(s.target.table.as_ref())
+        d.format(s.target.table.as_ref().filter(|_| !s.target.documents))
     }
 
     /// Closes the sheet, keeping its batch field's text for the next.
@@ -378,11 +386,17 @@ impl WorkspaceWindow {
                 ("CSV", d.kind == Kind::Csv, choice(C::Kind(Kind::Csv))),
                 ("JSON", d.kind == Kind::Json, choice(C::Kind(Kind::Json))),
                 (
+                    "JSON Lines",
+                    d.kind == Kind::JsonLines,
+                    choice(C::Kind(Kind::JsonLines)),
+                ),
+                (
                     "SQL",
                     d.kind == Kind::Sql,
                     s.target
                         .table
                         .as_ref()
+                        .filter(|_| !s.target.documents)
                         .and_then(|_| choice(C::Kind(Kind::Sql))),
                 ),
             ],
@@ -393,7 +407,7 @@ impl WorkspaceWindow {
             .flex_col()
             .gap(px(metrics::SPACE[3]))
             .child(sheet_row("Format", kinds.into_any_element(), p));
-        if s.target.table.is_none() {
+        if s.target.table.is_none() && !s.target.documents {
             body = body.child(
                 div()
                     .text_color(color(p.muted))
@@ -407,10 +421,27 @@ impl WorkspaceWindow {
                 |c| Box::new(ExportChoice(C::Csv(c))),
                 p,
             )),
-            Kind::Json => body.child(div().text_color(color(p.muted)).child(
-                "An array of objects, one per row. Numbers as the server writes them; \
-                 binary as base64.",
-            )),
+            Kind::Json | Kind::JsonLines => {
+                let what = match (d.kind, s.target.documents) {
+                    (Kind::Json, false) => {
+                        "An array of objects, one per row. Numbers as the server writes them; \
+                         binary as base64."
+                    }
+                    (_, false) => {
+                        "One object per line, one per row. Numbers as the server writes them; \
+                         binary as base64."
+                    }
+                    (Kind::Json, true) => {
+                        "An array of the documents, each whole, as relaxed Extended JSON \
+                         ({\"$oid\": …}, {\"$date\": …})."
+                    }
+                    (_, true) => {
+                        "One document per line, each whole, as relaxed Extended JSON \
+                         ({\"$oid\": …}, {\"$date\": …})."
+                    }
+                };
+                body.child(div().text_color(color(p.muted)).child(what))
+            }
             Kind::Sql => body
                 .child(sheet_row(
                     "Rows per INSERT",

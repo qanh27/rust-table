@@ -178,20 +178,26 @@ fn a_collection_is_browsed_as_a_table() {
                 Some(rt_core::CUT_OVER + 10)
             );
 
-            // SQL isn't a statement here, and the overview's reads aren't taken.
+            // SQL isn't a statement here.
             let kinds = until_end(events, service.submit(s, query("SELECT 1"))).await;
             assert!(
                 matches!(kinds.last(), Some(EventKind::Failed(_))),
                 "{kinds:?}"
             );
-            let refused = CatalogRequest::Relations {
+            // The overview's relations: collections keyed by `_id`, views
+            // on their source.
+            let request = CatalogRequest::Relations {
                 database: db.name.clone(),
             };
-            let kinds = until_end(events, service.load(c.connection, refused)).await;
-            assert!(
-                matches!(kinds.last(), Some(EventKind::Failed(_))),
-                "{kinds:?}"
-            );
+            let kinds = until_end(events, service.load(c.connection, request)).await;
+            let Some(EventKind::Catalog(CatalogData::Relations(r))) =
+                kinds.iter().find(|k| matches!(k, EventKind::Catalog(_)))
+            else {
+                panic!("{kinds:?}")
+            };
+            assert_eq!(r.tables.len(), 1);
+            assert_eq!(r.tables[0].primary_key, Some(vec!["_id".to_string()]));
+            assert_eq!(r.views[0].tables[0].name, "people");
         });
     }
 }
@@ -467,6 +473,203 @@ fn shell_statements_run() {
             assert_eq!(kinds.last(), Some(&EventKind::Finished), "{kinds:?}");
             assert!(kinds.contains(&EventKind::SchemaChanged), "{kinds:?}");
             assert!(documents(db, "orders").is_empty());
+        });
+    }
+}
+
+/// A collection exported as JSON Lines and JSON keeps each document whole
+/// (a field first seen late included) and its types (relaxed Extended
+/// JSON: a long past 32 bits stays one); CSV takes the
+/// fields. JSON Lines and CSV import back in order, typed; a bad line
+/// fails it before anything is sent; a document the server refuses stops
+/// it there, those before it in. Truncate… and Drop… of a collection.
+#[test]
+fn documents_are_exported_and_imported() {
+    for db in servers() {
+        let id = ObjectId::parse_str("65a1b2c3d4e5f60718293a4b").unwrap();
+        let when = bson::DateTime::from_millis(1_700_000_000_000);
+        let docs = vec![
+            doc! { "_id": id, "name": "Ada", "born": 1815, "at": when, "address": { "city": "London" } },
+            doc! { "_id": 2, "name": "Grace", "born": Bson::Int64(3_000_000_000) },
+            doc! { "_id": 3, "name": "Alan", "late": true },
+        ];
+        db.insert("people", docs.clone()).unwrap();
+        on_server(Some(db), None, async |service, events, c, db| {
+            let dir = std::env::temp_dir().join(format!("rt-mongo-{}", ObjectId::new()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let table = TableRef {
+                database: Some(db.name.clone()),
+                schema: None,
+                name: "people".into(),
+            };
+            let source = || {
+                rt_service::Exported::Table(Rows {
+                    table: table.clone(),
+                    filters: Filters::default(),
+                    sort: vec![],
+                    key: vec![],
+                })
+            };
+            let export = |name: &str, format| {
+                let path = dir.join(name);
+                (
+                    service.export_from(c.connection, source(), path.clone(), format),
+                    path,
+                )
+            };
+            let (job, lines) = export("people.jsonl", rt_service::formats::Format::JsonLines);
+            let kinds = until_end(events, job).await;
+            assert_eq!(kinds.last(), Some(&EventKind::Finished), "{kinds:?}");
+            let text = std::fs::read_to_string(&lines).unwrap();
+            let read: Vec<bson::Document> = text
+                .lines()
+                .map(|l| {
+                    let v: serde_json::Value = serde_json::from_str(l).unwrap();
+                    bson::Document::try_from(
+                        serde_json::from_value::<serde_json::Map<_, _>>(v).unwrap(),
+                    )
+                    .unwrap()
+                })
+                .collect();
+            assert_eq!(read.len(), 3, "{text}");
+            // In `_id` order: numbers sort before ObjectIds.
+            assert_eq!(read[1].get_bool("late"), Ok(true), "{text}");
+            assert!(text.lines().nth(2).unwrap().contains("\"$oid\""), "{text}");
+            let (job, array) = export("people.json", rt_service::formats::Format::Json);
+            until_end(events, job).await;
+            let all: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&array).unwrap()).unwrap();
+            assert_eq!(all.as_array().map(Vec::len), Some(3));
+            let (job, csv) = export(
+                "people.csv",
+                rt_service::formats::Format::Csv(Default::default()),
+            );
+            until_end(events, job).await;
+            let csv_text = std::fs::read_to_string(&csv).unwrap();
+            assert!(
+                csv_text.starts_with("_id,name,born,late,at,address\n"),
+                "{csv_text}"
+            );
+
+            // JSON Lines back in: the same documents, types and all.
+            let into = |name: &str, path: &std::path::Path| rt_service::import::DocPlan {
+                collection: TableRef {
+                    name: name.into(),
+                    ..table.clone()
+                },
+                path: path.to_path_buf(),
+            };
+            let kinds = until_end(
+                events,
+                service.import_documents(c.connection, into("copy", &lines)),
+            )
+            .await;
+            assert!(
+                kinds.contains(&EventKind::Imported {
+                    rows: 3,
+                    skipped: 0
+                }),
+                "{kinds:?}"
+            );
+            assert_eq!(documents(db, "copy"), documents(db, "people"));
+
+            // CSV: typed by its text, empty fields left out.
+            let file = dir.join("in.csv");
+            std::fs::write(&file, "name,age,ok\nAda,36,true\n\"7\",,false\nBo,2.5,x\n").unwrap();
+            let kinds = until_end(
+                events,
+                service.import_documents(c.connection, into("csv", &file)),
+            )
+            .await;
+            assert!(
+                kinds.contains(&EventKind::Imported {
+                    rows: 3,
+                    skipped: 0
+                }),
+                "{kinds:?}"
+            );
+            let got: Vec<bson::Document> = documents(db, "csv")
+                .into_iter()
+                .map(|mut d| {
+                    d.remove("_id");
+                    d
+                })
+                .collect();
+            assert_eq!(
+                got,
+                [
+                    doc! { "name": "Ada", "age": 36, "ok": true },
+                    doc! { "name": "7", "ok": false },
+                    doc! { "name": "Bo", "age": 2.5, "ok": "x" },
+                ]
+            );
+
+            // A line that isn't JSON: found while counting, nothing sent.
+            let bad = dir.join("bad.jsonl");
+            std::fs::write(&bad, "{\"a\": 1}\n{oops}\n{\"a\": 3}\n").unwrap();
+            let kinds = until_end(
+                events,
+                service.import_documents(c.connection, into("bad", &bad)),
+            )
+            .await;
+            let Some(EventKind::Failed(e)) = kinds.last() else {
+                panic!("{kinds:?}")
+            };
+            assert!(e.to_string().contains("Line 2 isn't JSON"), "{e}");
+            assert!(documents(db, "bad").is_empty());
+
+            // A duplicate _id: the server stops there; those before stay.
+            let dup = dir.join("dup.jsonl");
+            std::fs::write(
+                &dup,
+                "{\"_id\": 10}\n{\"_id\": 11}\n{\"_id\": 10}\n{\"_id\": 12}\n",
+            )
+            .unwrap();
+            let kinds = until_end(
+                events,
+                service.import_documents(c.connection, into("dup", &dup)),
+            )
+            .await;
+            assert!(
+                kinds.contains(&EventKind::ImportStopped { row: 3, kept: 2 }),
+                "{kinds:?}"
+            );
+            assert_eq!(documents(db, "dup").len(), 2);
+
+            // Truncate… empties a collection, Drop… removes it; both asked.
+            let destroy = |name: &str, op| {
+                let t = TableRef {
+                    name: name.into(),
+                    ..table.clone()
+                };
+                service.destroy(c.connection, t, rt_core::TableKind::Table, op)
+            };
+            let kinds = confirmed(
+                service,
+                events,
+                destroy("dup", rt_service::Destroy::Truncate),
+            )
+            .await;
+            assert_eq!(kinds.last(), Some(&EventKind::Finished), "{kinds:?}");
+            assert!(documents(db, "dup").is_empty());
+            let kinds = confirmed(service, events, destroy("csv", rt_service::Destroy::Drop)).await;
+            assert!(kinds.contains(&EventKind::SchemaChanged), "{kinds:?}");
+            let left = db
+                .command(doc! { "listCollections": 1, "nameOnly": true })
+                .unwrap();
+            let names: Vec<&str> = left
+                .get_document("cursor")
+                .unwrap()
+                .get_array("firstBatch")
+                .unwrap()
+                .iter()
+                .filter_map(|c| c.as_document()?.get_str("name").ok())
+                .collect();
+            assert!(
+                names.contains(&"dup") && !names.contains(&"csv"),
+                "{names:?}"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
         });
     }
 }

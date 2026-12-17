@@ -2,7 +2,8 @@
 //! shell form, absent fields as "missing", and the cell viewer on a nested
 //! document; then edited: a field typed as its type, a field removed, the
 //! review sheet, and the documents saved; then the query tab: shell
-//! statements run, a write's count, a drop asked about, an unsupported call.
+//! statements run, a write's count, a drop asked about, an unsupported call;
+//! then the collection's Structure: sampled fields, indexes, its shell DDL.
 
 use super::*;
 
@@ -32,6 +33,26 @@ pub(super) fn documents_flow() -> Vec<PathBuf> {
         ],
     )
     .unwrap();
+    // For the overview: players refer to teams by ObjectId; a view reads teams.
+    let (red, blue) = (ObjectId::new(), ObjectId::new());
+    db.insert(
+        "teams",
+        vec![
+            doc! { "_id": red, "name": "Red" },
+            doc! { "_id": blue, "name": "Blue" },
+        ],
+    )
+    .unwrap();
+    db.insert(
+        "players",
+        vec![
+            doc! { "name": "Kim", "team_id": red },
+            doc! { "name": "Lee", "team_id": blue },
+        ],
+    )
+    .unwrap();
+    db.command(doc! { "create": "red_teams", "viewOn": "teams", "pipeline": [{ "$match": { "name": "Red" } }] })
+        .unwrap();
     let (mut cfg, password) = db.config().unwrap();
     cfg.name = "documents".into();
     let mut shots = Vec::new();
@@ -287,6 +308,155 @@ pub(super) fn documents_flow() -> Vec<PathBuf> {
         matches!(&failure, Some((class, None, None)) if class == "The statement failed."),
         "{failure:?}"
     );
+    // An index made from the tab shows in the collection's Structure,
+    // with the sampled fields and the shell calls that make it.
+    type_and(
+        &mut cx,
+        "db.people.createIndex({ born: -1 }, { sparse: true })",
+        "cmd-enter",
+    );
+    wait_for(&mut cx, "the index", &idle);
+    assert_eq!(
+        cx.update(|cx| w.read(cx).run_messages()),
+        ["db.people.createIndex({ born: -1 }, { sparse: true }) — Done"]
+    );
+    in_window(&mut cx, &|w, _, cx| {
+        w.open_object(ObjectKind::Table, None, "people", cx)
+    });
+    in_window(&mut cx, &|w, _, cx| w.set_structure(true, cx));
+    wait_for(&mut cx, "the collection's DDL", &|cx| {
+        cx.update(|cx| w.read(cx).structure_ddl().is_some())
+    });
+    let sections = cx.update(|cx| w.read(cx).structure_sections(cx));
+    let t = |s: &str| Some(s.to_string());
+    let section = |title: &str| {
+        sections
+            .iter()
+            .find(|(t, _)| *t == title)
+            .map(|(_, rows)| rows.clone())
+            .unwrap_or_default()
+    };
+    let born = section("COLUMNS")
+        .into_iter()
+        .find(|r| r[0] == t("born"))
+        .unwrap();
+    assert_eq!(born[1], t("mixed"), "{born:?}");
+    assert!(
+        born[5].as_deref().is_some_and(|c| c.starts_with("in 75%")),
+        "{born:?}"
+    );
+    let indexes = section("INDEXES");
+    assert_eq!(indexes.len(), 2, "{indexes:?}");
+    assert_eq!(
+        indexes[1][..4],
+        [t("born_-1"), t("born -1"), t(""), t("sparse")]
+    );
+    let ddl = cx
+        .update(|cx| {
+            w.read(cx)
+                .structure_ddl()
+                .and_then(|d| d.ok())
+                .map(str::to_string)
+        })
+        .expect("the DDL");
+    assert_eq!(
+        ddl,
+        "db.createCollection(\"people\")\n\
+         db.people.createIndex({ born: -1 }, { name: \"born_-1\", sparse: true })\n"
+    );
+    shots.extend(shot(&mut cx, handle, "documents-structure"));
+
+    // Export… offers JSON Lines and no SQL; each document is written whole.
+    use rt_app::model::transfer::export::{Choice, Kind};
+    use rt_app::shell::actions::{ExportChoice, ExportObject};
+    use rt_service::formats::Format;
+    let dir = std::env::temp_dir().join(format!("rt-documents-{}", ObjectId::new()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cell = |cx: &mut HeadlessAppContext| cx.update(|cx| w.read(cx).import_cell());
+    let sheet = |cx: &mut HeadlessAppContext| cx.update(|cx| w.read(cx).export_sheet(cx));
+    in_window(&mut cx, &|w, window, cx| {
+        w.select_object("people", cx);
+        w.focus_sidebar(window, cx);
+    });
+    act(&mut cx, Box::new(ExportObject));
+    act(&mut cx, Box::new(ExportChoice(Choice::Kind(Kind::Sql))));
+    assert_eq!(
+        sheet(&mut cx).and_then(|s| s.2),
+        None,
+        "no SQL for documents"
+    );
+    act(
+        &mut cx,
+        Box::new(ExportChoice(Choice::Kind(Kind::JsonLines))),
+    );
+    assert_eq!(sheet(&mut cx).and_then(|s| s.2), Some(Format::JsonLines));
+    let lines = dir.join("people.jsonl");
+    in_window(&mut cx, &|w, window, cx| {
+        w.export_to(lines.clone(), window, cx)
+    });
+    let exported = |cx: &mut HeadlessAppContext| cx.update(|cx| w.read(cx).export_cell());
+    wait_for(&mut cx, "the export", &|cx| {
+        exported(cx).is_some_and(|t| t.ends_with("· done"))
+    });
+    let text = std::fs::read_to_string(&lines).unwrap();
+    assert_eq!(text.lines().count(), 4, "{text}");
+    assert!(
+        text.contains("{\"$oid\":\"65a1b2c3d4e5f60718293a4b\"}"),
+        "{text}"
+    );
+
+    // Import… reads a JSON Lines file into the collection, no sheet.
+    let more = dir.join("more.jsonl");
+    std::fs::write(
+        &more,
+        "{\"name\": \"Barbara\"}\n{\"name\": \"Frances\", \"born\": 1932}\n",
+    )
+    .unwrap();
+    in_window(&mut cx, &|w, window, cx| {
+        w.select_object("people", cx);
+        w.focus_sidebar(window, cx);
+        w.import_file(more.clone(), window, cx);
+    });
+    wait_for(&mut cx, "the import", &|cx| {
+        cell(cx).is_some_and(|c| c.ends_with("imported"))
+    });
+    assert_eq!(
+        cell(&mut cx).as_deref(),
+        Some("more.jsonl · 2 rows imported")
+    );
+    assert_eq!(
+        db.command(doc! { "count": "people" }).unwrap().get_i32("n"),
+        Ok(6)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Overview: collections as cards, players → teams inferred from the
+    // sampled ObjectIds, the view drawn from teams.
+    use rt_app::model::overview::graph::EdgeKind;
+    act(&mut cx, Box::new(rt_app::shell::actions::OpenOverview));
+    wait_for(&mut cx, "the map", &|cx| {
+        cx.update(|cx| {
+            w.read(cx).overview_map().is_some_and(|(g, ready)| {
+                ready && g.edges.iter().any(|e| e.kind == EdgeKind::Inferred)
+            })
+        })
+    });
+    let (graph, _) = cx.update(|cx| w.read(cx).overview_map()).unwrap();
+    let name = |i: usize| graph.nodes[i].name.as_str();
+    let mut edges: Vec<(EdgeKind, &str, &str)> = graph
+        .edges
+        .iter()
+        .map(|e| (e.kind, name(e.from), name(e.to)))
+        .collect();
+    edges.sort_by_key(|e| (e.1, e.2));
+    assert_eq!(
+        edges,
+        [
+            (EdgeKind::Inferred, "players", "teams"),
+            (EdgeKind::View, "red_teams", "teams"),
+        ]
+    );
+    shots.extend(shot(&mut cx, handle, "documents-overview"));
     drop(db);
     shots
 }

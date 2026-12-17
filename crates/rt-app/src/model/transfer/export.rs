@@ -15,6 +15,8 @@ use serde::Deserialize;
 pub enum Kind {
     Csv,
     Json,
+    /// One JSON object per line.
+    JsonLines,
     Sql,
 }
 
@@ -23,6 +25,7 @@ impl Kind {
         match self {
             Kind::Csv => "csv",
             Kind::Json => "json",
+            Kind::JsonLines => "jsonl",
             Kind::Sql => "sql",
         }
     }
@@ -123,6 +126,7 @@ impl Draft {
         Some(match self.kind {
             Kind::Csv => Format::Csv(self.csv.clone()),
             Kind::Json => Format::Json,
+            Kind::JsonLines => Format::JsonLines,
             Kind::Sql => Format::Insert(InsertOptions {
                 table: table?.clone(),
                 batch: self.batch()?,
@@ -373,6 +377,10 @@ mod tests {
         );
         d.choose(&Choice::Kind(Kind::Json));
         assert_eq!(d.format(None), Some(Format::Json));
+        d.choose(&Choice::Kind(Kind::JsonLines));
+        assert_eq!(d.format(None), Some(Format::JsonLines));
+        assert_eq!(d.file_name("people"), "people.jsonl");
+        d.choose(&Choice::Kind(Kind::Json));
         assert_eq!(d.file_name("orders"), "orders.json");
         // SQL needs a table and a batch in range.
         d.choose(&Choice::Kind(Kind::Sql));

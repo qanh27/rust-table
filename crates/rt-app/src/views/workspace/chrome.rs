@@ -317,20 +317,29 @@ impl WorkspaceWindow {
             .children(crumb)
             // Toolbar: the ghost SQL button opens a SQL tab (⌘E); Overview, the
             // database's map and objects. A document connection's is "Query",
-            // a tab of shell statements.
+            // a tab of shell statements, and its map's links are inferred.
             .when(
                 self.ws
                     .current()
                     .is_some_and(|c| c.is_connected() && !c.runs_sql()),
                 |d| {
-                    d.child(div().w(px(metrics::SPACE[2]))).child(button(
-                        "new-sql-tab",
-                        "Query",
-                        Some(icon(ObjectKind::Sql)),
-                        ButtonKind::Ghost,
-                        Box::new(NewSqlTab),
-                        p,
-                    ))
+                    d.child(div().w(px(metrics::SPACE[2])))
+                        .child(button(
+                            "new-sql-tab",
+                            "Query",
+                            Some(icon(ObjectKind::Sql)),
+                            ButtonKind::Ghost,
+                            Box::new(NewSqlTab),
+                            p,
+                        ))
+                        .child(button(
+                            "open-overview",
+                            "Overview",
+                            Some(icon(ObjectKind::Overview)),
+                            ButtonKind::Ghost,
+                            Box::new(OpenOverview),
+                            p,
+                        ))
                 },
             )
             .when(self.ws.current().is_some_and(|c| c.runs_sql()), |d| {

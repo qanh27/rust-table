@@ -88,6 +88,12 @@ pub enum Job {
     /// timeout. Its rows are internal in the query log (one entry per row
     /// would bury the user's own statements).
     Import(crate::import::Plan),
+    /// A file's documents inserted into a MongoDB collection, in order,
+    /// [`DOC_BATCH`](crate::import::DOC_BATCH) to a command. Gated as an
+    /// import; `Counted`, `Progress`, then `Imported`, or `ImportStopped`
+    /// naming the document it stopped at and how many went in (there is
+    /// no transaction: the documents before it stay).
+    ImportDocuments(crate::import::DocPlan),
 }
 
 /// What [`Job::Export`] writes.
@@ -267,6 +273,14 @@ enum Work {
         /// dropped after it (`SchemaChanged`).
         schema: bool,
     },
+    /// `Job::ImportDocuments`, after its gate.
+    DocImport(crate::import::DocPlan),
+    /// An export on a document session: `command`'s documents to `path`.
+    DocExport {
+        command: rt_core::MongoCommand,
+        path: PathBuf,
+        format: crate::formats::Format,
+    },
     /// A revision's statements, in one transaction (`Job::Commit`).
     Commit(Vec<ChangeStatement>),
     /// A revision of documents: in one transaction where the server has
@@ -435,6 +449,13 @@ impl Worker {
                     self.document_commit(&info, revision, id, cancelled).await?
                 }
                 Job::Query { sql, .. } => self.document_query(&info, sql, id, cancelled).await?,
+                Job::ImportDocuments(plan) => {
+                    self.document_import(&info, plan, id, cancelled).await?
+                }
+                Job::Destroy { table, op, .. } => {
+                    self.document_destroy(&info, table, op, id, cancelled)
+                        .await?
+                }
                 job => self.document_work(job, &info)?,
             };
             return match work {
@@ -568,6 +589,9 @@ impl Worker {
                     path,
                     format,
                 }
+            }
+            Job::ImportDocuments(_) => {
+                return Err(DbError::other("documents go into a MongoDB collection"));
             }
             Job::Import(plan) => {
                 let decision = decided(&self.opener.cfg, Gated::Import)?;
@@ -719,13 +743,123 @@ impl Worker {
             }
             Job::Commit { .. } => return Err(DbError::other("a revision reached the wrong step")),
             Job::Query { .. } => return Err(DbError::other("a query reached the wrong step")),
-            Job::Export { .. } | Job::Import(_) | Job::Destroy { .. } => {
+            Job::Export {
+                source,
+                path,
+                format,
+            } => {
+                let command = match source {
+                    // JSON keeps each document whole; CSV takes the
+                    // fields of the first documents read.
+                    Exported::Table(rows) => match format {
+                        crate::formats::Format::Json | crate::formats::Format::JsonLines => {
+                            rt_nosql::browse::whole(&rows.table, &rows.filters, &rows.sort)?
+                        }
+                        _ => rt_nosql::browse::rows(&rows.table, &rows.filters, &rows.sort)?,
+                    },
+                    Exported::Statement { sql, .. } => {
+                        let database = self.opener.cfg.database.clone().unwrap_or_default();
+                        let call = rt_nosql::shell::parse(&sql, &database)?;
+                        if !call.kind.is_read() {
+                            return Err(DbError::other("only a read is exported"));
+                        }
+                        call.command
+                    }
+                };
+                Some(Work::DocExport {
+                    command,
+                    path,
+                    format,
+                })
+            }
+            Job::ImportDocuments(_) => {
+                return Err(DbError::other("an import reached the wrong step"));
+            }
+            Job::Import(_) => {
                 return Err(DbError::other(format!(
-                    "rust-table doesn't do this on {} yet",
+                    "{} takes documents: JSON, JSON Lines or CSV",
                     server.product.name()
                 )));
             }
+            Job::Destroy { .. } => {
+                return Err(DbError::other("a drop reached the wrong step"));
+            }
         })
+    }
+
+    /// Truncate… (every document deleted) or Drop… of a collection or
+    /// view: always asked, the name typed where truncate and drop ask for
+    /// it, as on a table.
+    async fn document_destroy(
+        &mut self,
+        server: &rt_core::ServerInfo,
+        table: rt_core::TableRef,
+        op: Destroy,
+        id: JobId,
+        cancelled: &AtomicBool,
+    ) -> Result<Option<Work>, DbError> {
+        let command = match op {
+            Destroy::Truncate => rt_nosql::write::delete_all(&table)?,
+            Destroy::Drop => rt_nosql::write::drop(&table)?,
+        };
+        let typed = match decided(&self.opener.cfg, Gated::TruncateDrop)? {
+            Decision::ConfirmTyped => Some(table.name.clone()),
+            _ => None,
+        };
+        let asked = vec![command.text()];
+        ask(
+            &self.shared,
+            &self.events,
+            id,
+            asked,
+            typed,
+            None,
+            cancelled,
+        )
+        .await?;
+        let source = match op {
+            Destroy::Truncate => AuditSource::Truncate,
+            Destroy::Drop => AuditSource::Drop,
+        };
+        let mut p = self.pending(None, server, source, Some(table), Gated::TruncateDrop);
+        // Always asked.
+        p.confirmed = true;
+        self.pending = Some(p);
+        Ok(Some(Work::Document {
+            command,
+            internal: false,
+            cut: true,
+            schema: op == Destroy::Drop,
+        }))
+    }
+
+    /// `Job::ImportDocuments`' gate: the file's documents counted, then
+    /// asked about as an import is.
+    async fn document_import(
+        &mut self,
+        server: &rt_core::ServerInfo,
+        plan: crate::import::DocPlan,
+        id: JobId,
+        cancelled: &AtomicBool,
+    ) -> Result<Option<Work>, DbError> {
+        let decision = decided(&self.opener.cfg, Gated::Import)?;
+        let counting = plan.clone();
+        let rows = tokio::task::spawn_blocking(move || counting.count())
+            .await
+            .map_err(|_| DbError::other("internal error: counting the documents stopped"))?
+            .map_err(|e| DbError::other(format!("couldn't read {}: {e}", plan.path.display())))?;
+        emit(&self.events, id, EventKind::Counted { rows }).await;
+        if matches!(decision, Decision::Confirm | Decision::ConfirmTyped) {
+            let shown = vec![rt_nosql::write::insert_many_shown(
+                &plan.collection,
+                crate::import::DOC_BATCH,
+            )?];
+            ask(&self.shared, &self.events, id, shown, None, None, cancelled).await?;
+        }
+        let table = Some(plan.collection.clone());
+        let p = self.pending(None, server, AuditSource::Import, table, Gated::Import);
+        self.pending = Some(p);
+        Ok(Some(Work::DocImport(plan)))
     }
 
     /// A statement of the query tab on a document session: the shell call
@@ -1100,7 +1234,10 @@ async fn ask(
 /// A job whose `Ok` means its transaction committed: the result stands
 /// even if a cancel or the timeout came while COMMIT was finishing.
 fn written_when_ok(job: &Job) -> bool {
-    matches!(job, Job::Commit { .. } | Job::Import(_))
+    matches!(
+        job,
+        Job::Commit { .. } | Job::Import(_) | Job::ImportDocuments(_)
+    )
 }
 
 /// Whether a job's session must close after it.
@@ -1189,12 +1326,12 @@ async fn perform(
             format,
         } => {
             let begin = d.begin_read_only.filter(|_| read_only);
+            let statement = rt_core::Statement::sql(sql.clone(), params);
             let (r, c) = export(
                 session.as_mut(),
-                &d,
+                Some(&d),
                 begin,
-                &sql,
-                &params,
+                &statement,
                 &path,
                 format,
                 &out,
@@ -1211,7 +1348,9 @@ async fn perform(
             let read = read_catalog(session.as_mut(), &d, &request, &out.log).await;
             catalog_read(&out, generation, request, read).await
         }
-        Work::Document { .. } => Err(DbError::other("a document command on a SQL session")),
+        Work::Document { .. } | Work::DocExport { .. } | Work::DocImport(_) => {
+            Err(DbError::other("a document command on a SQL session"))
+        }
     };
     (session, result, close)
 }
@@ -1239,13 +1378,38 @@ async fn documents(session: &mut dyn Session, work: Work, out: &Out) -> Result<(
             let generation = out.cache.generation(out.connection);
             let read = async {
                 let mut results = Vec::new();
-                for command in rt_nosql::catalog::queries(&request)? {
-                    results.push(collect_documents(session, command, &out.log).await?);
+                let first = rt_nosql::catalog::queries(&request)?;
+                let n = first.len();
+                let mut commands: std::collections::VecDeque<_> = first.into();
+                while let Some(command) = commands.pop_front() {
+                    let tolerated = rt_nosql::catalog::tolerated(&command);
+                    match collect_documents(session, command, &out.log).await {
+                        Ok(docs) => results.push(docs),
+                        // A view's indexes: there are none.
+                        Err(e) if tolerated && e != DbError::ConnectionLost => {
+                            results.push(Vec::new())
+                        }
+                        Err(e) => return Err(e),
+                    }
+                    // The first commands' documents in: what follows them.
+                    if results.len() == n {
+                        commands.extend(rt_nosql::catalog::then(&request, &results));
+                    }
                 }
                 rt_nosql::catalog::parse(&request, &results)
             }
             .await;
             catalog_read(out, generation, request, read).await
+        }
+        Work::DocImport(plan) => import_documents(session, &plan, out).await,
+        Work::DocExport {
+            command,
+            path,
+            format,
+        } => {
+            let statement = rt_core::Statement::Mongo(command);
+            let (r, _) = export(session, None, None, &statement, &path, format, out).await;
+            r
         }
         Work::Statement { .. }
         | Work::Commit(_)
@@ -1597,6 +1761,104 @@ async fn import(
     roll_back(session, e, log).await
 }
 
+/// `Job::ImportDocuments`' documents, after its gate: read a batch at a
+/// time, each batch one ordered `insert`. On a failure the collection is
+/// counted again to know how many went in (the server stops at the
+/// document it refused, keeping those before).
+async fn import_documents(
+    session: &mut dyn Session,
+    plan: &crate::import::DocPlan,
+    out: &Out,
+) -> Result<(), DbError> {
+    let log = &out.log.quiet();
+    let unreadable =
+        |e: String| DbError::other(format!("couldn't read {}: {e}", plan.path.display()));
+    let counted = |n: Vec<bson::Document>| {
+        n.first()
+            .and_then(|d| match d.get("n") {
+                Some(bson::Bson::Int32(n)) => u64::try_from(*n).ok(),
+                Some(bson::Bson::Int64(n)) => u64::try_from(*n).ok(),
+                _ => None,
+            })
+            .unwrap_or(0)
+    };
+    let count = rt_nosql::browse::count(&plan.collection, &Default::default())?;
+    let before = counted(collect_documents(session, count.clone(), log).await?);
+    let mut reader = tokio::task::block_in_place(|| plan.open()).map_err(unreadable)?;
+    let mut done = 0u64;
+    let mut reported = std::time::Instant::now();
+    let stop: Option<(u64, DbError)> = loop {
+        if out.rows.is_cancelled() {
+            break Some((done + 1, DbError::Cancelled));
+        }
+        let mut batch = Vec::new();
+        let mut ended = false;
+        let read = tokio::task::block_in_place(|| {
+            while batch.len() < crate::import::DOC_BATCH {
+                match reader.next()? {
+                    Some(d) => batch.push(d),
+                    None => {
+                        ended = true;
+                        break;
+                    }
+                }
+            }
+            Ok::<(), String>(())
+        });
+        let failed = read.err().map(unreadable);
+        if !batch.is_empty() {
+            let n = batch.len() as u64;
+            let command = rt_nosql::write::insert_many(&plan.collection, batch)?;
+            let statement = rt_core::Statement::Mongo(command);
+            match execute_statement(session, &statement, log, Sink::Drop).await {
+                Ok(_) => done += n,
+                Err(e) => {
+                    // How many of this batch went in: counted again.
+                    let now = collect_documents(session, count.clone(), log).await;
+                    if let Ok(now) = now {
+                        done = counted(now).saturating_sub(before);
+                    }
+                    break Some((done + 1, e));
+                }
+            }
+        }
+        if let Some(e) = failed {
+            break Some((reader.read + 1, e));
+        }
+        if ended {
+            break None;
+        }
+        if reported.elapsed() >= PROGRESS_EVERY {
+            reported = std::time::Instant::now();
+            emit(&out.events, out.id, EventKind::Progress { rows: done }).await;
+        }
+    };
+    match stop {
+        None => {
+            emit(&out.events, out.id, EventKind::Progress { rows: done }).await;
+            emit(
+                &out.events,
+                out.id,
+                EventKind::Imported {
+                    rows: done,
+                    skipped: 0,
+                },
+            )
+            .await;
+            Ok(())
+        }
+        Some((row, e)) => {
+            emit(
+                &out.events,
+                out.id,
+                EventKind::ImportStopped { row, kept: done },
+            )
+            .await;
+            Err(e)
+        }
+    }
+}
+
 /// Moves the table's sequences past the ids the import wrote (Postgres),
 /// in the transaction about to commit: otherwise the next row
 /// added without an id would take one of them.
@@ -1811,31 +2073,28 @@ async fn insert_plan(
 #[allow(clippy::too_many_arguments)]
 async fn export(
     session: &mut dyn Session,
-    d: &Dialect,
+    d: Option<&Dialect>,
     begin: Option<&str>,
-    sql: &str,
-    params: &[Value],
+    statement: &rt_core::Statement,
     path: &std::path::Path,
     format: crate::formats::Format,
     out: &Out,
 ) -> (Result<(), DbError>, Close) {
     let mut close = Close::No;
-    let r = export_into(
-        session, d, begin, sql, params, path, format, out, &mut close,
-    )
-    .await;
+    let r = export_into(session, d, begin, statement, path, format, out, &mut close).await;
     (r, close)
 }
 
 /// `export`'s work; `close` is set when its read-only transaction's
-/// ROLLBACK failed.
+/// ROLLBACK failed. `d`: `None` on a document session, which writes no
+/// INSERTs; a whole-document read (`rt_nosql::browse::whole`) is written
+/// as its documents.
 #[allow(clippy::too_many_arguments)]
 async fn export_into(
     session: &mut dyn Session,
-    d: &Dialect,
+    d: Option<&Dialect>,
     begin: Option<&str>,
-    sql: &str,
-    params: &[Value],
+    statement: &rt_core::Statement,
     path: &std::path::Path,
     format: crate::formats::Format,
     out: &Out,
@@ -1845,9 +2104,25 @@ async fn export_into(
         |e: std::io::Error| DbError::other(format!("couldn't write {}: {e}", path.display()));
     // INSERTs need the table's columns, and its DDL when asked: read
     // before the file is made, so a failure leaves none.
-    let plan = match &format {
-        crate::formats::Format::Insert(opts) => Some(insert_plan(session, d, opts, out).await?),
+    let plan = match (&format, d) {
+        (crate::formats::Format::Insert(opts), Some(d)) => {
+            Some(insert_plan(session, d, opts, out).await?)
+        }
+        (crate::formats::Format::Insert(_), None) => {
+            return Err(DbError::other("documents aren't exported as SQL"));
+        }
         _ => None,
+    };
+    let whole = match statement {
+        rt_core::Statement::Mongo(c) => {
+            c.name() == "aggregate"
+                && c.command.get_array("pipeline").is_ok_and(|p| {
+                    p.last()
+                        .and_then(|s| s.as_document()?.get_document("$project").ok())
+                        .is_some_and(|p| p.contains_key(rt_nosql::browse::WHOLE))
+                })
+        }
+        rt_core::Statement::Sql { .. } => false,
     };
     // Written beside it under another name, and put in its place only once
     // whole: a failed or cancelled export leaves a file already there as
@@ -1855,7 +2130,7 @@ async fn export_into(
     let partial = partial_path(path);
     let file = std::fs::File::create(&partial).map_err(unwritable)?;
     let out_file = Box::new(std::io::BufWriter::new(file));
-    let mut to = crate::formats::Export::new(out_file, format, plan);
+    let mut to = crate::formats::Export::new(out_file, format, plan, whole);
     if let Err(e) = to.start() {
         drop(to);
         let _ = std::fs::remove_file(&partial);
@@ -1868,13 +2143,13 @@ async fn export_into(
         job: out.id,
         error: &mut error,
     };
-    let r = match begin {
-        Some(begin) => {
-            let (r, c) = read_only_stream(session, begin, sql, params, out, sink).await;
+    let r = match (begin, statement) {
+        (Some(begin), rt_core::Statement::Sql { text, params }) => {
+            let (r, c) = read_only_stream(session, begin, text, params, out, sink).await;
             *close = c;
             r
         }
-        None => execute(session, sql, params, &out.log, sink)
+        _ => execute_statement(session, statement, &out.log, sink)
             .await
             .map(|_| ()),
     };

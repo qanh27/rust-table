@@ -16,6 +16,8 @@ rt-driver = { path = "../rt-driver" }
 rt-sql = { path = "../rt-sql" }
 rt-nosql = { path = "../rt-nosql" }
 bson.workspace = true
+# Importing documents: JSON read as Extended JSON, keys in file order.
+serde_json = { workspace = true, features = ["preserve_order"] }
 tokio.workspace = true
 async-channel.workspace = true
 async-trait.workspace = true

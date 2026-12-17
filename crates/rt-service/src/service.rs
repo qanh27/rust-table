@@ -299,6 +299,19 @@ impl SessionService {
         job
     }
 
+    /// Inserts a file's documents into a MongoDB collection
+    /// (`Job::ImportDocuments`), on its own session.
+    pub fn import_documents(
+        &self,
+        connection: ConnectionHandle,
+        plan: crate::import::DocPlan,
+    ) -> JobId {
+        let session = self.open_session(connection);
+        let job = self.submit(session, Job::ImportDocuments(plan));
+        self.retire(session);
+        job
+    }
+
     /// The connection's metadata session. An unknown connection gets a
     /// session id nobody holds, which fails the job.
     fn metadata(&self, connection: ConnectionHandle) -> SessionId {

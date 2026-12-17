@@ -780,8 +780,11 @@ pub fn outcome_text(
     affected: Option<u64>,
     with_rows: bool,
 ) -> String {
+    use rt_sql::classify::StatementKind::{Ddl, Transaction};
     match counted(kind, affected) {
         _ if kind.is_read() => rows_text(returned),
+        // A schema change's reply (MongoDB's `{ ok: 1 }`) is no count.
+        None if matches!(kind, Ddl | Transaction) => "Done".into(),
         Some(0) | None if with_rows => rows_text(returned),
         Some(n) => format!("{} affected", rows_text(n)),
         None => "Done".into(),

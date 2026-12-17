@@ -185,6 +185,41 @@ fn field(v: &Value) -> Result<Bson, DbError> {
     cell_bson(v).ok_or_else(|| DbError::other("a missing field has no value to write"))
 }
 
+/// Every document of the collection `t` deleted (Truncate…).
+pub fn delete_all(t: &TableRef) -> Result<MongoCommand, DbError> {
+    Ok(MongoCommand {
+        database: database(t)?,
+        command: doc! { "delete": t.name.clone(), "deletes": [{ "q": {}, "limit": 0_i32 }] },
+    })
+}
+
+/// The collection or view `t` dropped (Drop…).
+pub fn drop(t: &TableRef) -> Result<MongoCommand, DbError> {
+    Ok(MongoCommand {
+        database: database(t)?,
+        command: doc! { "drop": t.name.clone() },
+    })
+}
+
+/// `documents` into the collection `t`, in order: the server stops at the
+/// first it refuses, those before it in.
+pub fn insert_many(t: &TableRef, documents: Vec<Document>) -> Result<MongoCommand, DbError> {
+    Ok(MongoCommand {
+        database: database(t)?,
+        command: doc! { "insert": t.name.clone(), "documents": documents, "ordered": true },
+    })
+}
+
+/// [`insert_many`] as the import's confirmation shows it: its documents
+/// left out, `batch` a command.
+pub fn insert_many_shown(t: &TableRef, batch: usize) -> Result<String, DbError> {
+    let name = rt_core::document::Bson(Bson::String(t.name.clone())).shell();
+    Ok(format!(
+        "use {}; db.runCommand({{ insert: {name}, documents: [ … up to {batch} documents … ], ordered: true }})",
+        database(t)?
+    ))
+}
+
 /// The server's `hello`: whether it is a replica set or a sharded
 /// cluster ([`transactions`]).
 pub fn hello() -> MongoCommand {

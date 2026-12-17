@@ -137,6 +137,13 @@ pub fn confirm_note(rows: u64, table: &str, batches: bool) -> String {
     format!("× {n} into {table} · {how}")
 }
 
+/// The confirmation's `muted` line for documents into a collection.
+pub fn documents_note(documents: u64, collection: &str) -> String {
+    let n = crate::model::text::plural(documents, "document");
+    let batch = thousands(rt_service::import::DOC_BATCH as u64);
+    format!("× {n} into {collection} · {batch} a command, no transaction")
+}
+
 /// The failure notice's error line prefix and its last line: where it
 /// stopped and what stays.
 pub fn stopped(row: u64, kept: u64) -> (String, String) {

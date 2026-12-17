@@ -602,3 +602,176 @@ mod tests {
         }
     }
 }
+
+/// Documents from a file into a MongoDB collection (`Job::ImportDocuments`):
+/// JSON Lines (`.jsonl`, `.ndjson`), a JSON array (`.json`), or CSV with a
+/// header row (any other name). JSON is read as relaxed or canonical
+/// Extended JSON (`{"$oid": …}`, `{"$date": …}`), as the export writes it.
+/// A CSV field's type is inferred, as `mongoimport` does: whole numbers
+/// as int (long past 32 bits), other numbers as double, `true`/`false` as
+/// bool, others as strings; an empty field is left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocPlan {
+    pub collection: rt_core::TableRef,
+    pub path: std::path::PathBuf,
+}
+
+/// Documents per `insert` command.
+pub const DOC_BATCH: usize = 500;
+
+/// A document file's format, from its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocFormat {
+    JsonLines,
+    Json,
+    Csv,
+}
+
+impl DocFormat {
+    pub fn of(path: &std::path::Path) -> DocFormat {
+        let ext = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        match ext.as_str() {
+            "jsonl" | "ndjson" => DocFormat::JsonLines,
+            "json" => DocFormat::Json,
+            _ => DocFormat::Csv,
+        }
+    }
+}
+
+/// Reads a [`DocPlan`]'s documents in order.
+pub(crate) struct DocReader {
+    inner: DocSource,
+    /// The documents read so far.
+    pub read: u64,
+}
+
+enum DocSource {
+    Lines {
+        lines: io::Lines<io::BufReader<std::fs::File>>,
+        line: u64,
+    },
+    Array(std::vec::IntoIter<serde_json::Value>),
+    Csv {
+        reader: CsvReader<io::BufReader<std::fs::File>>,
+        names: Vec<String>,
+    },
+}
+
+impl DocPlan {
+    pub(crate) fn open(&self) -> Result<DocReader, String> {
+        let file = std::fs::File::open(&self.path).map_err(|e| e.to_string())?;
+        let input = io::BufReader::new(file);
+        let inner = match DocFormat::of(&self.path) {
+            DocFormat::JsonLines => DocSource::Lines {
+                lines: input.lines(),
+                line: 0,
+            },
+            DocFormat::Json => {
+                let all: serde_json::Value =
+                    serde_json::from_reader(input).map_err(|e| format!("It isn't JSON: {e}."))?;
+                match all {
+                    serde_json::Value::Array(items) => DocSource::Array(items.into_iter()),
+                    one @ serde_json::Value::Object(_) => DocSource::Array(vec![one].into_iter()),
+                    _ => return Err("It isn't a JSON array of documents.".into()),
+                }
+            }
+            DocFormat::Csv => {
+                let mut reader = CsvReader::new(input, &CsvOptions::default())
+                    .map_err(|e| ReadError::from(e).to_string())?;
+                let names = reader
+                    .record()
+                    .map_err(|e| e.to_string())?
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|f| f.text)
+                    .collect();
+                DocSource::Csv { reader, names }
+            }
+        };
+        Ok(DocReader { inner, read: 0 })
+    }
+
+    /// How many documents the file holds: what the confirmation counts.
+    pub(crate) fn count(&self) -> Result<u64, String> {
+        let mut r = self.open()?;
+        while r.next()?.is_some() {}
+        Ok(r.read)
+    }
+}
+
+impl DocReader {
+    /// The next document; an error names where in the file it is.
+    pub(crate) fn next(&mut self) -> Result<Option<bson::Document>, String> {
+        let doc = match &mut self.inner {
+            DocSource::Lines { lines, line } => loop {
+                let Some(text) = lines.next() else {
+                    return Ok(None);
+                };
+                *line += 1;
+                let text = text.map_err(|e| e.to_string())?;
+                if text.trim().is_empty() {
+                    continue;
+                }
+                let value: serde_json::Value = serde_json::from_str(&text)
+                    .map_err(|e| format!("Line {} isn't JSON: {e}.", thousands(*line)))?;
+                break document(value)
+                    .ok_or_else(|| format!("Line {} isn't a document.", thousands(*line)))?;
+            },
+            DocSource::Array(items) => {
+                let Some(value) = items.next() else {
+                    return Ok(None);
+                };
+                let at = self.read + 1;
+                document(value)
+                    .ok_or_else(|| format!("Item {} isn't a document.", thousands(at)))?
+            }
+            DocSource::Csv { reader, names } => {
+                let Some(row) = reader.record().map_err(|e| e.to_string())? else {
+                    return Ok(None);
+                };
+                let mut d = bson::Document::new();
+                for (name, field) in names.iter().zip(&row) {
+                    if let Some(v) = typed_field(field) {
+                        d.insert(name.clone(), v);
+                    }
+                }
+                d
+            }
+        };
+        self.read += 1;
+        Ok(Some(doc))
+    }
+}
+
+/// A JSON value as a document, Extended JSON read as its types.
+fn document(value: serde_json::Value) -> Option<bson::Document> {
+    match bson::Bson::try_from(value).ok()? {
+        bson::Bson::Document(d) => Some(d),
+        _ => None,
+    }
+}
+
+/// A CSV field's value with its inferred type; `None`: left out.
+fn typed_field(f: &Field) -> Option<bson::Bson> {
+    let t = f.text.as_str();
+    if t.is_empty() {
+        return None;
+    }
+    if f.quoted {
+        return Some(bson::Bson::String(t.to_string()));
+    }
+    Some(match t {
+        "true" => bson::Bson::Boolean(true),
+        "false" => bson::Bson::Boolean(false),
+        _ if crate::formats::is_json_number(t) => match t.parse::<i64>() {
+            Ok(n) => i32::try_from(n).map_or(bson::Bson::Int64(n), bson::Bson::Int32),
+            Err(_) => t
+                .parse::<f64>()
+                .map_or_else(|_| bson::Bson::String(t.to_string()), bson::Bson::Double),
+        },
+        _ => bson::Bson::String(t.to_string()),
+    })
+}

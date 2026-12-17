@@ -504,6 +504,8 @@ struct ExportTarget {
     source: rt_service::Exported,
     /// What SQL INSERTs go into; `None` for a result that isn't editable.
     table: Option<rt_core::TableRef>,
+    /// A document connection's: JSON keeps each document whole; no SQL.
+    documents: bool,
 }
 
 /// The export sheet.

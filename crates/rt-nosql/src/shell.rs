@@ -1093,7 +1093,7 @@ pub fn complete(text: &str, cursor: usize, index: &SchemaIndex) -> Completion {
 }
 
 /// A name the shell takes after `db.`.
-fn is_name(n: &str) -> bool {
+pub(crate) fn is_name(n: &str) -> bool {
     n.chars()
         .next()
         .is_some_and(|c| c == '_' || c.is_alphabetic())

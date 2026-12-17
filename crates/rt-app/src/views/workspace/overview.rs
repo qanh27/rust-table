@@ -179,7 +179,11 @@ impl WorkspaceWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.ws.current().is_some_and(|c| c.runs_sql()) {
+        if !self
+            .ws
+            .current()
+            .is_some_and(|c| c.runs_sql() || c.is_connected())
+        {
             return;
         }
         self.ws
@@ -204,6 +208,7 @@ impl WorkspaceWindow {
             self.follow_sidebar(cx);
             return;
         }
+        let documents = self.ws.current().is_some_and(|c| !c.runs_sql());
         let find = cx.new(|cx| InputState::new(window, cx).placeholder("Find a table"));
         let _find_events = cx.subscribe_in(
             &find,
@@ -271,7 +276,9 @@ impl WorkspaceWindow {
             subset_name,
             _subset_events,
             options: layout::Options::default(),
-            inferred: false,
+            // A document database declares no references: its links are
+            // all inferred, so they show from the start.
+            inferred: documents,
             id_columns: None,
             find,
             _find_events,
@@ -353,7 +360,11 @@ impl WorkspaceWindow {
                         v.list_row = v.list.step(None, 1);
                         v.objects = objects;
                         v.relations = relations;
+                        let infer = v.inferred && v.id_columns.is_none();
                         this.rebuild_graph(&key, true, cx);
+                        if infer {
+                            this.load_id_columns(key.clone(), cx);
+                        }
                     }
                     Err(e) => v.failed = Some(e),
                 }
@@ -831,6 +842,11 @@ impl WorkspaceWindow {
             self.rebuild_graph(&key, false, cx);
             return;
         }
+        self.load_id_columns(key, cx);
+    }
+
+    /// The id columns read for inferred links, then the map built again.
+    fn load_id_columns(&mut self, key: (ConnectionId, String), cx: &mut Context<Self>) {
         let Some(handle) = self.ws.current().and_then(|c| c.handle()) else {
             return;
         };
@@ -843,7 +859,9 @@ impl WorkspaceWindow {
                 database: key.1.clone(),
             },
         );
-        v.loading = true;
+        if let Some(v) = self.overviews.get_mut(&key) {
+            v.loading = true;
+        }
         cx.spawn(async move |this, cx| {
             let result = catalog(&events).await;
             let _ = this.update(cx, |this, cx| {

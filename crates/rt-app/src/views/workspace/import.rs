@@ -60,6 +60,31 @@ impl WorkspaceWindow {
         };
         let table = c.object_ref(o.schema.as_deref(), &o.name);
         let key = c.object_key(o.schema.as_deref(), &o.name);
+        // A collection takes the file's documents as they are: no columns
+        // to map, no sheet; the service asks as for any import.
+        if !c.runs_sql() {
+            let Some(b) = cx.try_global::<Backend>() else {
+                return;
+            };
+            let plan = rt_service::import::DocPlan {
+                collection: table,
+                path: path.clone(),
+            };
+            let job = b.service.import_documents(handle, plan);
+            let s = Following {
+                job,
+                handle,
+                connection: c.cfg.id,
+                connection_name: c.cfg.name.clone(),
+                path,
+                name: o.name.clone(),
+                key,
+                batches: false,
+                documents: true,
+            };
+            self.follow_import(s, window, cx);
+            return;
+        }
         let size = std::fs::metadata(&path).map_or(0, |m| m.len());
         let (id, connection_name) = (c.cfg.id, c.cfg.name.clone());
         let focus = cx.focus_handle();
@@ -275,13 +300,39 @@ impl WorkspaceWindow {
             return;
         };
         let job = b.service.import(s.handle, plan);
+        let f = Following {
+            job,
+            handle: s.handle,
+            connection: s.connection,
+            connection_name: s.connection_name,
+            path: s.path,
+            name: s.name,
+            key: s.key,
+            batches: self.import_draft.batches,
+            documents: false,
+        };
+        self.follow_import(f, window, cx);
+    }
+
+    /// An import's events: its count, its confirmation, its progress in
+    /// the title block, then how it ended (a failure raised with the row
+    /// it stopped at) and its table's page read again.
+    pub(super) fn follow_import(
+        &mut self,
+        f: Following,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(b) = cx.try_global::<Backend>() else {
+            return;
+        };
+        let job = f.job;
         let events = b.watch(job);
         let way = crate::model::transfer::export::Way::Import;
-        self.exports
-            .start(way, s.connection, s.handle, job, s.path.clone());
-        let batches = self.import_draft.batches;
-        let title = format!("Couldn't import into {}", s.name);
-        let (connection, name, key) = (s.connection_name, s.name, s.key);
+        self.exports.start(way, f.connection, f.handle, job, f.path);
+        let (batches, documents) = (f.batches, f.documents);
+        let title = format!("Couldn't import into {}", f.name);
+        let (connection, name, key) = (f.connection_name, f.name, f.key);
         cx.spawn_in(window, async move |this, cx| {
             let (mut counted, mut stopped) = (0, None);
             let end = crate::backend::follow(&events, |e| match e {
@@ -289,8 +340,11 @@ impl WorkspaceWindow {
                 EventKind::ConfirmRequired {
                     statements, typed, ..
                 } => {
-                    let note =
-                        crate::model::transfer::import::confirm_note(counted, &name, batches);
+                    let note = if documents {
+                        crate::model::transfer::import::documents_note(counted, &name)
+                    } else {
+                        crate::model::transfer::import::confirm_note(counted, &name, batches)
+                    };
                     let _ = this.update_in(cx, |this, window, cx| {
                         this.ask(job, statements, typed, Some(note), window, cx);
                     });
@@ -707,4 +761,21 @@ fn import_unreadable(s: &ImportSheet) -> Option<(String, String)> {
         (_, Some(Err(e))) => Some((format!("Couldn't read {}", file_name(&s.path)), e.clone())),
         _ => None,
     }
+}
+
+/// What [`WorkspaceWindow::follow_import`] reports on.
+pub(super) struct Following {
+    job: rt_service::JobId,
+    handle: rt_service::ConnectionHandle,
+    connection: rt_core::ConnectionId,
+    connection_name: String,
+    path: PathBuf,
+    /// The table's or collection's name.
+    name: String,
+    /// Its table page's key.
+    key: String,
+    /// Committed in batches, for the confirmation's note.
+    batches: bool,
+    /// Documents into a collection: no transaction.
+    documents: bool,
 }

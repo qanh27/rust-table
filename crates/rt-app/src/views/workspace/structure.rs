@@ -32,9 +32,9 @@ impl WorkspaceWindow {
         let Some(t) = c.current_tab() else {
             return;
         };
-        let (Some(handle), Some(d), Some(b)) =
-            (c.handle(), c.dialect(), cx.try_global::<Backend>())
-        else {
+        // No dialect: a collection, its "DDL" the shell's calls, as read.
+        let d = c.dialect();
+        let (Some(handle), Some(b)) = (c.handle(), cx.try_global::<Backend>()) else {
             return;
         };
         let table = c.table_ref(t);
@@ -48,7 +48,8 @@ impl WorkspaceWindow {
         };
         let structure = cached.is_none().then(|| b.load(handle, request));
         let access = d
-            .has_users()
+            .as_ref()
+            .is_some_and(|d| d.has_users())
             .then(|| b.load(handle, CatalogRequest::Access(table.clone())));
         let file = match &c.cfg.endpoint {
             rt_core::Endpoint::File(path)
@@ -113,7 +114,10 @@ impl WorkspaceWindow {
                 cx.notify();
             });
             let text = match catalog(&ddl).await {
-                Ok(CatalogData::Ddl(server)) => rt_sql::ddl::text(&d, &schema, server),
+                Ok(CatalogData::Ddl(server)) => match &d {
+                    Some(d) => rt_sql::ddl::text(d, &schema, server),
+                    None => server.ok_or(DbError::ConnectionLost),
+                },
                 Ok(_) => Err(DbError::ConnectionLost),
                 Err(e) => Err(e),
             };

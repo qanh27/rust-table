@@ -60,6 +60,27 @@ pub fn rows(c: &TableRef, filters: &Filters, sort: &[SortKey]) -> Result<MongoCo
     })
 }
 
+/// The one field of [`whole`]'s rows: the document itself.
+pub const WHOLE: &str = "document";
+
+/// As [`rows`], each document whole as the one field [`WHOLE`] (an
+/// export as JSON: every field, however late it first appears).
+pub fn whole(c: &TableRef, filters: &Filters, sort: &[SortKey]) -> Result<MongoCommand, DbError> {
+    let find = find(c, filters, sort)?;
+    let mut pipeline =
+        vec![doc! { "$match": find.get_document("filter").cloned().unwrap_or_default() }];
+    if let Ok(s) = find.get_document("sort")
+        && !s.is_empty()
+    {
+        pipeline.push(doc! { "$sort": s.clone() });
+    }
+    pipeline.push(doc! { "$project": { "_id": 0_i32, WHOLE: "$$ROOT" } });
+    Ok(MongoCommand {
+        database: database(c)?,
+        command: doc! { "aggregate": c.name.clone(), "pipeline": pipeline, "cursor": {} },
+    })
+}
+
 /// How many documents `filters` lets through: one row, `n` first.
 pub fn count(c: &TableRef, filters: &Filters) -> Result<MongoCommand, DbError> {
     Ok(MongoCommand {
