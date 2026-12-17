@@ -204,13 +204,25 @@ pub enum DatabaseSwitch {
 impl Dialect {
     /// The one engine switch in rt-sql: version and flavour differences (MySQL
     /// vs MariaDB `RETURNING`) are decided here and in the engine folders.
-    pub fn for_server(server: &ServerInfo) -> Dialect {
-        match server.product {
+    ///
+    /// The server's SQL; `None` for a server of another family (MongoDB),
+    /// which has no SQL.
+    pub fn for_server(server: &ServerInfo) -> Option<Dialect> {
+        Some(match server.product {
             Product::Postgres => engines::postgres::dialect(server),
             Product::MySql | Product::MariaDb => engines::mysql::dialect(server),
             Product::Sqlite => engines::sqlite::dialect(server),
             Product::DuckDb => engines::duckdb::dialect(server),
-        }
+            Product::MongoDb => return None,
+        })
+    }
+
+    /// [`Self::for_server`] where SQL is the only way on: a server without
+    /// it is an error that names it.
+    pub fn sql(server: &ServerInfo) -> Result<Dialect, rt_core::DbError> {
+        Dialect::for_server(server).ok_or_else(|| {
+            rt_core::DbError::other(format!("{} doesn't run SQL", server.product.name()))
+        })
     }
 
     /// The category of a type name as this engine spells it.
@@ -240,7 +252,8 @@ impl Dialect {
     /// NULL.
     pub fn binary_len(&self, value: &Value) -> Option<u64> {
         match value {
-            Value::Null => None,
+            Value::Null | Value::Missing => None,
+            Value::Bson(b) => Some(b.shell().len() as u64),
             Value::Bytes(b) => Some(b.len() as u64),
             Value::Truncated { total_len, .. } => Some(u64::from(*total_len)),
             Value::Text(t) => Some(match t.strip_prefix("\\x") {

@@ -20,6 +20,11 @@ pub enum Value {
         /// bytes, not 32: a 100k × 50 result holds 38 MB less.
         total_len: u32,
     },
+    /// A MongoDB value other than a string (strings are `Text`): typed, so
+    /// an edit writes back the same type.
+    Bson(Arc<crate::document::Bson>),
+    /// A field the document doesn't have, which is not `null`.
+    Missing,
 }
 
 /// Text over this many bytes (1 MiB) is cut when a page or a query result is
@@ -55,8 +60,21 @@ impl Value {
                     total_len: u32::try_from(t.chars().count()).unwrap_or(u32::MAX),
                 }
             }
+            Value::Bson(b) => {
+                let text = b.shell();
+                if text.len() > CUT_OVER {
+                    Value::Text(text.into()).cut()
+                } else {
+                    Value::Bson(b)
+                }
+            }
             v => v,
         }
+    }
+
+    /// A typed BSON value.
+    pub fn bson(v: bson::Bson) -> Self {
+        Value::Bson(Arc::new(crate::document::Bson(v)))
     }
 
     pub fn is_null(&self) -> bool {
@@ -68,11 +86,13 @@ impl Value {
     }
 
     /// What the grid shows: the server's text,
-    /// binary as `0x` + uppercase hex, a cut value with `…`. `None` is NULL,
-    /// which the grid draws as a styled word, never as text.
+    /// binary as `0x` + uppercase hex, a cut value with `…`, BSON as the
+    /// shell prints it. `None` is NULL or a missing field, which the grid
+    /// draws as a styled word, never as text.
     pub fn grid_text(&self) -> Option<Cow<'_, str>> {
         match self {
-            Value::Null => None,
+            Value::Null | Value::Missing => None,
+            Value::Bson(b) => Some(Cow::Owned(b.shell())),
             Value::Text(t) => Some(Cow::Borrowed(t)),
             Value::Bytes(b) => Some(Cow::Owned(hex(b))),
             Value::Truncated { prefix, .. } => Some(Cow::Owned(format!("{prefix}…"))),
@@ -87,7 +107,11 @@ impl Value {
         let keep = chars.saturating_add(1);
         let cut = |s: &str| s.char_indices().nth(keep).map_or(s.len(), |(at, _)| at);
         match self {
-            Value::Null => None,
+            Value::Null | Value::Missing => None,
+            Value::Bson(b) => {
+                let s = b.shell();
+                Some(Cow::Owned(s[..cut(&s)].to_string()))
+            }
             Value::Text(t) => Some(Cow::Borrowed(&t[..cut(t)])),
             // "0x" then two characters a byte.
             Value::Bytes(b) => Some(Cow::Owned(hex(&b[..b.len().min(keep / 2)]))),

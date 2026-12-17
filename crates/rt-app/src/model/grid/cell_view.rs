@@ -45,6 +45,8 @@ pub fn body(value: &Value, category: TypeCategory) -> Body {
                 .flatten();
             Body::Text(pretty.unwrap_or_else(|| t.to_string()))
         }
+        Value::Bson(b) => Body::Text(b.pretty()),
+        Value::Missing => Body::Text(crate::model::grid::MISSING.to_string()),
     }
 }
 
@@ -56,7 +58,8 @@ pub fn size(value: &Value, category: TypeCategory) -> Option<String> {
         return Some(plural(b.len() as u64, "byte"));
     }
     match value {
-        Value::Null => None,
+        Value::Null | Value::Missing => None,
+        Value::Bson(b) => Some(b.type_name().to_string()),
         Value::Text(t) => Some(plural(t.chars().count() as u64, "character")),
         Value::Bytes(b) => Some(plural(b.len() as u64, "byte")),
         Value::Truncated { prefix, total_len } => Some(format!(
@@ -83,7 +86,8 @@ pub fn stored(value: &Value) -> Option<String> {
         Value::Null => None,
         Value::Text(t) => Some(t.to_string()),
         Value::Truncated { prefix, .. } => Some(prefix.to_string()),
-        Value::Bytes(_) => value.grid_text().map(|t| t.into_owned()),
+        Value::Bytes(_) | Value::Bson(_) => value.grid_text().map(|t| t.into_owned()),
+        Value::Missing => None,
     }
 }
 

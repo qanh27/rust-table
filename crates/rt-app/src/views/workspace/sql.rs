@@ -20,6 +20,13 @@ impl WorkspaceWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self
+            .ws
+            .current()
+            .is_some_and(|c| c.is_connected() && !c.runs_sql())
+        {
+            return;
+        }
         self.open_sql_tab(None, "", window, cx);
     }
 
@@ -293,7 +300,10 @@ impl WorkspaceWindow {
             Activity::Running { .. } => return,
             _ => None,
         };
-        let d = rt_sql::dialect::Dialect::for_server(server);
+        // SQL tabs run SQL; a document connection has none.
+        let Some(d) = rt_sql::dialect::Dialect::for_server(server) else {
+            return;
+        };
         if let (Some(job), Some(b)) = (dropped, cx.try_global::<Backend>()) {
             b.service.cancel(job);
         }

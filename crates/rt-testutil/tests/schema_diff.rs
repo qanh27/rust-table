@@ -35,7 +35,7 @@ async fn model(db: &TestDb, database: &str, schema: Option<&str>) -> SchemaModel
 /// Runs `text` statement by statement, as Run all does.
 async fn run(db: &TestDb, text: &str) {
     let mut s = session(db).await;
-    let d = Dialect::for_server(s.server());
+    let d = Dialect::for_server(s.server()).unwrap();
     for span in rt_sql::split(&d, text) {
         let sql = &text[span.sql];
         let (r, events) = collect(&mut s, sql, &[]).await;
@@ -54,7 +54,7 @@ async fn round_trip(
 ) -> String {
     let a = model(source, databases.0, schema).await;
     let b = model(target, databases.1, schema).await;
-    let d = Dialect::for_server(session(target).await.server());
+    let d = Dialect::for_server(session(target).await.server()).unwrap();
     let o = Options {
         ignore_whitespace: true,
         ignore_comments: false,

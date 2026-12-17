@@ -28,6 +28,8 @@ use rt_core::{
 mod audit;
 #[path = "snapshots/connections.rs"]
 mod connections;
+#[path = "snapshots/documents.rs"]
+mod documents;
 #[path = "snapshots/edits.rs"]
 mod edits;
 #[path = "snapshots/grid.rs"]
@@ -50,6 +52,7 @@ use connections::{
     connections_flow, form_flow, open_files_flow, session_flow, settings_flow, test_flow,
     unreadable_flow,
 };
+use documents::documents_flow;
 use edits::{confirm_flow, edit_flow, transaction_flow};
 use grid::{grid_flow, paging_flow};
 use overview::overview_flow;
@@ -131,6 +134,7 @@ fn sample() -> Connections {
         startup_sql: None,
         keep_audit_values: false,
         deny_file_access: false,
+        mongo: Default::default(),
     };
     let tcp = |host: &str, port| Endpoint::Tcp {
         host: host.into(),
@@ -383,6 +387,7 @@ fn pg_dialect() -> rt_sql::Dialect {
         product: rt_core::Product::Postgres,
         version: rt_core::Version::new(17, 2, 0),
     })
+    .unwrap()
 }
 
 /// `orders` as the catalog reads it: a key, a foreign key, an index, a
@@ -601,7 +606,7 @@ fn url_parts(url: &str) -> (String, String, u16, String) {
 }
 
 fn main() {
-    let shots: [(&str, Shot); 33] = [
+    let shots: [(&str, Shot); 34] = [
         ("session-flow", session_flow),
         ("open-files-flow", open_files_flow),
         ("keyboard-flow", keyboard_flow),
@@ -622,6 +627,7 @@ fn main() {
         ("users-flow", users_flow),
         ("audit-flow", audit_flow),
         ("schema-diff-flow", schema_diff_flow),
+        ("documents-flow", documents_flow),
         ("grid", || {
             let short = gpui_kit::size(px(WINDOW.0), px(520.));
             both_themes("grid", short, |window, cx| {

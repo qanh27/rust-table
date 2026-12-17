@@ -313,7 +313,9 @@ async fn dropping_a_huge_result_is_fast() {
         let (tx, rx) = rt_driver::result_channel();
         let query = (SUITE.rows)(10_000_000);
         let task = tokio::spawn(async move {
-            let r = s.execute(&query, &[], &tx).await;
+            let r = s
+                .execute(&rt_core::Statement::sql(&query, Vec::new()), &tx)
+                .await;
             (s, r)
         });
         while !matches!(rx.recv().await, Ok(ResultEvent::Rows(_))) {}

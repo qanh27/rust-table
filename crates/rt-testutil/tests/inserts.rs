@@ -29,7 +29,7 @@ async fn check(name: &str, db: TestDb, create: &str, table: TableRef) {
     let mut s = rt_driver::connect(&cfg, secret.as_ref(), None)
         .await
         .unwrap();
-    let d = Dialect::for_server(s.server());
+    let d = Dialect::for_server(s.server()).unwrap();
     let schema = common::table_schema(&mut s, &d, &table).await;
     let columns = schema.columns;
     // DuckDB has no identity: a sequence's default fills it, as a serial's.

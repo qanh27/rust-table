@@ -239,6 +239,7 @@ mod tests {
             product,
             version: Version::new(16, 0, 0),
         })
+        .unwrap()
     }
 
     pub(crate) fn texts(product: Product, sql: &str) -> Vec<&str> {

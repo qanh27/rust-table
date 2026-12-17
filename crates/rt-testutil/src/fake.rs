@@ -101,11 +101,13 @@ impl Session for FakeSession {
 
     async fn execute(
         &mut self,
-        sql: &str,
-        _params: &[Value],
+        statement: &rt_core::Statement,
         out: &ResultTx,
     ) -> Result<ExecOutcome, DbError> {
         self.cancelled.store(false, Ordering::SeqCst);
+        let rt_core::Statement::Sql { text: sql, .. } = statement else {
+            return Err(DbError::other("the fake session runs SQL"));
+        };
         let sql = sql.trim();
         if let Some(log) = &self.log {
             log.lock()

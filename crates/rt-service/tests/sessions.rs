@@ -92,6 +92,7 @@ fn startup_sql_runs_once_per_session_before_its_jobs() {
             startup_sql: Some("SET a = ';';\n-- comment\nSET b = 2;".into()),
             keep_audit_values: false,
             deny_file_access: false,
+            mongo: Default::default(),
             ..config()
         });
         until_end(events, c.job).await;
@@ -126,6 +127,7 @@ fn failing_startup_sql_fails_the_open() {
             startup_sql: Some("SET a = 1; SELEC 2".into()),
             keep_audit_values: false,
             deny_file_access: false,
+            mongo: Default::default(),
             ..config()
         });
         let kinds = until_end(events, c.job).await;
@@ -163,6 +165,7 @@ fn use_database_reconnects_on_postgres() {
             startup_sql: Some("SET x = 1".into()),
             keep_audit_values: false,
             deny_file_access: false,
+            mongo: Default::default(),
             ..config()
         });
         until_end(events, c.job).await;
@@ -355,6 +358,7 @@ fn startup_sql_runs_once_per_session_on_sqlite() {
             ),
             keep_audit_values: false,
             deny_file_access: false,
+            mongo: Default::default(),
             ..config()
         });
         let kinds = until_end(&events, c.job).await;

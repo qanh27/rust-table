@@ -210,6 +210,9 @@ fn json_value(out: &mut impl Write, category: TypeCategory, v: &Value) -> io::Re
             _ => json_string(out, t),
         },
         Value::Truncated { .. } => json_string(out, &v.grid_text().unwrap_or_default()),
+        // MongoDB's relaxed Extended JSON: plain numbers, `{"$oid": …}`.
+        Value::Bson(b) => out.write_all(b.0.clone().into_relaxed_extjson().to_string().as_bytes()),
+        Value::Missing => out.write_all(b"null"),
     }
 }
 

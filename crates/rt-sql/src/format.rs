@@ -77,6 +77,7 @@ mod tests {
             product,
             version: Version::new(16, 0, 0),
         })
+        .unwrap()
     }
 
     /// The fixtures: each engine's awkward cases. Formatting keeps every

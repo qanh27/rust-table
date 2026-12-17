@@ -25,6 +25,7 @@ fn the_next_job_reconnects_after_a_lost_connection() {
             startup_sql: Some("SET a = 1".into()),
             keep_audit_values: false,
             deny_file_access: false,
+            mongo: Default::default(),
             ..config()
         });
         until_end(events, c.job).await;

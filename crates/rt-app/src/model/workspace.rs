@@ -383,7 +383,7 @@ impl OpenConnection {
     /// The open connection's SQL dialect.
     pub fn dialect(&self) -> Option<rt_sql::Dialect> {
         match &self.state {
-            State::Connected { server, .. } => Some(rt_sql::Dialect::for_server(server)),
+            State::Connected { server, .. } => rt_sql::Dialect::for_server(server),
             _ => None,
         }
     }
@@ -391,6 +391,12 @@ impl OpenConnection {
     /// Whether the connection is open (its catalog may still be loading).
     pub fn is_connected(&self) -> bool {
         matches!(self.state, State::Connected { .. })
+    }
+
+    /// Open to a server that runs SQL: SQL tabs and the Overview are for
+    /// it (a document connection browses its collections only).
+    pub fn runs_sql(&self) -> bool {
+        self.dialect().is_some()
     }
 
     /// The tab's table as queries name it: with the listed database where a
@@ -1023,6 +1029,7 @@ mod tests {
             startup_sql: None,
             keep_audit_values: false,
             deny_file_access: false,
+            mongo: Default::default(),
         }
     }
 

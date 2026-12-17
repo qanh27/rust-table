@@ -38,6 +38,7 @@ fn config(path: &Path, safe_mode: SafeMode, deny_file_access: bool) -> Connectio
         startup_sql: None,
         keep_audit_values: false,
         deny_file_access,
+        mongo: Default::default(),
     }
 }
 
@@ -393,7 +394,7 @@ async fn plans_read_from_explain() {
     )
     .unwrap();
     let mut s = session(&db, SafeMode::Off).await;
-    let d = rt_sql::Dialect::for_server(s.server());
+    let d = rt_sql::Dialect::for_server(s.server()).unwrap();
     let query = "SELECT a.id, b.v FROM a JOIN b ON a.k = b.k WHERE a.id > 5 ORDER BY a.id LIMIT 3";
     for (prefix, analyzed) in [(d.explain, false), (d.explain_analyze.unwrap(), true)] {
         let (r, events) = collect(&mut s, &format!("{prefix} {query}"), &[]).await;

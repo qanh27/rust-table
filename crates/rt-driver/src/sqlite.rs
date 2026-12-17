@@ -52,7 +52,7 @@ pub(crate) async fn connect(cfg: &ConnectionConfig) -> Result<Box<dyn Session>, 
         product: Product::Sqlite,
         version: Version::new(n / 1_000_000, n / 1_000 % 1_000, n % 1_000),
     };
-    let dialect = Dialect::for_server(&server);
+    let dialect = Dialect::sql(&server)?;
     let (requests, incoming) = mpsc::channel::<Request>();
     let (ready_tx, ready_rx) = async_channel::bounded(1);
     std::thread::Builder::new()
@@ -130,7 +130,8 @@ fn run(
     }
     for (i, p) in params.iter().enumerate() {
         let bound = match p {
-            Value::Null => stmt.raw_bind_parameter(i + 1, rusqlite::types::Null),
+            Value::Null | Value::Missing => stmt.raw_bind_parameter(i + 1, rusqlite::types::Null),
+            Value::Bson(_) => return Err(crate::errors::document_param()),
             Value::Text(t) => stmt.raw_bind_parameter(i + 1, &**t),
             Value::Bytes(b) => stmt.raw_bind_parameter(i + 1, &**b),
             Value::Truncated { .. } => {
@@ -266,10 +267,10 @@ impl Session for SqliteSession {
 
     async fn execute(
         &mut self,
-        sql: &str,
-        params: &[Value],
+        statement: &rt_core::Statement,
         out: &ResultTx,
     ) -> Result<ExecOutcome, DbError> {
+        let (sql, params) = crate::session::sql_of(statement, &self.server)?;
         let (reply, replies) = async_channel::bounded(1);
         self.requests
             .send(Request {

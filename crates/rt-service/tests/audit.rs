@@ -77,6 +77,7 @@ fn on_sqlite(keep: bool, test: impl AsyncFnOnce(&SessionService, &EventRx, Conne
             endpoint: Endpoint::File(db.name.clone().into()),
             keep_audit_values: keep,
             deny_file_access: false,
+            mongo: Default::default(),
             ..config()
         });
         assert_eq!(

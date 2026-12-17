@@ -804,7 +804,8 @@ mod tests {
         let d = Dialect::for_server(&rt_core::ServerInfo {
             product: rt_core::Product::Postgres,
             version: rt_core::Version::new(17, 0, 0),
-        });
+        })
+        .unwrap();
         let t = TableRef::new("nope");
         let empty = vec![vec![]; 7];
         let err = parse_table_schema(&d, &t, &empty).err();

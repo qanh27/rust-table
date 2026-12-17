@@ -38,3 +38,29 @@ services:
     # the jump-host test goes through ssh to it.
     image: linuxserver/openssh-server
     environment: { USER_NAME: rt, USER_PASSWORD: rt, PASSWORD_ACCESS: "true", DOCKER_MODS: "linuxserver/mods:openssh-server-ssh-tunnel" }
+  mongo7:
+    # One-node replica set, so transactions work; no auth. The healthcheck
+    # starts the set the first time. Each MongoDB keeps a small cache: by
+    # default it takes half the VM's memory and the other servers get killed.
+    image: mongo:7
+    command: ["--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    ports: ["27070:27017"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'localhost:27017'}]}).ok }"]
+      interval: 5s
+      retries: 20
+  mongo8:
+    image: mongo:8
+    command: ["--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    ports: ["27080:27017"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'localhost:27017'}]}).ok }"]
+      interval: 5s
+      retries: 20
+  mongo8solo:
+    # Standalone, with a password: no transactions, so revisions can't
+    # roll back together. User rt / password rt.
+    image: mongo:8
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
+    environment: { MONGO_INITDB_ROOT_USERNAME: rt, MONGO_INITDB_ROOT_PASSWORD: rt }
+    ports: ["27081:27017"]

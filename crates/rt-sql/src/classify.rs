@@ -1165,6 +1165,7 @@ mod tests {
             product,
             version: Version::new(16, 0, 0),
         })
+        .unwrap()
     }
 
     /// ⌘⌥E's statement shows a plan and never runs the statement,
@@ -1176,6 +1177,7 @@ mod tests {
                 product,
                 version: Version::new(major, minor, patch),
             })
+            .unwrap()
         };
         let json = "EXPLAIN FORMAT=JSON";
         for (dialect, read, write) in [
@@ -1223,6 +1225,7 @@ mod tests {
                 product,
                 version: Version::new(major, minor, patch),
             })
+            .unwrap()
         };
         let read = "SELECT * FROM t";
         for (dialect, prefix) in [

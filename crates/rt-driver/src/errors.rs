@@ -21,6 +21,11 @@ pub(crate) fn truncated_param() -> DbError {
     DbError::other("a truncated value cannot be written; fetch the full value first")
 }
 
+/// A MongoDB value bound to SQL: there is no column type it is.
+pub(crate) fn document_param() -> DbError {
+    DbError::other("a MongoDB value can't be bound to SQL")
+}
+
 pub fn from_sqlstate(sqlstate: &str, message: &str) -> DbError {
     let message = message.to_string();
     match sqlstate {

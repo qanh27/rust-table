@@ -332,6 +332,7 @@ mod tests {
             product,
             version: Version::new(17, 0, 0),
         })
+        .unwrap()
     }
 
     fn col_named(category: TypeCategory, engine_name: &str, nullable: bool) -> Column {

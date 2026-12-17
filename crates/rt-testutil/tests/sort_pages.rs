@@ -47,7 +47,7 @@ async fn check(name: &str, db: TestDb, nulls_first: bool) {
     let mut s = rt_driver::connect(&cfg, secret.as_ref(), None)
         .await
         .unwrap();
-    let d = rt_sql::Dialect::for_server(s.server());
+    let d = rt_sql::Dialect::for_server(s.server()).unwrap();
     let t = TableRef::new("sorted");
     let key = ["id".to_string()];
     let by = |column: &str, descending| SortKey {

@@ -67,6 +67,8 @@ harness = false
 rt-driver = { path = "../rt-driver" }
 # Cell edits staged by the editor's rules, committed on each test server.
 rt-testutil = { path = "../rt-testutil" }
+# The MongoDB flow's documents.
+bson.workspace = true
 tokio.workspace = true
 # test-support: GPUI's #[gpui_kit::test], TestAppContext and Window::render_to_image
 # (offscreen snapshots), for tests and examples only.

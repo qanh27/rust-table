@@ -1532,6 +1532,7 @@ mod tests {
             product: Product::Postgres,
             version: Version::new(17, 2, 0),
         })
+        .unwrap()
     }
 
     fn sqlite() -> Dialect {
@@ -1539,6 +1540,7 @@ mod tests {
             product: Product::Sqlite,
             version: Version::new(3, 54, 1),
         })
+        .unwrap()
     }
 
     fn col(name: &str, ty: &str, category: TypeCategory) -> Column {

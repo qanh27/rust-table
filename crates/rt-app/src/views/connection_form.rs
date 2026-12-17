@@ -943,7 +943,10 @@ impl Render for FormView {
             }
         }
         cells.push(Cell::new("Safe mode", self.safe_mode_popup(p, cx)));
-        cells.push(self.text_cell("Startup SQL", Text::StartupSql, None, p));
+        // A document connection runs no SQL.
+        if f.engine.info().family == rt_core::Family::Sql {
+            cells.push(self.text_cell("Startup SQL", Text::StartupSql, None, p));
+        }
         cells.push(Cell::new(
             "Audit log",
             self.toggle(

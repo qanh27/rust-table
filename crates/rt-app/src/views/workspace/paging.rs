@@ -177,10 +177,10 @@ impl WorkspaceWindow {
         }
         tv.pager.count = Count::Counting;
         self.read(read, window, cx, move |this, result, _, _, _| {
-            let n = result.ok().and_then(|f| match f.rows().first()?.first()? {
-                Value::Text(t) => t.parse().ok(),
-                _ => None,
-            });
+            // Text from SQL, a number from MongoDB's `count`.
+            let n = result
+                .ok()
+                .and_then(|f| f.rows().first()?.first()?.grid_text()?.parse().ok());
             if let Some(tv) = this.tables.get_mut(&key) {
                 // A failed count shows in the title block; the button stays.
                 tv.pager.count = n.map_or(Count::Unknown, Count::Known);

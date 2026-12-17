@@ -162,6 +162,15 @@ pub struct Sql {
     pub params: Vec<Value>,
 }
 
+impl From<Sql> for rt_core::Statement {
+    fn from(s: Sql) -> rt_core::Statement {
+        rt_core::Statement::Sql {
+            text: s.text,
+            params: s.params,
+        }
+    }
+}
+
 impl Sql {
     pub fn new(text: impl Into<String>, params: Vec<Value>) -> Sql {
         Sql {
@@ -492,7 +501,7 @@ mod tests {
             (Product::MariaDb, Version::new(11, 4, 0)),
             (Product::Sqlite, Version::new(3, 54, 1)),
         ] {
-            let d = Dialect::for_server(&ServerInfo { product, version });
+            let d = Dialect::for_server(&ServerInfo { product, version }).unwrap();
             assert_eq!(
                 queries(&d, &CatalogRequest::Databases)
                     .map(|q| q.len())
@@ -503,7 +512,8 @@ mod tests {
         let lite = Dialect::for_server(&ServerInfo {
             product: Product::Sqlite,
             version: Version::new(3, 54, 1),
-        });
+        })
+        .unwrap();
         let table = CatalogRequest::Table(TableRef::new("t"));
         assert_eq!(queries(&lite, &table).map(|q| q.len()).ok(), Some(5));
         assert!(parse(&lite, &CatalogRequest::Databases, &[]).is_err());
@@ -523,7 +533,8 @@ mod tests {
         let my = Dialect::for_server(&ServerInfo {
             product: Product::MySql,
             version: Version::new(8, 4, 0),
-        });
+        })
+        .unwrap();
         let names = |sql: &str| -> Vec<String> {
             view_tables(&my, sql, Some("db"))
                 .into_iter()

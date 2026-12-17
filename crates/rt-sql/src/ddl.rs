@@ -260,6 +260,7 @@ mod tests {
                 product,
                 version: Version::new(major, 0, 0),
             })
+            .unwrap()
         };
         let (pg, my, lite) = (pg(), at(Product::MySql, 8), at(Product::Sqlite, 3));
         assert_eq!(truncate(&pg, &t), r#"TRUNCATE TABLE "public"."order""#);
@@ -284,6 +285,7 @@ mod tests {
             product: Product::Postgres,
             version: Version::new(17, 0, 0),
         })
+        .unwrap()
     }
 
     fn col(name: &str, ty: &str, nullable: bool) -> Column {

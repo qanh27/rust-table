@@ -66,6 +66,8 @@ pub struct ConnectionForm {
     pub keep_audit_values: bool,
     /// DuckDB: SQL may not read or write files outside the database.
     pub deny_file_access: bool,
+    /// MongoDB: the pasted URL's `+srv` and options, kept as written.
+    pub mongo: rt_core::MongoOptions,
 }
 
 /// Fields that can be wrong, for marking them in the view.
@@ -139,6 +141,7 @@ impl ConnectionForm {
             startup_sql: String::new(),
             keep_audit_values: false,
             deny_file_access: false,
+            mongo: Default::default(),
         }
     }
 
@@ -162,6 +165,7 @@ impl ConnectionForm {
             startup_sql: cfg.startup_sql.clone().unwrap_or_default(),
             keep_audit_values: cfg.keep_audit_values,
             deny_file_access: cfg.deny_file_access,
+            mongo: cfg.mongo.clone(),
             ..ConnectionForm::new()
         };
         f.set_endpoint(cfg.endpoint.clone());
@@ -219,6 +223,7 @@ impl ConnectionForm {
         if let Some(mode) = url.tls_mode {
             self.tls_mode = mode;
         }
+        self.mongo = url.mongo;
         if let Some(pw) = url.password {
             self.secret = SecretRef::Keychain;
             self.password = Some(pw);
@@ -377,6 +382,7 @@ impl ConnectionForm {
             startup_sql: text(&self.startup_sql),
             keep_audit_values: self.keep_audit_values,
             deny_file_access: self.deny_file_access,
+            mongo: self.mongo.clone(),
         };
         let keep =
             |pw: &Option<Secret>, how: SecretRef| pw.clone().filter(|_| how == SecretRef::Keychain);
@@ -465,6 +471,7 @@ mod tests {
             startup_sql: Some("SET search_path = shop;".into()),
             keep_audit_values: false,
             deny_file_access: false,
+            mongo: Default::default(),
         }
     }
 

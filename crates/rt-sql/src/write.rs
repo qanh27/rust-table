@@ -171,7 +171,8 @@ pub fn insert(
                     params.push(v.clone());
                     d.write_param(params.len(), &c.ty, v)
                 }
-                (ValueMode::Literals, Value::Null) => "NULL".to_string(),
+                (ValueMode::Literals, Value::Null | Value::Missing) => "NULL".to_string(),
+                (ValueMode::Literals, Value::Bson(b)) => text_literal(d, &c.ty, &b.shell()),
                 (ValueMode::Literals, Value::Text(t)) => text_literal(d, &c.ty, t),
                 (ValueMode::Literals, Value::Bytes(b)) => bytes_literal(d, b),
             });
@@ -491,7 +492,9 @@ fn approximate(ty: &ColumnType) -> bool {
 /// A value as a literal for `column`: text that runs on its own.
 fn literal(d: &Dialect, column: &Column, value: &Value) -> Result<String, WriteError> {
     Ok(match value {
-        Value::Null => "NULL".to_string(),
+        // SQL has no missing field or BSON: NULL, and the shell's text.
+        Value::Null | Value::Missing => "NULL".to_string(),
+        Value::Bson(b) => text_literal(d, &column.ty, &b.shell()),
         Value::Text(t) => text_literal(d, &column.ty, t),
         Value::Bytes(b) => bytes_literal(d, b),
         Value::Truncated { .. } => return Err(WriteError::CutValue),
@@ -613,6 +616,7 @@ mod tests {
             product,
             version: Version::new(8, 0, 0),
         })
+        .unwrap()
     }
 
     fn ty(name: &str, category: TypeCategory) -> ColumnType {

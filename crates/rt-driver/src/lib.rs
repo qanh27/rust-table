@@ -2,6 +2,7 @@
 
 mod duckdb;
 pub mod errors;
+mod mongo;
 mod mysql;
 mod postgres;
 pub mod session;
@@ -34,5 +35,6 @@ pub async fn connect(
         Engine::DuckDb => duckdb::connect(cfg).await,
         Engine::Postgres => postgres::connect(cfg, secret, via).await,
         Engine::MySql => mysql::connect(cfg, secret, via).await,
+        Engine::MongoDb => mongo::connect(cfg, secret, via).await,
     }
 }

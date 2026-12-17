@@ -195,6 +195,8 @@ impl WorkspaceWindow {
     fn referenced_row(&self, cx: &App) -> Option<Row> {
         let key = self.browsing_key()?;
         let c = self.ws.current()?;
+        // Documents have no foreign keys to be referenced by.
+        c.dialect()?;
         let table = c.table_ref(c.browsing()?);
         let handle = c.handle()?;
         let database = table

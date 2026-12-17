@@ -7,13 +7,16 @@
 //! - `mysql://user@localhost/db?socket=/tmp/mysql.sock` (socket file)
 //! - `sqlite:///Users/me/data.sqlite`
 //! - `duckdb:///Users/me/data.duckdb?mode=ro` (read only), `duckdb::memory:`
+//! - `mongodb://user@h1:27017,h2:27017/shop?replicaSet=rs0&authSource=admin`,
+//!   `mongodb+srv://user@cluster.example.net/shop`: the query is kept as
+//!   written (`MongoOptions`), a seed list is the host as written.
 //!
 //! User, password and database are percent-encoded. `sslmode` takes libpq's
 //! names; MySQL's `ssl-mode` names are read too.
 
 use std::path::PathBuf;
 
-use crate::{ConnectionConfig, Endpoint, Engine, Secret, TlsMode};
+use crate::{ConnectionConfig, Endpoint, Engine, Family, MongoOptions, Secret, TlsMode};
 
 /// What a URL says; the form applies it to the connection being edited.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,10 +30,15 @@ pub struct UrlParts {
     pub tls_mode: Option<TlsMode>,
     /// A file engine's `?mode=ro`: opened read only (safe mode Read only).
     pub read_only: bool,
+    /// MongoDB's `+srv` and query.
+    pub mongo: MongoOptions,
 }
 
 /// The connection as a URL, without any secret.
 pub fn to_url(cfg: &ConnectionConfig) -> String {
+    if cfg.engine.info().family == Family::Document {
+        return mongo_url(cfg, None);
+    }
     let info = cfg.engine.info();
     let scheme = info.schemes.first().copied().unwrap_or("db");
     let mut query: Vec<(&str, String)> = Vec::new();
@@ -79,6 +87,38 @@ pub fn to_url(cfg: &ConnectionConfig) -> String {
     url
 }
 
+/// A MongoDB connection as its URL, with `password` when given (the
+/// driver's, never shown or logged). The TLS mode is the driver's to apply.
+pub fn mongo_url(cfg: &ConnectionConfig, password: Option<&str>) -> String {
+    let scheme = if cfg.mongo.srv {
+        "mongodb+srv"
+    } else {
+        "mongodb"
+    };
+    let host = match &cfg.endpoint {
+        // A DNS name lists the servers and their ports.
+        Endpoint::Tcp { host, .. } if cfg.mongo.srv => encode(host),
+        // A seed list, `h1:27017,h2`: as written, the last port the port.
+        Endpoint::Tcp { host, port } if host.contains(',') => format!("{host}:{port}"),
+        Endpoint::Tcp { host, port } if host.contains(':') => format!("[{host}]:{port}"),
+        Endpoint::Tcp { host, port } => format!("{}:{port}", encode(host)),
+        Endpoint::Socket(path) => encode(&path.display().to_string()),
+        Endpoint::File(_) => "localhost".to_string(),
+    };
+    let user = match (cfg.user.as_deref(), password) {
+        (Some(u), Some(p)) => format!("{}:{}@", encode(u), encode(p)),
+        (Some(u), None) => format!("{}@", encode(u)),
+        _ => String::new(),
+    };
+    let db = cfg.database.as_deref().map(encode).unwrap_or_default();
+    let mut url = format!("{scheme}://{user}{host}/{db}");
+    if !cfg.mongo.query.is_empty() {
+        url.push('?');
+        url.push_str(&cfg.mongo.query);
+    }
+    url
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct UrlError(pub String);
@@ -110,6 +150,7 @@ pub fn parse(url: &str) -> Result<UrlParts, UrlError> {
             database: None,
             tls_mode: None,
             read_only: query.split('&').any(|p| p == "mode=ro"),
+            mongo: MongoOptions::default(),
         });
     }
     let rest = rest
@@ -139,6 +180,14 @@ pub fn parse(url: &str) -> Result<UrlParts, UrlError> {
         let v = decode(v)?;
         match k {
             "host" | "socket" if v.starts_with('/') => socket = Some(PathBuf::from(v)),
+            // MongoDB's: on means verified, as its driver does.
+            "tls" | "ssl" if engine.info().family == Family::Document => {
+                tls_mode = Some(if v == "true" {
+                    TlsMode::VerifyFull
+                } else {
+                    TlsMode::Disable
+                });
+            }
             "sslmode" | "ssl-mode" | "ssl_mode" => {
                 tls_mode = Some(
                     tls_mode_named(&v)
@@ -166,6 +215,14 @@ pub fn parse(url: &str) -> Result<UrlParts, UrlError> {
         }
     };
     let db = decode(db.split('#').next().unwrap_or(""))?;
+    let mongo = if engine.info().family == Family::Document {
+        MongoOptions {
+            srv: scheme.eq_ignore_ascii_case("mongodb+srv"),
+            query: query.to_string(),
+        }
+    } else {
+        MongoOptions::default()
+    };
     Ok(UrlParts {
         engine,
         endpoint,
@@ -174,6 +231,7 @@ pub fn parse(url: &str) -> Result<UrlParts, UrlError> {
         database: (!db.is_empty()).then_some(db),
         tls_mode,
         read_only: false,
+        mongo,
     })
 }
 
@@ -275,6 +333,7 @@ mod tests {
             startup_sql: None,
             keep_audit_values: false,
             deny_file_access: false,
+            mongo: Default::default(),
         }
     }
 
@@ -350,6 +409,37 @@ mod tests {
         plain.user = None;
         plain.database = None;
         assert_eq!(to_url(&plain), "postgres://h:1/");
+    }
+
+    #[test]
+    fn mongodb_urls_keep_their_own_parts() {
+        let p =
+            parse("mongodb://ada@h1:27017,h2:27018/shop?replicaSet=rs0&authSource=admin&tls=true")
+                .unwrap();
+        assert_eq!(p.engine, Engine::MongoDb);
+        assert_eq!(p.user.as_deref(), Some("ada"));
+        assert_eq!(p.database.as_deref(), Some("shop"));
+        assert_eq!(p.tls_mode, Some(TlsMode::VerifyFull));
+        assert!(!p.mongo.srv);
+        assert_eq!(p.mongo.query, "replicaSet=rs0&authSource=admin&tls=true");
+        let mut c = cfg(Engine::MongoDb, p.endpoint);
+        c.user = p.user;
+        c.database = p.database;
+        c.mongo = p.mongo;
+        assert_eq!(
+            to_url(&c),
+            "mongodb://ada@h1:27017,h2:27018/shop?replicaSet=rs0&authSource=admin&tls=true"
+        );
+        assert_eq!(
+            mongo_url(&c, Some("p@ss")),
+            "mongodb://ada:p%40ss@h1:27017,h2:27018/shop?replicaSet=rs0&authSource=admin&tls=true"
+        );
+        let srv = parse("mongodb+srv://cluster0.example.net/").unwrap();
+        assert!(srv.mongo.srv);
+        let mut c = cfg(Engine::MongoDb, srv.endpoint);
+        (c.user, c.database) = (None, None);
+        c.mongo = srv.mongo;
+        assert_eq!(to_url(&c), "mongodb+srv://cluster0.example.net/");
     }
 
     #[test]

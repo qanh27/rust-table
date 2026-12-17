@@ -127,7 +127,7 @@ async fn a_missing_table_is_an_error() {
         return;
     };
     let mut s = session(&db).await;
-    let d = Dialect::for_server(s.server());
+    let d = Dialect::for_server(s.server()).unwrap();
     let request = CatalogRequest::Table(TableRef::new("nope"));
     let mut results = Vec::new();
     for q in catalog::queries(&d, &request).unwrap() {
@@ -149,7 +149,7 @@ async fn read_all_matches_one_by_one() {
             db.load_fixture(&format!("postgres/{fixture}.sql")).unwrap();
         }
         let mut s = session(&db).await;
-        let d = Dialect::for_server(s.server());
+        let d = Dialect::for_server(s.server()).unwrap();
         let CatalogData::Objects(objects) = catalog_common::load(
             &mut s,
             &CatalogRequest::Objects {

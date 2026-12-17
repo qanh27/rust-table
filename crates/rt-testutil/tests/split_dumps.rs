@@ -22,7 +22,8 @@ fn statements(product: Product, dump: &str) -> Vec<String> {
     let d = Dialect::for_server(&ServerInfo {
         product,
         version: Version::new(17, 0, 0),
-    });
+    })
+    .unwrap();
     split(&d, &sql)
         .into_iter()
         .map(|s| sql[s.sql].to_string())

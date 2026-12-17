@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use rt_core::{ColumnMeta, DbError, ServerInfo, Value};
+use rt_core::{ColumnMeta, DbError, ServerInfo, Statement, Value};
 
 /// Rows per [`ResultEvent::Rows`] batch.
 pub const BATCH_ROWS: usize = 1_000;
@@ -113,9 +113,25 @@ impl<'a> Sender<'a> {
     }
 }
 
+/// A SQL session's statement: its text and values; any other family's is
+/// refused, naming the server.
+pub(crate) fn sql_of<'a>(
+    statement: &'a Statement,
+    server: &ServerInfo,
+) -> Result<(&'a str, &'a [Value]), DbError> {
+    match statement {
+        Statement::Sql { text, params } => Ok((text, params)),
+        Statement::Mongo(_) => Err(DbError::other(format!(
+            "{} doesn't run MongoDB commands",
+            server.product.name()
+        ))),
+    }
+}
+
 fn value_bytes(v: &Value) -> usize {
     match v {
-        Value::Null => 0,
+        Value::Null | Value::Missing => 0,
+        Value::Bson(b) => b.shell().len(),
         Value::Text(t) => t.len(),
         Value::Bytes(b) => b.len(),
         Value::Truncated { prefix, .. } => prefix.len(),
@@ -156,11 +172,11 @@ pub trait Session: Send {
     fn server(&self) -> &ServerInfo;
 
     /// Runs ONE statement (the service splits scripts with `rt-sql::split`) and
-    /// streams its results into `out`.
+    /// streams its results into `out`. A statement of another family than
+    /// the session's is refused.
     async fn execute(
         &mut self,
-        sql: &str,
-        params: &[Value],
+        statement: &Statement,
         out: &ResultTx,
     ) -> Result<ExecOutcome, DbError>;
 

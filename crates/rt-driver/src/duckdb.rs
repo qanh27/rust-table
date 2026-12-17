@@ -99,8 +99,9 @@ pub(crate) async fn connect(cfg: &ConnectionConfig) -> Result<Box<dyn Session>, 
                 if ready_tx
                     .send_blocking(Ok((conn.interrupt_handle(), server)))
                     .is_ok()
+                    && let Some(d) = Dialect::for_server(&server)
                 {
-                    serve(&conn, &incoming, &Dialect::for_server(&server));
+                    serve(&conn, &incoming, &d);
                 }
                 drop(conn);
                 drop(shared);
@@ -268,7 +269,8 @@ fn run(
     let mut bound = Vec::with_capacity(params.len());
     for p in params {
         bound.push(match p {
-            Value::Null => Duck::Null,
+            Value::Null | Value::Missing => Duck::Null,
+            Value::Bson(_) => return Err(crate::errors::document_param()),
             Value::Text(t) => Duck::Text(t.to_string()),
             Value::Bytes(b) => Duck::Blob(b.to_vec()),
             Value::Truncated { .. } => return Err(crate::errors::truncated_param()),
@@ -811,10 +813,10 @@ impl Session for DuckSession {
 
     async fn execute(
         &mut self,
-        sql: &str,
-        params: &[Value],
+        statement: &rt_core::Statement,
         out: &ResultTx,
     ) -> Result<ExecOutcome, DbError> {
+        let (sql, params) = crate::session::sql_of(statement, &self.server)?;
         let (reply, replies) = async_channel::bounded(1);
         self.requests
             .send(Request {

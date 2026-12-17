@@ -237,6 +237,7 @@ mod tests {
             startup_sql: None,
             keep_audit_values: false,
             deny_file_access: false,
+            mongo: Default::default(),
         }
     }
 

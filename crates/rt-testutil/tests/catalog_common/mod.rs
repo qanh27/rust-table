@@ -19,7 +19,7 @@ pub async fn session(db: &TestDb) -> Box<dyn Session> {
 
 /// Runs `request`'s queries in order and parses their rows.
 pub async fn load(s: &mut Box<dyn Session>, request: &CatalogRequest) -> CatalogData {
-    let d = Dialect::for_server(s.server());
+    let d = Dialect::for_server(s.server()).unwrap();
     let mut results = Vec::new();
     for q in catalog::queries(&d, request).unwrap() {
         let (r, events) = collect(s, &q.text, &q.params).await;
@@ -87,7 +87,7 @@ pub async fn catalog_text(db: &TestDb) -> String {
         let CatalogData::Ddl(server) = load(&mut s, &CatalogRequest::Ddl(table)).await else {
             panic!()
         };
-        let d = Dialect::for_server(s.server());
+        let d = Dialect::for_server(s.server()).unwrap();
         let ddl = rt_sql::ddl::text(&d, &schema, server).unwrap_or_else(|e| format!("({e})"));
         out += &format!("ddl:\n{ddl}\n");
     }

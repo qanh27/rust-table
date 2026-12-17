@@ -826,6 +826,7 @@ mod tests {
             product,
             version: Version::new(16, 0, 0),
         })
+        .unwrap()
     }
 
     fn table(schema: &str, name: &str, columns: Option<&[&str]>) -> IndexTable {

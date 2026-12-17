@@ -74,6 +74,7 @@ impl TableDelegate for DataGrid {
         match value.map(grid::shown) {
             Some(Shown::Text(runs)) => runs.into_iter().map(|r| r.text).collect(),
             Some(Shown::Null) => null_text(cx).into(),
+            Some(Shown::Missing) => grid::MISSING.into(),
             None if col == 0 => (row + 1).to_string(),
             None => String::new(),
         }
@@ -385,6 +386,10 @@ impl TableDelegate for DataGrid {
                 .font(fonts::ui_italic(weight))
                 .text_color(color(p.null))
                 .child(null_text(cx)),
+            Shown::Missing => cell
+                .font(fonts::ui_italic(weight))
+                .text_color(color(p.faint))
+                .child(grid::MISSING),
             Shown::Text(runs) => {
                 let mut text = String::new();
                 let mut faint = Vec::new();

@@ -20,6 +20,7 @@ tokio-postgres.workspace = true
 mysql_async.workspace = true
 rusqlite.workspace = true
 duckdb.workspace = true
+mongodb.workspace = true
 anyhow.workspace = true
 # gen-tls (src/bin): the TLS tests' certificates.
 rcgen = "0.14"

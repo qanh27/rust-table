@@ -569,7 +569,8 @@ mod tests {
             let d = rt_sql::Dialect::for_server(&ServerInfo {
                 product,
                 version: Version::new(16, 0, 0),
-            });
+            })
+            .unwrap();
             let plan = Plan {
                 table: rt_core::TableRef::new("t"),
                 columns: vec![

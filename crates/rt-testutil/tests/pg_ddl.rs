@@ -53,7 +53,7 @@ async fn round_trip(version: u32, fixture: &str, skip: &[&str]) {
     };
     source.load_fixture(fixture).unwrap();
     let mut s = session(&source).await;
-    let d = Dialect::for_server(s.server());
+    let d = Dialect::for_server(s.server()).unwrap();
     let original = tables(&mut s, &source, skip).await;
     assert!(!original.is_empty());
 
@@ -148,7 +148,7 @@ async fn exclusions_and_invalid_indexes() {
             continue;
         };
         let mut s = session(&source).await;
-        let d = Dialect::for_server(s.server());
+        let d = Dialect::for_server(s.server()).unwrap();
         exec(
             &mut s,
             "CREATE TABLE rt_x (id int PRIMARY KEY, v int, r int4range, \

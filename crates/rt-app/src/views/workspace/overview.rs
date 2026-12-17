@@ -179,7 +179,7 @@ impl WorkspaceWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.ws.current().is_some_and(|c| c.is_connected()) {
+        if !self.ws.current().is_some_and(|c| c.runs_sql()) {
             return;
         }
         self.ws

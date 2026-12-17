@@ -155,6 +155,7 @@ mod tests {
             product,
             version: Version::new(16, 0, 0),
         })
+        .unwrap()
     }
 
     /// The awkward names in tests/fixtures/*/keys.sql, quoted per dialect.

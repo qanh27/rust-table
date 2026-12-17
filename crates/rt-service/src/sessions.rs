@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
-use rt_core::{ConnectionConfig, DbError, SafeMode, Secret, SecretRef, Value};
+use rt_core::{ConnectionConfig, DbError, SafeMode, Secret, SecretRef, Statement, Value};
 use rt_driver::{ResultEvent, Session, Tunnel, result_channel};
 use rt_sql::{Dialect, split};
 
@@ -142,16 +142,19 @@ impl Opener {
         // Safe mode Read only's second layer: below the safety
         // gate, the server refuses writes for the whole session, the
         // startup SQL's included (SQLite's file is opened read-only).
-        if self.cfg.safe_mode == SafeMode::ReadOnly {
-            let d = Dialect::for_server(session.server());
-            if let Some(sql) = d.read_only_session {
-                run(session.as_mut(), sql, &to).await?;
-            }
+        // A document session has no SQL to set it up.
+        let Some(d) = Dialect::for_server(session.server()) else {
+            return Ok(Opened { session, tunnel });
+        };
+        if self.cfg.safe_mode == SafeMode::ReadOnly
+            && let Some(sql) = d.read_only_session
+        {
+            run(session.as_mut(), sql, &to).await?;
         }
         if let Some(startup) = self.cfg.startup_sql.as_deref() {
-            run_startup(session.as_mut(), startup, &to).await?;
+            run_startup(session.as_mut(), &d, startup, &to).await?;
         }
-        if let Some(sql) = Dialect::for_server(session.server()).lexical_session {
+        if let Some(sql) = d.lexical_session {
             run(session.as_mut(), sql, &to).await?;
         }
         Ok(Opened { session, tunnel })
@@ -171,9 +174,13 @@ impl Opener {
 
 /// Runs the connection's startup SQL, statement by statement; the first
 /// failure fails the open, with the statement's number in the message.
-async fn run_startup(session: &mut dyn Session, startup: &str, to: &LogTo) -> Result<(), DbError> {
-    let d = Dialect::for_server(session.server());
-    for (n, span) in split(&d, startup).into_iter().enumerate() {
+async fn run_startup(
+    session: &mut dyn Session,
+    d: &Dialect,
+    startup: &str,
+    to: &LogTo,
+) -> Result<(), DbError> {
+    for (n, span) in split(d, startup).into_iter().enumerate() {
         run(session, &startup[span.sql], to)
             .await
             .map_err(|e| DbError::other(format!("startup SQL statement {} failed: {e}", n + 1)))?;
@@ -228,6 +235,8 @@ impl LogTo {
 pub(crate) enum Sink<'a> {
     Drop,
     Collect(&'a mut Vec<Vec<Value>>),
+    /// The rows and their columns' names (a document command's reply).
+    Named(&'a mut Vec<String>, &'a mut Vec<Vec<Value>>),
     /// As events of `job`, long text cut when `cut` (`Value::cut`).
     Emit {
         events: &'a async_channel::Sender<Event>,
@@ -259,13 +268,24 @@ pub(crate) async fn execute(
     sql: &str,
     params: &[Value],
     to: &LogTo,
+    sink: Sink<'_>,
+) -> Result<Option<u64>, DbError> {
+    let statement = Statement::sql(sql, params.to_vec());
+    execute_statement(session, &statement, to, sink).await
+}
+
+/// As [`execute`], of a statement of either family.
+pub(crate) async fn execute_statement(
+    session: &mut dyn Session,
+    statement: &Statement,
+    to: &LogTo,
     mut sink: Sink<'_>,
 ) -> Result<Option<u64>, DbError> {
     let started = SystemTime::now();
     let clock = Instant::now();
     let (tx, rx) = result_channel();
     let run = async {
-        let r = session.execute(sql, params, &tx).await;
+        let r = session.execute(statement, &tx).await;
         drop(tx);
         r
     };
@@ -295,6 +315,11 @@ pub(crate) async fn execute(
                         rows.extend(batch);
                     }
                 }
+                Sink::Named(names, rows) => match event {
+                    ResultEvent::Columns(c) => **names = c.iter().map(|c| c.name.clone()).collect(),
+                    ResultEvent::Rows(batch) => rows.extend(batch),
+                    _ => {}
+                },
                 Sink::Export {
                     to,
                     events,
@@ -371,7 +396,7 @@ pub(crate) async fn execute(
         r => r.map(|_| affected),
     };
     to.record(
-        sql,
+        &statement.text(),
         started,
         clock.elapsed(),
         rows,
@@ -379,6 +404,21 @@ pub(crate) async fn execute(
         r.as_ref().err().cloned(),
     );
     r
+}
+
+/// Runs a MongoDB command and returns its documents.
+pub(crate) async fn collect_documents(
+    session: &mut dyn Session,
+    command: rt_core::MongoCommand,
+    to: &LogTo,
+) -> Result<Vec<bson::Document>, DbError> {
+    let (mut names, mut rows) = (Vec::new(), Vec::new());
+    let statement = Statement::Mongo(command);
+    execute_statement(session, &statement, to, Sink::Named(&mut names, &mut rows)).await?;
+    Ok(rows
+        .iter()
+        .map(|r| rt_core::document::row_document(&names, r))
+        .collect())
 }
 
 /// Runs one statement and returns the rows of all its results.

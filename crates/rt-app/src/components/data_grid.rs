@@ -1612,6 +1612,12 @@ fn measurers<'a>(
         };
         match s {
             Shown::Null => text_width(window, null, fonts::ui_italic(weight), type_scale::BODY),
+            Shown::Missing => text_width(
+                window,
+                grid::MISSING,
+                fonts::ui_italic(weight),
+                type_scale::BODY,
+            ),
             Shown::Text(runs) => {
                 let text: String = runs.iter().map(|r| r.text.as_str()).collect();
                 text_width(window, &text, fonts::ui(weight), type_scale::BODY)

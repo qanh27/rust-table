@@ -86,13 +86,21 @@ pub struct Run {
 pub enum Shown {
     /// The word NULL, styled; never confused with text.
     Null,
+    /// A document's absent field ([`MISSING`]), styled as NULL is.
+    Missing,
     Text(Vec<Run>),
 }
+
+/// What a document's absent field shows, in the grid and the viewer.
+pub const MISSING: &str = "missing";
 
 /// The value's grid text (`Value::grid_text`), one line: line breaks and
 /// tabs become `faint` `↵` and `→` (`\r\n` is one break), cut to
 /// [`SHOWN_CHARS`] with `…`.
 pub fn shown(value: &Value) -> Shown {
+    if *value == Value::Missing {
+        return Shown::Missing;
+    }
     // Only the start: a cell is drawn every frame.
     let Some(text) = value.grid_prefix(SHOWN_CHARS) else {
         return Shown::Null;
@@ -181,6 +189,7 @@ pub fn widest(
 ) -> f32 {
     let chars = |s: &Shown| match s {
         Shown::Null => 4,
+        Shown::Missing => MISSING.len(),
         Shown::Text(runs) => runs.iter().map(|r| r.text.chars().count()).sum(),
     };
     let mut values: Vec<Shown> = rows.iter().filter_map(|r| r.get(i)).map(shown).collect();
@@ -670,6 +679,7 @@ mod tests {
     #[test]
     fn cells_show_one_line() {
         assert_eq!(shown(&Value::Null), Shown::Null);
+        assert_eq!(shown(&Value::Missing), Shown::Missing);
         assert_eq!(
             shown(&Value::text("")),
             Shown::Text(vec![]),
@@ -951,7 +961,7 @@ mod tests {
             &rows,
             |_| 30.0,
             |_, s| match s {
-                Shown::Null => 4.0,
+                Shown::Null | Shown::Missing => 4.0,
                 Shown::Text(runs) => runs.iter().map(|r| r.text.chars().count() as f32).sum(),
             },
         );

@@ -21,7 +21,7 @@ async fn check(name: &str, db: &TestDb, table: TableRef) {
     let mut s = rt_driver::connect(&cfg, secret.as_ref(), None)
         .await
         .unwrap();
-    let d = rt_sql::Dialect::for_server(s.server());
+    let d = rt_sql::Dialect::for_server(s.server()).unwrap();
     let key = ["id".to_string()];
     for page in [0, 10_000] {
         let sql = table_query(

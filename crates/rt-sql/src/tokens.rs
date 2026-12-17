@@ -290,6 +290,7 @@ mod tests {
             product,
             version: Version::new(16, 0, 0),
         })
+        .unwrap()
     }
 
     fn kinds(product: Product, sql: &str) -> Vec<(TokenKind, &str)> {

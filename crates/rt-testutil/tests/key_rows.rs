@@ -62,7 +62,7 @@ async fn check(name: &str, db: TestDb, setup: &[String], tables: [TableRef; 2]) 
     let mut s = rt_driver::connect(&cfg, secret.as_ref(), None)
         .await
         .unwrap();
-    let d = rt_sql::Dialect::for_server(s.server());
+    let d = rt_sql::Dialect::for_server(s.server()).unwrap();
     for table in tables {
         let req = CatalogRequest::Table(table.clone());
         let mut results = Vec::new();

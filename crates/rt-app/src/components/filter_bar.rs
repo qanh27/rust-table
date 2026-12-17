@@ -55,8 +55,9 @@ pub struct FilterBar {
     open: Option<Open>,
     /// The sort, described for the chips line ("Sorted by total ↓").
     sorted: Option<String>,
-    /// Where a raw condition goes: it is checked inside this table's SELECT.
-    dialect: Dialect,
+    /// Where a raw condition goes: it is checked inside this table's
+    /// SELECT. `None` (a MongoDB collection): no raw condition.
+    dialect: Option<Dialect>,
     table: TableRef,
     /// The editor shows the raw condition, not the lines.
     raw: bool,
@@ -69,7 +70,11 @@ pub struct FilterBar {
 impl EventEmitter<Applied> for FilterBar {}
 
 impl FilterBar {
-    pub fn new(columns: Vec<(String, ColumnType)>, dialect: Dialect, table: TableRef) -> Self {
+    pub fn new(
+        columns: Vec<(String, ColumnType)>,
+        dialect: Option<Dialect>,
+        table: TableRef,
+    ) -> Self {
         FilterBar {
             columns,
             lines: Vec::new(),
@@ -113,6 +118,9 @@ impl FilterBar {
     /// "Raw SQL" / "Filter rows": the other editor; the lines and the
     /// condition are both kept.
     pub fn toggle_raw(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dialect.is_none() {
+            return;
+        }
         self.raw = !self.raw;
         self.refused = None;
         self.open = None;
@@ -297,13 +305,13 @@ impl FilterBar {
     /// SQL a condition that doesn't pass applies nothing and says why.
     pub fn apply(&mut self, cx: &mut Context<Self>) {
         let mut filters = self.edited(cx);
-        if self.raw {
+        if let (true, Some(dialect)) = (self.raw, &self.dialect) {
             let text = self
                 .raw_field
                 .as_ref()
                 .map(|(f, _)| f.read(cx).value().to_string())
                 .unwrap_or_default();
-            match RawWhere::new(&self.dialect, &self.table, &text) {
+            match RawWhere::new(dialect, &self.table, &text) {
                 Ok(Some(raw)) => filters.raw = Some(raw),
                 // A blank condition: no filter.
                 Ok(None) => filters = Filters::default(),
@@ -574,14 +582,16 @@ impl FilterBar {
                 p,
             ))
             .when(last, |d| {
-                d.child(button(
-                    "raw-filter",
-                    "Raw SQL",
-                    None,
-                    ButtonKind::Ghost,
-                    Box::new(ToggleRawFilter),
-                    p,
-                ))
+                d.when(self.dialect.is_some(), |d| {
+                    d.child(button(
+                        "raw-filter",
+                        "Raw SQL",
+                        None,
+                        ButtonKind::Ghost,
+                        Box::new(ToggleRawFilter),
+                        p,
+                    ))
+                })
                 .child(add_filter(p))
                 .map(|d| clear_apply(d, p))
             })

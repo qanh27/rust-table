@@ -105,7 +105,7 @@ pub(crate) async fn connect(
         version: Version::new(major.into(), minor.into(), patch.into()),
     };
     Ok(Box::new(MySqlSession {
-        dialect: Dialect::for_server(&server),
+        dialect: Dialect::sql(&server)?,
         server,
         conn,
         opts,
@@ -244,7 +244,8 @@ impl MySqlSession {
         let mut values = Vec::with_capacity(params.len());
         for p in params {
             values.push(match p {
-                Value::Null => mysql_async::Value::NULL,
+                Value::Null | Value::Missing => mysql_async::Value::NULL,
+                Value::Bson(_) => return Err(crate::errors::document_param()),
                 Value::Text(t) => mysql_async::Value::Bytes(t.as_bytes().to_vec()),
                 Value::Bytes(b) => mysql_async::Value::Bytes(b.to_vec()),
                 Value::Truncated { .. } => {
@@ -546,10 +547,10 @@ impl Session for MySqlSession {
 
     async fn execute(
         &mut self,
-        sql: &str,
-        params: &[Value],
+        statement: &rt_core::Statement,
         out: &ResultTx,
     ) -> Result<ExecOutcome, DbError> {
+        let (sql, params) = crate::session::sql_of(statement, &self.server)?;
         let result = if params.is_empty() {
             self.run_text(sql, out).await
         } else {

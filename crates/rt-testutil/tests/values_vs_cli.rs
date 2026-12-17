@@ -38,7 +38,7 @@ enum Cli {
 /// The rows of `SELECT * FROM table ORDER BY id`, as the driver streams them.
 async fn ours(db: &TestDb, table: &str) -> (Dialect, Vec<String>, Vec<Vec<Value>>) {
     let mut s = session(db).await;
-    let d = Dialect::for_server(s.server());
+    let d = Dialect::for_server(s.server()).unwrap();
     let sql = format!("SELECT * FROM {} ORDER BY id", quote_ident(&d, table));
     let (r, events) = collect(&mut s, &sql, &[]).await;
     assert_eq!(r, Ok(ExecOutcome::Completed));
@@ -163,6 +163,7 @@ fn printed(cli: Cli, v: &Value) -> Vec<u8> {
         Value::Text(t) => t.as_bytes().to_vec(),
         Value::Bytes(b) => b.to_vec(),
         Value::Truncated { .. } => panic!("fixture values aren't cut"),
+        Value::Bson(_) | Value::Missing => panic!("SQL fixtures hold no documents"),
     }
 }
 

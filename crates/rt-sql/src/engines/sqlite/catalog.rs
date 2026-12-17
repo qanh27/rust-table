@@ -719,6 +719,7 @@ mod tests {
             product: Product::Sqlite,
             version: Version::new(3, 54, 1),
         })
+        .unwrap()
     }
 
     #[test]

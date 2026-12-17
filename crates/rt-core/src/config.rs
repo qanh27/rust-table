@@ -55,6 +55,20 @@ pub struct ConnectionConfig {
     /// Off: it may, writes and installs still confirmed first.
     #[serde(default)]
     pub deny_file_access: bool,
+    /// MongoDB: what its URL says beyond the host, user and database.
+    #[serde(default)]
+    pub mongo: MongoOptions,
+}
+
+/// A MongoDB URL's own parts, kept as written.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MongoOptions {
+    /// `mongodb+srv://`: the host is a DNS name listing the servers.
+    #[serde(default)]
+    pub srv: bool,
+    /// The URL's query (`authSource=admin&replicaSet=rs0`), without `?`.
+    #[serde(default)]
+    pub query: String,
 }
 
 /// The file name of an in-memory DuckDB database.

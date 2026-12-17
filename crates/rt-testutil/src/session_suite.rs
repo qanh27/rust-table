@@ -52,7 +52,9 @@ async fn drain(rx: &ResultRx) -> (u64, bool) {
 
 async fn run(mut s: Boxed, sql: String) -> (Boxed, Result<ExecOutcome, DbError>, ResultRx) {
     let (tx, rx) = result_channel();
-    let result = s.execute(&sql, &[], &tx).await;
+    let result = s
+        .execute(&rt_core::Statement::sql(&sql, Vec::new()), &tx)
+        .await;
     (s, result, rx)
 }
 
@@ -62,7 +64,9 @@ pub async fn stream(s: Boxed, sql: &SuiteSql) -> Boxed {
     let query = (sql.rows)(2_500);
     let task = tokio::spawn(async move {
         let mut s = s;
-        let result = s.execute(&query, &[], &tx).await;
+        let result = s
+            .execute(&rt_core::Statement::sql(&query, Vec::new()), &tx)
+            .await;
         (s, result)
     });
     let first = timeout(DEADLINE, rx.recv()).await;
@@ -85,7 +89,9 @@ pub async fn backpressure(s: Boxed, sql: &SuiteSql) -> Boxed {
     let query = (sql.rows)(n);
     let task = tokio::spawn(async move {
         let mut s = s;
-        let result = s.execute(&query, &[], &tx).await;
+        let result = s
+            .execute(&rt_core::Statement::sql(&query, Vec::new()), &tx)
+            .await;
         (s, result)
     });
     assert!(matches!(
@@ -123,7 +129,9 @@ pub async fn abandon(s: Boxed, sql: &SuiteSql) -> Boxed {
     let query = (sql.rows)(10_000_000);
     let task = tokio::spawn(async move {
         let mut s = s;
-        let result = s.execute(&query, &[], &tx).await;
+        let result = s
+            .execute(&rt_core::Statement::sql(&query, Vec::new()), &tx)
+            .await;
         (s, result)
     });
     assert!(matches!(
@@ -149,7 +157,9 @@ pub async fn cancel(s: Boxed, sql: &SuiteSql) -> Boxed {
     let slow = sql.slow;
     let task = tokio::spawn(async move {
         let mut s = s;
-        let result = s.execute(slow, &[], &tx).await;
+        let result = s
+            .execute(&rt_core::Statement::sql(slow, Vec::new()), &tx)
+            .await;
         (s, result)
     });
     // Read whatever comes: a statement that completes on cancel still sends rows.
@@ -197,7 +207,9 @@ pub async fn collect(
 ) -> (Result<ExecOutcome, DbError>, Vec<ResultEvent>) {
     let (tx, rx) = result_channel();
     let run = async {
-        let result = s.execute(sql, params, &tx).await;
+        let result = s
+            .execute(&rt_core::Statement::sql(sql, params.to_vec()), &tx)
+            .await;
         drop(tx);
         result
     };
@@ -216,7 +228,9 @@ async fn still_usable(s: Boxed, sql: &SuiteSql) -> Boxed {
     let query = (sql.rows)(1);
     let task = tokio::spawn(async move {
         let mut s = s;
-        let result = s.execute(&query, &[], &tx).await;
+        let result = s
+            .execute(&rt_core::Statement::sql(&query, Vec::new()), &tx)
+            .await;
         (s, result)
     });
     let (rows, done) = timeout(DEADLINE, drain(&rx)).await.unwrap_or_default();

@@ -221,6 +221,7 @@ fn connection_config() {
         startup_sql: Some("SET statement_timeout = '30s'".into()),
         keep_audit_values: false,
         deny_file_access: false,
+        mongo: Default::default(),
     };
     round_trip(pg.clone());
     round_trip(ConnectionConfig {
@@ -283,6 +284,7 @@ fn config_never_contains_a_password_field() {
         startup_sql: None,
         keep_audit_values: false,
         deny_file_access: false,
+        mongo: Default::default(),
     })
     .unwrap();
     assert!(!json.to_lowercase().contains("password"), "{json}");

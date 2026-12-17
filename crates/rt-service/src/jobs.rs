@@ -22,7 +22,9 @@ use tokio::sync::mpsc;
 use crate::events::{ConnectionHandle, Event, EventKind, JobId};
 use crate::safety::{self, Decision, Gated};
 use crate::schema_cache::SchemaCache;
-use crate::sessions::{LogTo, Opener, Sink, collect_rows, execute, run};
+use crate::sessions::{
+    LogTo, Opener, Sink, collect_documents, collect_rows, execute, execute_statement, run,
+};
 
 /// How often a cancelled job that still runs is cancelled again.
 const RECANCEL: Duration = Duration::from_millis(250);
@@ -251,6 +253,13 @@ enum Work {
         read_only: bool,
     },
     Catalog(CatalogRequest),
+    /// A MongoDB command that reads (`Job::Read` of a collection).
+    Document {
+        command: rt_core::MongoCommand,
+        /// As `Statement`'s.
+        internal: bool,
+        cut: bool,
+    },
     /// A revision's statements, in one transaction (`Job::Commit`).
     Commit(Vec<ChangeStatement>),
     Export {
@@ -399,7 +408,12 @@ impl Worker {
             return Err(DbError::ConnectionLost);
         };
         let info = *session.server();
-        let d = Dialect::for_server(&info);
+        let Some(d) = Dialect::for_server(&info) else {
+            return match self.document_work(job, &info)? {
+                Some(work) => self.run_work(work, id, cancelled).await,
+                None => Ok(()),
+            };
+        };
         let work = match job {
             Job::Connect => return Ok(()),
             Job::Query { sql, params } => {
@@ -432,8 +446,8 @@ impl Worker {
                 }
             }
             Job::Read(read) => {
-                let Some(rt_sql::Sql { text: sql, params }) = read.statement(&info) else {
-                    return Err(DbError::other("there is nothing to read"));
+                let rt_core::Statement::Sql { text: sql, params } = read.statement(&info)? else {
+                    return Err(DbError::other("a read was built for another engine"));
                 };
                 // Built by rt-sql as a SELECT; checked all the same, so no
                 // write gets past the gate this way.
@@ -508,10 +522,12 @@ impl Worker {
             } => {
                 let (sql, params) = match source {
                     Exported::Statement { sql, params } => (sql, params),
-                    Exported::Table(rows) => {
-                        let s = rows.statement(&info);
-                        (s.text, s.params)
-                    }
+                    Exported::Table(rows) => match rows.statement(&info)? {
+                        rt_core::Statement::Sql { text, params } => (text, params),
+                        rt_core::Statement::Mongo(_) => {
+                            return Err(DbError::other("a read was built for another engine"));
+                        }
+                    },
                 };
                 let fields = (&*self.shared, &self.events, &self.opener.cfg);
                 let read_only = Self::gate(fields, &d, &sql, id, cancelled).await?;
@@ -635,6 +651,45 @@ impl Worker {
         self.run_work(work, id, cancelled).await
     }
 
+    /// A job on a document session (MongoDB): what it runs, if anything.
+    /// Its reads are `find` and `count` commands, which change nothing.
+    fn document_work(
+        &mut self,
+        job: Job,
+        server: &rt_core::ServerInfo,
+    ) -> Result<Option<Work>, DbError> {
+        Ok(match job {
+            Job::Connect => None,
+            Job::Read(read) => {
+                let rt_core::Statement::Mongo(command) = read.statement(server)? else {
+                    return Err(DbError::other("a read was built for another engine"));
+                };
+                let internal = read.internal();
+                Some(Work::Document {
+                    command,
+                    internal,
+                    cut: !internal,
+                })
+            }
+            Job::Catalog(request) => Some(Work::Catalog(request)),
+            // Every command names its database: nothing to tell the server.
+            Job::UseDatabase(database) => {
+                self.opener.cfg.database = Some(database);
+                None
+            }
+            Job::Query { .. }
+            | Job::Commit { .. }
+            | Job::Export { .. }
+            | Job::Import(_)
+            | Job::Destroy { .. } => {
+                return Err(DbError::other(format!(
+                    "{} connections are read only in rust-table",
+                    server.product.name()
+                )));
+            }
+        })
+    }
+
     /// A change about to run, for the audit log: confirmed where the gate
     /// asks for `gated` (it was asked, and said yes, to get here).
     fn pending(
@@ -716,7 +771,9 @@ impl Worker {
         // A revision is the user's: logged as such, under the timeout.
         let internal = matches!(
             work,
-            Work::Statement { internal: true, .. } | Work::Catalog(_)
+            Work::Statement { internal: true, .. }
+                | Work::Document { internal: true, .. }
+                | Work::Catalog(_)
         );
         // The user's statements only; the clock starts once the gate has
         // let it through. An export takes as long as the rows do.
@@ -737,19 +794,17 @@ impl Worker {
         if let Work::Statement { read_only, .. } = &mut work {
             *read_only &= !in_transaction_before;
         }
-        let effect = match &work {
-            Work::Statement { sql, .. } => rt_sql::session::script_transaction_effect(
-                &Dialect::for_server(session.server()),
-                sql,
-            ),
-            Work::Catalog(_) | Work::Commit(_) | Work::Export { .. } | Work::Import(_) => None,
+        let dialect = Dialect::for_server(session.server());
+        let effect = match (&work, &dialect) {
+            (Work::Statement { sql, .. }, Some(d)) => {
+                rt_sql::session::script_transaction_effect(d, sql)
+            }
+            _ => None,
         };
         // A COMMIT that would roll back a failed transaction: found out first.
         let probe = effect == Some(TxEffect::Commit)
             && in_transaction_before
-            && Dialect::for_server(session.server())
-                .failed_transaction
-                .is_some();
+            && dialect.is_some_and(|d| d.failed_transaction.is_some());
         // Check the flag under the lock `cancel` takes: a cancel either
         // stops the start or wakes the loop below (the wake is kept until
         // it is waited on).
@@ -916,7 +971,10 @@ async fn perform(
     out: Out,
     probe: bool,
 ) -> (Box<dyn Session>, Result<(), DbError>, Close) {
-    let d = Dialect::for_server(session.server());
+    let Some(d) = Dialect::for_server(session.server()) else {
+        let result = documents(session.as_mut(), work, &out).await;
+        return (session, result, Close::No);
+    };
     // Run inside the app's own read-only transaction (never the user's: it
     // is only used when none is open).
     let mut close = Close::No;
@@ -997,18 +1055,54 @@ async fn perform(
         }
         Work::Catalog(request) => {
             let generation = out.cache.generation(out.connection);
-            match read_catalog(session.as_mut(), &d, &request, &out.log).await {
-                Ok(data) => {
-                    out.cache
-                        .put(out.connection, generation, request, data.clone());
-                    emit(&out.events, out.id, EventKind::Catalog(data)).await;
-                    Ok(())
-                }
-                Err(e) => Err(e),
-            }
+            let read = read_catalog(session.as_mut(), &d, &request, &out.log).await;
+            catalog_read(&out, generation, request, read).await
         }
+        Work::Document { .. } => Err(DbError::other("a document command on a SQL session")),
     };
     (session, result, close)
+}
+
+/// Work on a document session: its reads and its catalog.
+async fn documents(session: &mut dyn Session, work: Work, out: &Out) -> Result<(), DbError> {
+    match work {
+        Work::Document { command, cut, .. } => {
+            let statement = rt_core::Statement::Mongo(command);
+            execute_statement(session, &statement, &out.log, emitted(out, cut))
+                .await
+                .map(|_| ())
+        }
+        Work::Catalog(request) => {
+            let generation = out.cache.generation(out.connection);
+            let read = async {
+                let mut results = Vec::new();
+                for command in rt_nosql::catalog::queries(&request)? {
+                    results.push(collect_documents(session, command, &out.log).await?);
+                }
+                rt_nosql::catalog::parse(&request, &results)
+            }
+            .await;
+            catalog_read(out, generation, request, read).await
+        }
+        Work::Statement { .. } | Work::Commit(_) | Work::Export { .. } | Work::Import(_) => {
+            Err(DbError::other("SQL work on a document session"))
+        }
+    }
+}
+
+/// A catalog read's end: cached (unless the schema changed meanwhile) and
+/// sent to the app.
+async fn catalog_read(
+    out: &Out,
+    generation: u64,
+    request: CatalogRequest,
+    read: Result<rt_core::CatalogData, DbError>,
+) -> Result<(), DbError> {
+    let data = read?;
+    out.cache
+        .put(out.connection, generation, request, data.clone());
+    emit(&out.events, out.id, EventKind::Catalog(data)).await;
+    Ok(())
 }
 
 /// A revision's statements in one transaction: each UPDATE and

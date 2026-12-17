@@ -13,7 +13,7 @@ use rt_sql::{Dialect, quote_ident, quote_literal, quote_table};
 use rt_testutil::TestDb;
 
 fn dialect(product: Product, version: Version) -> Dialect {
-    Dialect::for_server(&ServerInfo { product, version })
+    Dialect::for_server(&ServerInfo { product, version }).unwrap()
 }
 
 const AWKWARD: &[&str] = &[

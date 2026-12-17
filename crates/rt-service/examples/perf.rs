@@ -164,6 +164,8 @@ fn held_mb(rows: &Vec<Vec<Value>>) -> f64 {
                 Value::Text(t) => counts + t.len(),
                 Value::Bytes(b) => counts + b.len(),
                 Value::Truncated { prefix, .. } => counts + prefix.len(),
+                Value::Bson(b) => counts + size_of_val(&b.0),
+                Value::Missing => 0,
             };
         }
     }
@@ -370,7 +372,7 @@ async fn first_page(
         panic!("{engine}: no structure for {}", t.name);
     };
     let key = schema.primary_key.clone().unwrap_or_default();
-    let d = rt_sql::Dialect::for_server(server);
+    let d = rt_sql::Dialect::for_server(server).unwrap();
     let sql = rt_sql::browse::table_query(&d, &t, &Default::default(), &[], &key, 300, 0);
     let job = service.submit(
         session,
@@ -543,7 +545,7 @@ fn sql(report: &mut Report) {
             patch: 0,
         },
     };
-    let d = rt_sql::Dialect::for_server(&server);
+    let d = rt_sql::Dialect::for_server(&server).unwrap();
     let t = TableRef {
         database: None,
         schema: Some("public".into()),
@@ -765,7 +767,8 @@ fn overview(
         let d = rt_sql::Dialect::for_server(&rt_core::ServerInfo {
             product,
             version: rt_core::Version::new(99, 0, 0),
-        });
+        })
+        .unwrap();
         let one = Instant::now();
         let found =
             rt_sql::schema_diff::diff(&d, &model, &model, &rt_sql::schema_diff::Options::default())

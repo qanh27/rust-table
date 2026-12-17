@@ -12,7 +12,7 @@ publish = false
 
 [workspace.dependencies]
 # Internal crates are added here as the stack fills in:
-# rt-core <- rt-sql <- rt-driver <- rt-service <- rt-app (scripts/check-layers.sh).
+# rt-core <- rt-sql <- rt-nosql <- rt-driver <- rt-service <- rt-app (scripts/check-layers.sh).
 
 # UI: pinned exactly. gpui-kit 0.12.0 bundles gpui-component 0.12.0
 # and a GPUI snapshot. Upgrade only as its own task.
@@ -29,6 +29,9 @@ duckdb = { version = "1.20001", features = ["bundled", "json", "parquet"] }
 # (rustls 0.23.48 deprecates ring: no post-quantum key exchange).
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["aws-lc-rs"] }
+# MongoDB: the official driver. Its BSON is rt-core's structured value.
+mongodb = { version = "3.6", default-features = false, features = ["compat-3-0-0", "rustls-tls", "dns-resolver"] }
+bson = "2"
 
 # Common
 anyhow = "1"

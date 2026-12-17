@@ -19,3 +19,7 @@ export RT_TEST_SSH_KEYS="$PWD/dev/ssh"
 export RT_TEST_SSH_DB="postgres://rt:rt@pg17:5432/postgres"
 # The real-Keychain test (writes a rust-table-test item briefly).
 export RT_TEST_KEYCHAIN=1
+# MongoDB (dev/compose.yml): one-node replica sets, and a standalone with a password.
+export RT_TEST_MONGO7="mongodb://127.0.0.1:27070/?directConnection=true"
+export RT_TEST_MONGO8="mongodb://127.0.0.1:27080/?directConnection=true"
+export RT_TEST_MONGO8SOLO="mongodb://rt:rt@127.0.0.1:27081/?authSource=admin"

@@ -28,6 +28,7 @@ pub enum Kind {
     MySql,
     Sqlite,
     DuckDb,
+    Mongo,
 }
 
 /// A database created for one test. Dropped (or its file removed) on drop.
@@ -59,6 +60,16 @@ pub fn mariadb(version: &str) -> Option<TestDb> {
     server(
         &format!("RT_TEST_MARIADB{}", version.replace('.', "")),
         Kind::MySql,
+    )
+}
+
+/// MongoDB `"7"` / `"8"` (one-node replica sets: transactions work) or
+/// `"8solo"` (standalone, with a password) from `RT_TEST_MONGO<version>`.
+/// The database is made by the first write, as MongoDB does.
+pub fn mongo(version: &str) -> Option<TestDb> {
+    server(
+        &format!("RT_TEST_MONGO{}", version.to_uppercase()),
+        Kind::Mongo,
     )
 }
 
@@ -157,6 +168,21 @@ fn with_database(url: &str, db: &str) -> Result<String> {
 
 fn create(kind: Kind, admin_url: &str) -> Result<TestDb> {
     let name = unique_name();
+    if kind == Kind::Mongo {
+        // Made by its first write; the URL keeps its options.
+        let (base, query) = admin_url.split_once('?').unwrap_or((admin_url, ""));
+        let url = with_database(base, &name)?;
+        return Ok(TestDb {
+            kind,
+            url: if query.is_empty() {
+                url
+            } else {
+                format!("{url}?{query}")
+            },
+            name,
+            admin_url: admin_url.to_string(),
+        });
+    }
     // `name` is generated from digits and underscores only, so it needs no quoting.
     exec_admin(kind, admin_url, &format!("CREATE DATABASE {name}"))?;
     Ok(TestDb {
@@ -185,8 +211,23 @@ fn exec_admin(kind: Kind, admin_url: &str, sql: &str) -> Result<()> {
                 conn.disconnect().await?;
             }
             Kind::Sqlite | Kind::DuckDb => bail!("a file database has no server"),
+            Kind::Mongo => bail!("MongoDB takes commands: use TestDb::command"),
         }
         Ok(())
+    })
+}
+
+/// Runs `command` on `database` of the server at `url`.
+fn mongo_command(
+    url: &str,
+    database: &str,
+    command: mongodb::bson::Document,
+) -> Result<mongodb::bson::Document> {
+    block_on(async {
+        let client = mongodb::Client::with_uri_str(url).await?;
+        let reply = client.database(database).run_command(command).await?;
+        client.shutdown().await;
+        Ok(reply)
     })
 }
 
@@ -216,8 +257,19 @@ impl TestDb {
                 Ok(())
             }
             Kind::DuckDb => Ok(self.duck()?.execute_batch(script)?),
-            Kind::Postgres | Kind::MySql => exec_admin(self.kind, &self.url, script),
+            Kind::Postgres | Kind::MySql | Kind::Mongo => exec_admin(self.kind, &self.url, script),
         }
+    }
+
+    /// Runs a MongoDB command on this database.
+    pub fn command(&self, command: mongodb::bson::Document) -> Result<mongodb::bson::Document> {
+        mongo_command(&self.admin_url, &self.name, command)
+    }
+
+    /// Inserts `docs` into `collection` (MongoDB).
+    pub fn insert(&self, collection: &str, docs: Vec<mongodb::bson::Document>) -> Result<()> {
+        self.command(mongodb::bson::doc! { "insert": collection, "documents": docs })?;
+        Ok(())
     }
 
     /// A saved-connection config for this database (TCP, no TLS) and its
@@ -239,7 +291,9 @@ impl TestDb {
                 None,
                 None,
             ),
-            Kind::Postgres | Kind::MySql => return config_from_url(&self.url, &self.name),
+            Kind::Postgres | Kind::MySql | Kind::Mongo => {
+                return config_from_url(&self.url, &self.name);
+            }
         };
         Ok((
             ConnectionConfig {
@@ -265,6 +319,7 @@ impl TestDb {
                 startup_sql: None,
                 keep_audit_values: false,
                 deny_file_access: false,
+                mongo: Default::default(),
             },
             password,
         ))
@@ -295,6 +350,7 @@ impl TestDb {
     /// failing statement's index.
     pub fn exec_statements(&self, statements: &[&str]) -> Result<()> {
         match self.kind {
+            Kind::Mongo => bail!("MongoDB takes commands: use TestDb::command"),
             Kind::Sqlite => {
                 let conn = rusqlite::Connection::open(&self.name)?;
                 for (i, s) in statements.iter().enumerate() {
@@ -357,6 +413,7 @@ impl TestDb {
     /// the same connection.
     pub fn column_with_setup(&self, setup: &str, query: &str) -> Result<Vec<Option<String>>> {
         match self.kind {
+            Kind::Mongo => bail!("MongoDB takes commands: use TestDb::command"),
             Kind::Sqlite => {
                 let conn = rusqlite::Connection::open(&self.name)?;
                 if !setup.is_empty() {
@@ -445,6 +502,9 @@ impl Drop for TestDb {
                 &self.admin_url,
                 &format!("DROP DATABASE IF EXISTS {}", self.name),
             ),
+            Kind::Mongo => self
+                .command(mongodb::bson::doc! { "dropDatabase": 1 })
+                .map(|_| ()),
         };
         if let Err(err) = result {
             eprintln!(
@@ -488,6 +548,7 @@ pub fn config_from_url(
             startup_sql: None,
             keep_audit_values: false,
             deny_file_access: false,
+            mongo: p.mongo,
         },
         p.password,
     ))

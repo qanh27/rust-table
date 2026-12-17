@@ -76,9 +76,10 @@ impl WorkspaceWindow {
                 continue;
             };
             let kind = match &c.state {
-                State::Connected { server, .. } => {
-                    rt_sql::classify::classify(&rt_sql::Dialect::for_server(server), &e.sql)
-                }
+                State::Connected { server, .. } => rt_sql::Dialect::for_server(server)
+                    .map_or(rt_sql::classify::StatementKind::Unknown, |d| {
+                        rt_sql::classify::classify(&d, &e.sql)
+                    }),
                 _ => rt_sql::classify::StatementKind::Unknown,
             };
             l.lines

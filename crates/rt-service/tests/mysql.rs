@@ -204,7 +204,8 @@ fn an_anonymous_block_runs_whole() {
             let d = rt_sql::Dialect::for_server(&rt_core::ServerInfo {
                 product: rt_core::Product::MariaDb,
                 version: rt_core::Version::new(11, 4, 0),
-            });
+            })
+            .unwrap();
             let script = "BEGIN NOT ATOMIC DECLARE i INT DEFAULT 2; IF i = 2 THEN SELECT i AS a; END IF; END;\nSELECT 4";
             let parts: Vec<&str> = rt_sql::split::split(&d, script)
                 .into_iter()

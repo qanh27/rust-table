@@ -762,7 +762,8 @@ pub(super) fn edit_flow() -> Vec<PathBuf> {
                 let pg = rt_sql::Dialect::for_server(&rt_core::ServerInfo {
                     product: rt_core::Product::Postgres,
                     version: rt_core::Version::new(17, 0, 0),
-                });
+                })
+                .unwrap();
                 data_grid::set_editable(&table, pg, columns, vec![0], cx);
                 cx.new(|_| GridShot { table, width: None }).into()
             })
@@ -1191,7 +1192,8 @@ pub(super) fn edit_flow() -> Vec<PathBuf> {
         let lite = rt_sql::Dialect::for_server(&rt_core::ServerInfo {
             product: rt_core::Product::Sqlite,
             version: rt_core::Version::new(3, 45, 0),
-        });
+        })
+        .unwrap();
         // A key with no identity: Duplicate Row still leaves it DEFAULT.
         let mut columns: Vec<Option<rt_core::Column>> = columns;
         if let Some(Some(id)) = columns.first_mut() {

@@ -252,6 +252,8 @@ fn value_text(v: &Value) -> String {
         Value::Text(t) => format!("'{t}'"),
         Value::Bytes(b) => format!("{} bytes", b.len()),
         Value::Truncated { prefix, total_len } => format!("'{prefix}…' ({total_len} long)"),
+        Value::Bson(b) => b.shell(),
+        Value::Missing => crate::model::grid::MISSING.into(),
     }
 }
 

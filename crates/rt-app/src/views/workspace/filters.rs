@@ -12,10 +12,8 @@ impl WorkspaceWindow {
         let key = self.browsing_key()?;
         let (dialect, table) = {
             let c = self.ws.current()?;
-            let (Some(t), Some(d)) = (c.browsing(), c.dialect()) else {
-                return None;
-            };
-            (d, c.table_ref(t))
+            let t = c.browsing()?;
+            (c.dialect(), c.table_ref(t))
         };
         let tv = self.tables.get_mut(&key)?;
         if let Some(b) = &tv.bar {

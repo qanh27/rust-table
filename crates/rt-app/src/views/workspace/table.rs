@@ -157,7 +157,7 @@ impl WorkspaceWindow {
             };
             // Engines with users say what this one may do (SQLite: none).
             let access = dialect
-                .has_users()
+                .is_some_and(|d| d.has_users())
                 .then(|| b.load(handle, CatalogRequest::Access(table.clone())));
             let events = b.load(handle, CatalogRequest::Table(table));
             cx.spawn_in(window, async move |this, cx| {
@@ -436,6 +436,10 @@ fn editable(
     server: rt_core::ServerInfo,
     cx: &mut App,
 ) {
+    // A collection's documents are read only.
+    let Some(dialect) = rt_sql::Dialect::for_server(&server) else {
+        return;
+    };
     if schema.kind != rt_core::TableKind::Table {
         return;
     }
@@ -443,7 +447,7 @@ fn editable(
     data_grid::set_insert_into(
         grid,
         Some(data_grid::InsertInto {
-            dialect: rt_sql::Dialect::for_server(&server),
+            dialect,
             table: schema.table.clone(),
             columns: schema.columns.clone(),
         }),
@@ -468,13 +472,7 @@ fn editable(
         return;
     };
     let columns = shown.iter().map(|n| schema.column(n).cloned()).collect();
-    data_grid::set_editable(
-        grid,
-        rt_sql::Dialect::for_server(&server),
-        columns,
-        positions,
-        cx,
-    );
+    data_grid::set_editable(grid, dialect, columns, positions, cx);
 }
 
 pub(super) fn watch(

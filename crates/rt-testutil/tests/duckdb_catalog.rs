@@ -46,7 +46,7 @@ async fn schema_model() {
 async fn missing_table_is_an_error() {
     let db = fixture();
     let mut s = session(&db).await;
-    let d = rt_sql::Dialect::for_server(s.server());
+    let d = rt_sql::Dialect::for_server(s.server()).unwrap();
     let request = CatalogRequest::Table(TableRef::new("nope"));
     let mut results = Vec::new();
     for q in rt_sql::catalog::queries(&d, &request).unwrap() {

@@ -18,6 +18,7 @@ fn dialect() -> Dialect {
         product: Product::Sqlite,
         version: Version::new(3, 54, 1),
     })
+    .unwrap()
 }
 
 /// Every cell as the SQLite session will give it: text, bytes or NULL.

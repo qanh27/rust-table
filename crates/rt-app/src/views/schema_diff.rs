@@ -144,7 +144,7 @@ impl SchemaDiffWindow {
     /// The target's dialect: the script is for its server.
     fn dialect(&self) -> Option<Dialect> {
         let b = self.models[1].as_ref()?;
-        Some(Dialect::for_server(&b.server_info()?))
+        Dialect::for_server(&b.server_info()?)
     }
 
     /// Compares the models again (they were read, or the options or

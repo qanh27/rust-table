@@ -500,7 +500,7 @@ async fn engine(name: &str, db: TestDb, table: TableRef, n: u64) {
     let mut s = rt_driver::connect(&cfg, secret.as_ref(), None)
         .await
         .unwrap();
-    let d = Dialect::for_server(s.server());
+    let d = Dialect::for_server(s.server()).unwrap();
     let mut caught = 0;
     for seed in 0..n {
         match check(&mut s, &d, &table, seed).await {
@@ -574,7 +574,8 @@ fn a_keyless_table_gets_no_sql() {
     let d = Dialect::for_server(&rt_core::ServerInfo {
         product: rt_core::Product::Sqlite,
         version: rt_core::Version::new(3, 46, 0),
-    });
+    })
+    .unwrap();
     let mut c = ChangeSet::new(Vec::new());
     c.edit(&[Value::Text("a".into())], 0, Value::Null).unwrap();
     let r = change_set_sql(&d, &TableRef::new("t"), &[], &c, true);

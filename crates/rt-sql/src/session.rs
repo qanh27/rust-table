@@ -163,6 +163,7 @@ mod tests {
             product,
             version: Version::new(8, 4, 0),
         })
+        .unwrap()
     }
 
     #[test]

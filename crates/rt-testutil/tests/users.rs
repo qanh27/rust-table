@@ -34,7 +34,7 @@ async fn try_load(
     s: &mut Box<dyn Session>,
     request: &CatalogRequest,
 ) -> Result<CatalogData, DbError> {
-    let d = Dialect::for_server(s.server());
+    let d = Dialect::for_server(s.server()).unwrap();
     let mut results = Vec::new();
     for q in catalog::queries(&d, request)? {
         let (r, events) = collect(s, &q.text, &q.params).await;

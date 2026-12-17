@@ -172,7 +172,7 @@ async fn check(name: &str, db: TestDb, setup: &[&str], table: TableRef) {
     let mut s = rt_driver::connect(&cfg, secret.as_ref(), None)
         .await
         .unwrap();
-    let d = rt_sql::Dialect::for_server(s.server());
+    let d = rt_sql::Dialect::for_server(s.server()).unwrap();
     let product = s.server().product;
 
     // The columns' types as the app reads them.

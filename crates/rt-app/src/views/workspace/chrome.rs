@@ -317,7 +317,7 @@ impl WorkspaceWindow {
             .children(crumb)
             // Toolbar: the ghost SQL button opens a SQL tab (⌘E); Overview, the
             // database's map and objects.
-            .when(self.ws.current().is_some_and(|c| c.is_connected()), |d| {
+            .when(self.ws.current().is_some_and(|c| c.runs_sql()), |d| {
                 d.child(div().w(px(metrics::SPACE[2])))
                     .child(button(
                         "new-sql-tab",

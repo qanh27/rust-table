@@ -111,7 +111,7 @@ async fn check(name: &str, db: TestDb) {
     let mut s = rt_driver::connect(&cfg, secret.as_ref(), None)
         .await
         .unwrap();
-    let d = Dialect::for_server(s.server());
+    let d = Dialect::for_server(s.server()).unwrap();
     for (sql, want) in cases() {
         assert_eq!(verdict(&mut s, &d, sql).await, want, "{name}: {sql}");
     }

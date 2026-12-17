@@ -60,7 +60,7 @@ impl WorkspaceWindow {
         let line = match self.ws.current().map(|c| &c.state) {
             Some(State::Connected { server, .. }) => read
                 .statement(server)
-                .map(|s| crate::model::text::one_line(&s.text))
+                .map(|s| crate::model::text::one_line(&s.text()))
                 .unwrap_or_default(),
             _ => String::new(),
         };

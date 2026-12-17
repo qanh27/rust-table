@@ -215,6 +215,7 @@ mod tests {
             product: Product::Postgres,
             version: Version::new(17, 0, 0),
         })
+        .unwrap()
     }
 
     fn fixture(name: &str) -> Explained {

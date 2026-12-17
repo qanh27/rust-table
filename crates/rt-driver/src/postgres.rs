@@ -105,7 +105,7 @@ pub(crate) async fn connect(
         None => server_info(&client).await?,
     };
     Ok(Box::new(PgSession {
-        dialect: Dialect::for_server(&server),
+        dialect: Dialect::sql(&server)?,
         server,
         client,
         notices,
@@ -492,7 +492,8 @@ fn bind(params: &[Value]) -> Result<Vec<Box<dyn ToSql + Sync + Send + '_>>, DbEr
         .iter()
         .map(|p| -> Result<Box<dyn ToSql + Sync + Send + '_>, DbError> {
             Ok(match p {
-                Value::Null => Box::new(None::<&str>),
+                Value::Null | Value::Missing => Box::new(None::<&str>),
+                Value::Bson(_) => return Err(crate::errors::document_param()),
                 Value::Text(t) => Box::new(&**t),
                 Value::Bytes(b) => Box::new(&**b),
                 Value::Truncated { .. } => {
@@ -614,10 +615,10 @@ impl Session for PgSession {
 
     async fn execute(
         &mut self,
-        sql: &str,
-        params: &[Value],
+        statement: &rt_core::Statement,
         out: &ResultTx,
     ) -> Result<ExecOutcome, DbError> {
+        let (sql, params) = crate::session::sql_of(statement, &self.server)?;
         // Stale notices (startup SQL, an abandoned statement) aren't this one's.
         while self.notices.try_recv().is_ok() {}
         // `prepare` takes one statement: a script runs statement by statement,

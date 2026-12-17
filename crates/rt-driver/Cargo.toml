@@ -20,6 +20,7 @@ async-channel.workspace = true
 async-trait.workspace = true
 tokio = { workspace = true, features = ["process", "io-util"] }
 tokio-postgres.workspace = true
+mongodb.workspace = true
 futures-util = "0.3"
 mysql_async.workspace = true
 rustls.workspace = true

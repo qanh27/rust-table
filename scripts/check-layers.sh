@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Enforces the crate stack rt-core <- rt-sql <- rt-driver <- rt-service <- rt-app
+# Enforces the crate stack rt-core <- rt-sql <- rt-nosql <- rt-driver <- rt-service <- rt-app
 # and which crates may import GPUI, drivers and tokio.
 # Reads [dependencies] only; dev-dependencies (tests) may reach further down.
 set -euo pipefail
@@ -9,10 +9,11 @@ allowed_internal() {
   case "$1" in
     rt-core) echo "" ;;
     rt-sql) echo "rt-core" ;;
-    rt-driver) echo "rt-core rt-sql" ;;
-    rt-service) echo "rt-core rt-sql rt-driver" ;;
+    rt-nosql) echo "rt-core rt-sql" ;;
+    rt-driver) echo "rt-core rt-sql rt-nosql" ;;
+    rt-service) echo "rt-core rt-sql rt-nosql rt-driver" ;;
     rt-app) echo "rt-core rt-sql rt-service" ;;
-    rt-testutil) echo "rt-core rt-sql rt-driver rt-service" ;;
+    rt-testutil) echo "rt-core rt-sql rt-nosql rt-driver rt-service" ;;
     *) echo "__unknown__" ;;
   esac
 }
@@ -24,7 +25,7 @@ rule_for() {
     tokio-postgres|postgres-native-tls|tokio-postgres-rustls|mysql_async|russh|russh-keys|rustls|tokio-rustls|rustls-platform-verifier) echo "rt-driver rt-testutil" ;;
     # rt-app: its own history.sqlite, app storage, never a user database.
     rusqlite) echo "rt-driver rt-testutil rt-app" ;;
-    duckdb) echo "rt-driver rt-testutil" ;;
+    duckdb|mongodb) echo "rt-driver rt-testutil" ;;
     tokio) echo "rt-driver rt-service rt-testutil" ;;
     *) echo "*" ;;
   esac

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// What the user picks for a connection. Later: SqlServer, ClickHouse,
-/// Redis, MongoDb.
+/// Redis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Engine {
@@ -11,6 +11,18 @@ pub enum Engine {
     MySql,
     Sqlite,
     DuckDb,
+    #[serde(rename = "mongodb")]
+    MongoDb,
+}
+
+/// How an engine is spoken to, and so what the app shows for it: the UI
+/// reads the family, never the engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Family {
+    /// Tables and SQL.
+    Sql,
+    /// Collections of documents (MongoDB).
+    Document,
 }
 
 /// Static facts about an engine, known before connecting (list, form, URLs).
@@ -46,14 +58,16 @@ pub struct EngineInfo {
     /// SQL can read and write files on this Mac and load extensions
     /// (DuckDB): the connection can turn that off.
     pub reads_files: bool,
+    pub family: Family,
 }
 
 impl Engine {
-    pub const ALL: [Engine; 4] = [
+    pub const ALL: [Engine; 5] = [
         Engine::Postgres,
         Engine::MySql,
         Engine::Sqlite,
         Engine::DuckDb,
+        Engine::MongoDb,
     ];
 
     /// The one place for per-engine static facts;
@@ -73,6 +87,7 @@ impl Engine {
                 file_extensions: &[],
                 in_memory: false,
                 reads_files: false,
+                family: Family::Sql,
             },
             Engine::MySql => EngineInfo {
                 name: "MySQL",
@@ -87,6 +102,7 @@ impl Engine {
                 file_extensions: &[],
                 in_memory: false,
                 reads_files: false,
+                family: Family::Sql,
             },
             Engine::Sqlite => EngineInfo {
                 name: "SQLite",
@@ -101,6 +117,7 @@ impl Engine {
                 file_extensions: &["sqlite", "sqlite3", "db", "db3", "s3db"],
                 in_memory: false,
                 reads_files: false,
+                family: Family::Sql,
             },
             Engine::DuckDb => EngineInfo {
                 name: "DuckDB",
@@ -116,6 +133,23 @@ impl Engine {
                 file_extensions: &["duckdb", "ddb", "db"],
                 in_memory: true,
                 reads_files: true,
+                family: Family::Sql,
+            },
+            Engine::MongoDb => EngineInfo {
+                name: "MongoDB",
+                schemes: &["mongodb", "mongodb+srv"],
+                default_port: Some(27017),
+                socket_query: "",
+                // The URL's database, else the server's own default.
+                default_database: Some("test"),
+                system_databases: &["admin", "config", "local"],
+                one_database_per_connection: false,
+                schemas_in_database: false,
+                default_schema: None,
+                file_extensions: &[],
+                in_memory: false,
+                reads_files: false,
+                family: Family::Document,
             },
         }
     }
@@ -138,15 +172,18 @@ pub enum Product {
     MariaDb,
     Sqlite,
     DuckDb,
+    #[serde(rename = "mongodb")]
+    MongoDb,
 }
 
 impl Product {
-    pub const ALL: [Product; 5] = [
+    pub const ALL: [Product; 6] = [
         Product::Postgres,
         Product::MySql,
         Product::MariaDb,
         Product::Sqlite,
         Product::DuckDb,
+        Product::MongoDb,
     ];
 
     pub fn engine(self) -> Engine {
@@ -155,6 +192,7 @@ impl Product {
             Product::MySql | Product::MariaDb => Engine::MySql,
             Product::Sqlite => Engine::Sqlite,
             Product::DuckDb => Engine::DuckDb,
+            Product::MongoDb => Engine::MongoDb,
         }
     }
 
@@ -166,6 +204,7 @@ impl Product {
             Product::MariaDb => "MariaDB",
             Product::Sqlite => "SQLite",
             Product::DuckDb => "DuckDB",
+            Product::MongoDb => "MongoDB",
         }
     }
 }

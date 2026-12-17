@@ -55,7 +55,7 @@ async fn check(
     let mut s = rt_driver::connect(&cfg, secret.as_ref(), None)
         .await
         .unwrap();
-    let d = Dialect::for_server(s.server());
+    let d = Dialect::for_server(s.server()).unwrap();
     let schema = common::table_schema(&mut s, &d, &table).await;
     let select = "SELECT id, t, n, b, e, x, d, j FROM ce ORDER BY id";
     let loaded = common::rows(&mut s, select, &[]).await;
@@ -264,7 +264,7 @@ async fn row_actions(name: &str, db: TestDb, create: &[&str], table: TableRef) {
     let mut s = rt_driver::connect(&cfg, secret.as_ref(), None)
         .await
         .unwrap();
-    let d = Dialect::for_server(s.server());
+    let d = Dialect::for_server(s.server()).unwrap();
     let schema = common::table_schema(&mut s, &d, &table).await;
     let select = "SELECT id, t, n, note FROM ra ORDER BY id";
     let loaded = common::rows(&mut s, select, &[]).await;

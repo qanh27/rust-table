@@ -119,6 +119,7 @@ pub fn pin(product: rt_core::Product) -> String {
         version: rt_core::Version::new(17, 0, 0),
     };
     rt_sql::Dialect::for_server(&server)
+        .unwrap()
         .lexical_session
         .unwrap_or_default()
         .to_string()
@@ -141,6 +142,7 @@ pub fn config() -> ConnectionConfig {
         startup_sql: None,
         keep_audit_values: false,
         deny_file_access: false,
+        mongo: Default::default(),
     }
 }
 
@@ -279,6 +281,7 @@ pub fn on_sqlite_with(
             startup_sql: startup_sql.map(str::to_string),
             keep_audit_values: false,
             deny_file_access: false,
+            mongo: Default::default(),
             ..config()
         });
         assert_eq!(

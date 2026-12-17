@@ -145,6 +145,7 @@ mod tests {
             product,
             version: Version::new(16, 0, 0),
         })
+        .unwrap()
     }
 
     fn link(child: &str, col: &str, parent: &str) -> Link {
